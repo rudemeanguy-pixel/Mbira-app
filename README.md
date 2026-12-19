@@ -17,9 +17,11 @@ The app opens on Playable Mbira. Use the top switcher to jump between instrument
 
 ## Live web app
 
-After GitHub Pages is enabled, the suite is available at:
+The suite is published at:
 
 **https://rudemeanguy-pixel.github.io/Mbira-app/**
+
+GitHub requires a one-time Pages enablement on a new repository: **Settings → Pages → Build and deployment → Source: GitHub Actions**. After that, every push to `main` deploys automatically.
 
 Local development:
 
