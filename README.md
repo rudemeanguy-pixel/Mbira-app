@@ -21,7 +21,12 @@ The suite is published at:
 
 **https://rudemeanguy-pixel.github.io/Mbira-app/**
 
-GitHub requires a one-time Pages enablement on a new repository: **Settings → Pages → Build and deployment → Source: GitHub Actions**. After that, every push to `main` deploys automatically.
+GitHub requires a one-time Pages enablement on a new repository. Open **Settings → Pages → Build and deployment** and choose either:
+
+- **Source: GitHub Actions** (preferred; matches `.github/workflows/pages.yml`), or
+- **Source: Deploy from a branch**, branch `gh-pages`, folder `/ (root)`
+
+The workflow already publishes the built site to the `gh-pages` branch on every push to `main`. After Pages is enabled, the live URL is https://rudemeanguy-pixel.github.io/Mbira-app/
 
 Local development:
 
