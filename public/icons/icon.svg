@@ -1,0 +1,18 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" role="img" aria-label="Playable Mbira Suite">
+  <rect width="512" height="512" rx="96" fill="#1A120C"/>
+  <rect x="86" y="118" width="340" height="276" rx="28" fill="#3A2416"/>
+  <rect x="108" y="140" width="296" height="232" rx="18" fill="#2A1A10"/>
+  <g fill="#D7B07A">
+    <rect x="132" y="168" width="14" height="168" rx="6"/>
+    <rect x="156" y="156" width="14" height="180" rx="6"/>
+    <rect x="180" y="148" width="14" height="188" rx="6"/>
+    <rect x="204" y="156" width="14" height="180" rx="6"/>
+    <rect x="228" y="168" width="14" height="168" rx="6"/>
+    <rect x="270" y="168" width="14" height="168" rx="6"/>
+    <rect x="294" y="156" width="14" height="180" rx="6"/>
+    <rect x="318" y="148" width="14" height="188" rx="6"/>
+    <rect x="342" y="156" width="14" height="180" rx="6"/>
+    <rect x="366" y="168" width="14" height="168" rx="6"/>
+  </g>
+  <rect x="124" y="328" width="264" height="16" rx="6" fill="#8A5A32"/>
+</svg>
