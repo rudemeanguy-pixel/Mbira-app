@@ -1387,14 +1387,72 @@ function buildMbiraWavUrl(
 }
 
 
-type OrchestraPart = "duriro" | "dongonda" | "kushaura" | "kutsinhira";
+type OrchestraPart =
+  | "duriro"
+  | "dongonda"
+  | "kushaura"
+  | "kutsinhira"
+  | "bass_interlock"
+  | "high_counter"
+  | "solo";
 
 const ORCHESTRA_PART_OPTIONS: Array<{ value: OrchestraPart; label: string }> = [
-  { value: "duriro", label: "Part: Duriro interlock (mid)" },
-  { value: "dongonda", label: "Part: Dongonda bass pulse" },
   { value: "kushaura", label: "Part: Kushaura (lead)" },
   { value: "kutsinhira", label: "Part: Kutsinhira (interlock)" },
+  { value: "duriro", label: "Part: Duriro interlock (mid)" },
+  { value: "dongonda", label: "Part: Dongonda bass pulse" },
+  { value: "bass_interlock", label: "Part: Bass Interlock" },
+  { value: "high_counter", label: "Part: High Counter-line" },
+  { value: "solo", label: "Part: Solo/Lead" },
 ];
+
+const PART_SHORT: Record<OrchestraPart, string> = {
+  duriro: "Duriro",
+  dongonda: "Dongonda",
+  kushaura: "Kushaura",
+  kutsinhira: "Kutsinhira",
+  bass_interlock: "Bass Interlock",
+  high_counter: "High Counter-line",
+  solo: "Solo/Lead",
+};
+
+type MbiraSlot = 1 | 2 | 3 | 4 | 5 | 6;
+
+const SLOT_COLORS: Record<MbiraSlot, string> = {
+  1: "#F59E0B",
+  2: "#A855F7",
+  3: "#0EA5E9",
+  4: "#F43F5E",
+  5: "#22C55E",
+  6: "#F97316",
+};
+const SLOT_COLORS_DARK: Record<MbiraSlot, string> = {
+  1: "#D97706",
+  2: "#7C3AED",
+  3: "#0284C7",
+  4: "#E11D48",
+  5: "#16A34A",
+  6: "#EA580C",
+};
+// Default stereo placement (pan −1 = full left … +1 = full right) spreads M1–M6 across the field.
+const DEFAULT_PANS: Record<MbiraSlot, number> = { 1: -0.3, 2: 0.3, 3: -0.62, 4: 0.62, 5: -0.9, 6: 0.9 };
+
+// Added Mbiras 5 & 6 (orchestra expansion beyond the 4-mbira Nharira core).
+interface ExtraMbiraCfg {
+  added: boolean;
+  vol: number;
+  tuningId: string;
+  root: string;
+  reg: number;
+  song: SongId;
+  linked: boolean;
+  part: OrchestraPart;
+  voice: InstrumentVoice;
+}
+const EXTRA_DEFAULTS: Record<5 | 6, ExtraMbiraCfg> = {
+  5: { added: false, vol: 75, tuningId: "nyamaropa", root: "G", reg: 1, song: "bangiza", linked: true, part: "high_counter", voice: "real_mbira" },
+  6: { added: false, vol: 72, tuningId: "dongonda", root: "G", reg: -1, song: "bangiza", linked: true, part: "bass_interlock", voice: "real_mbira" },
+};
 
 // Orchestra voices for added Mbiras 3 & 4 (Nharira Duriro mid / Dongonda deep bass),
 // always the same length as the Kushaura cycle so every voice loops in lock-step.
@@ -1406,6 +1464,32 @@ function buildOrchestraSteps(
 ): LessonStep[] {
   if (part === "kushaura" || part === "kutsinhira") {
     return buildSongSteps(songId, stage, part, phraseFilter);
+  }
+  if (part === "solo") {
+    return buildSongSteps(songId, stage, "kushaura", phraseFilter).map((st) => ({ ...st, hint: "Solo/Lead · " + st.hint }));
+  }
+  if (part === "high_counter") {
+    if (stage === "off") return [];
+    // High counter-line: Kushaura-family line rotated two pulses inside each 4-pulse chord,
+    // keeping the upper (right-manual / high) keys so it sings above the ensemble.
+    const base = buildSongSteps(songId, stage, "kushaura", phraseFilter);
+    return base.map((_, i) => {
+      const g = Math.floor(i / 4) * 4;
+      const src = base[Math.min(base.length - 1, g + ((i - g + 2) % 4))];
+      const hi = src.keyIds.filter((k) => !k.startsWith("B") && !k.startsWith("L"));
+      const keyIds = hi.length > 0 ? hi : src.keyIds.filter((k) => !k.startsWith("B"));
+      return { ...src, keyIds, hint: "High counter · " + src.hint };
+    });
+  }
+  if (part === "bass_interlock") {
+    if (stage === "off") return [];
+    // Bass interlock: low bass/left keys of the Kutsinhira part, answering between the Dongonda pulses.
+    const base = buildSongSteps(songId, stage, "kutsinhira", phraseFilter);
+    return base.map((st, i) => {
+      const low = st.keyIds.filter((k) => k.startsWith("B") || k.startsWith("L"));
+      const keyIds = i % 2 === 1 ? (low.length > 0 ? low : st.keyIds.slice(0, 1)) : [];
+      return { ...st, keyIds, hint: keyIds.length > 0 ? "Bass interlock: " + keyIds.join("+") : "Bass interlock rest" };
+    });
   }
   if (stage === "off") return [];
   const exact = EXACT_SONGS[songId];
@@ -1481,6 +1565,7 @@ interface ExtraLoopTrack {
   offsetSteps: number;
   detuneCents: number;
   octaveShift: number; // register: -1 = octave lower, 0 = standard, +1 = octave higher
+  pan?: number; // stereo position −1 (left) … +1 (right)
 }
 
 const REGISTER_OPTIONS: Array<{ value: number; label: string }> = [
@@ -1513,14 +1598,23 @@ function buildSongLoopWavUrl(
     v2: "real_mbira",
   },
   extraTracks: ExtraLoopTrack[] = [],
-  kutsinhiraOffsetSteps: number = 0.5
+  kutsinhiraOffsetSteps: number = 0.5,
+  pans: { p1: number; p2: number } = { p1: DEFAULT_PANS[1], p2: DEFAULT_PANS[2] }
 ): { url: string; pcm: Float32Array; sampleRate: number; stepSec: number; totalSec: number } {
   const sampleRate = 22050;
   const stepSec = (60 / baseBpm) * (stage === "chords" ? 1.4 : 0.5);
   const count = Math.max(1, kushauraSteps.length);
   const totalSec = Math.max(0.5, count * stepSec);
   const totalSamples = Math.max(1, Math.round(totalSec * sampleRate));
-  const mix = new Float32Array(totalSamples);
+  // Stereo mix: each mbira is placed at its own pan position so up to 6 mbiras stay separated.
+  const mixL = new Float32Array(totalSamples);
+  const mixR = new Float32Array(totalSamples);
+  const panGains = (pan: number): { l: number; r: number } => {
+    const p = Math.max(-1, Math.min(1, pan));
+    const a = ((p + 1) * Math.PI) / 4;
+    // Normalise so a centred source keeps its original loudness (equal-power pan).
+    return { l: Math.cos(a) * Math.SQRT2, r: Math.sin(a) * Math.SQRT2 };
+  };
   const noteSamples = Math.min(totalSamples, Math.floor(sampleRate * 0.55));
   const twoPi = Math.PI * 2;
 
@@ -1532,9 +1626,11 @@ function buildSongLoopWavUrl(
     level: number,
     offsetSteps: number,
     detuneCents: number,
-    octaveShift: number = 0
+    octaveShift: number = 0,
+    pan: number = 0
   ) => {
     if (level <= 0.01 || trackSteps.length === 0) return;
+    const pg = panGains(pan);
     const detuneRatio = Math.pow(2, detuneCents / 1200) * Math.pow(2, octaveShift);
     for (let sIdx = 0; sIdx < trackSteps.length; sIdx++) {
       const startSample =
@@ -1581,7 +1677,9 @@ function buildSongLoopWavUrl(
             }
             const endFade = t > dur - 0.045 ? Math.max(0, (dur - t) / 0.045) : 1;
             const pos = (startSample + i) % totalSamples;
-            mix[pos] += s * gain * endFade;
+            const v = s * gain * endFade;
+            mixL[pos] += v * pg.l;
+            mixR[pos] += v * pg.r;
           }
         } else {
           const noteDur =
@@ -1601,17 +1699,19 @@ function buildSongLoopWavUrl(
               Math.exp(-t * decayRate) *
               (t > noteDur - 0.04 ? Math.max(0, (noteDur - t) / 0.04) : 1);
             const pos = (startSample + i) % totalSamples;
-            mix[pos] += sample * attack * gain * ringEnv;
+            const v = sample * attack * gain * ringEnv;
+            mixL[pos] += v * pg.l;
+            mixR[pos] += v * pg.r;
           }
         }
       }
     }
   };
 
-  renderTrack(kushauraSteps, tuning1, rootPitch1, voices.v1, mixLevels.kushaura, 0, 0);
-  renderTrack(kutsinhiraSteps, tuning2, rootPitch2, voices.v2, mixLevels.kutsinhira, kutsinhiraOffsetSteps, 4);
+  renderTrack(kushauraSteps, tuning1, rootPitch1, voices.v1, mixLevels.kushaura, 0, 0, 0, pans.p1);
+  renderTrack(kutsinhiraSteps, tuning2, rootPitch2, voices.v2, mixLevels.kutsinhira, kutsinhiraOffsetSteps, 4, 0, pans.p2);
   for (const tr of extraTracks) {
-    renderTrack(tr.steps, tr.tuning, tr.root, tr.voice, tr.level, tr.offsetSteps, tr.detuneCents, tr.octaveShift);
+    renderTrack(tr.steps, tr.tuning, tr.root, tr.voice, tr.level, tr.offsetSteps, tr.detuneCents, tr.octaveShift, tr.pan ?? 0);
   }
 
   if (mixLevels.hosho > 0.01) {
@@ -1626,51 +1726,64 @@ function buildSongLoopWavUrl(
         const hp = n - 0.72 * prev;
         prev = n;
         const pos = (startSample + i) % totalSamples;
-        mix[pos] += hp * env * (isAccent ? 0.28 : 0.13) * mixLevels.hosho;
+        const hv = hp * env * (isAccent ? 0.28 : 0.13) * mixLevels.hosho;
+        mixL[pos] += hv;
+        mixR[pos] += hv;
       }
     }
   }
 
   const mixDrive = loudness === "max" ? 2.75 : loudness === "loud" ? 1.85 : 1.05;
   let peak = 0.0001;
+  // Soft-clip each channel, then normalise both by the shared peak (keeps the stereo image intact).
   for (let i = 0; i < totalSamples; i++) {
-    const shaped = Math.tanh(mix[i] * mixDrive);
-    mix[i] = shaped;
-    const a = Math.abs(shaped);
+    const sl = Math.tanh(mixL[i] * mixDrive);
+    const sr = Math.tanh(mixR[i] * mixDrive);
+    mixL[i] = sl;
+    mixR[i] = sr;
+    const a = Math.max(Math.abs(sl), Math.abs(sr));
     if (a > peak) peak = a;
   }
 
   const ceiling = loudness === "normal" ? 0.78 : 0.99;
   const norm = ceiling / peak;
   for (let i = 0; i < totalSamples; i++) {
-    mix[i] = Math.max(-1, Math.min(1, mix[i] * norm));
+    mixL[i] = Math.max(-1, Math.min(1, mixL[i] * norm));
+    mixR[i] = Math.max(-1, Math.min(1, mixR[i] * norm));
+  }
+  // Interleaved stereo PCM (L, R, L, R …)
+  const mix = new Float32Array(totalSamples * 2);
+  for (let i = 0; i < totalSamples; i++) {
+    mix[i * 2] = mixL[i];
+    mix[i * 2 + 1] = mixR[i];
   }
 
   // Tile 6 seamless cycles into the fallback <audio> WAV so even native player playback has 0ms seams for >1 min
   const wavRepeats = totalSec < 25 ? 6 : 3;
-  const wavSamples = totalSamples * wavRepeats;
-  const buffer = new ArrayBuffer(44 + wavSamples * 2);
+  const wavFrames = totalSamples * wavRepeats;
+  const wavValues = wavFrames * 2;
+  const buffer = new ArrayBuffer(44 + wavValues * 2);
   const view = new DataView(buffer);
   const writeStr = (offset: number, str: string) => {
     for (let i = 0; i < str.length; i++) view.setUint8(offset + i, str.charCodeAt(i));
   };
   writeStr(0, "RIFF");
-  view.setUint32(4, 36 + wavSamples * 2, true);
+  view.setUint32(4, 36 + wavValues * 2, true);
   writeStr(8, "WAVE");
   writeStr(12, "fmt ");
   view.setUint32(16, 16, true);
   view.setUint16(20, 1, true);
-  view.setUint16(22, 1, true);
+  view.setUint16(22, 2, true); // stereo
   view.setUint32(24, sampleRate, true);
-  view.setUint32(28, sampleRate * 2, true);
-  view.setUint16(32, 2, true);
+  view.setUint32(28, sampleRate * 4, true);
+  view.setUint16(32, 4, true);
   view.setUint16(34, 16, true);
   writeStr(36, "data");
-  view.setUint32(40, wavSamples * 2, true);
+  view.setUint32(40, wavValues * 2, true);
 
   for (let r = 0; r < wavRepeats; r++) {
-    const baseByte = 44 + r * totalSamples * 2;
-    for (let i = 0; i < totalSamples; i++) {
+    const baseByte = 44 + r * totalSamples * 4;
+    for (let i = 0; i < totalSamples * 2; i++) {
       view.setInt16(baseByte + i * 2, Math.round(mix[i] * 32767), true);
     }
   }
@@ -2155,14 +2268,25 @@ export default function App() {
   const [voice3, setVoice3] = useState<InstrumentVoice>("real_mbira");
   const [voice4, setVoice4] = useState<InstrumentVoice>("real_mbira");
   // Which mbira the interactive board (and keyboard) plays: M1..M4
-  const [focusMbira, setFocusMbira] = useState<1 | 2 | 3 | 4>(1);
+  const [focusMbira, setFocusMbira] = useState<MbiraSlot>(1);
+  // Mbiras 5 & 6 (added with "+ Add Mbira" after M3 and M4) + per-slot stereo pan for M1–M6.
+  const [extras, setExtras] = useState<Record<5 | 6, ExtraMbiraCfg>>({ 5: { ...EXTRA_DEFAULTS[5] }, 6: { ...EXTRA_DEFAULTS[6] } });
+  const extrasRef = useRef<Record<5 | 6, ExtraMbiraCfg>>({ 5: { ...EXTRA_DEFAULTS[5] }, 6: { ...EXTRA_DEFAULTS[6] } });
+  // Role/part for M1 & M2 (defaults Kushaura / Kutsinhira = unchanged behaviour).
+  const [part1, setPart1] = useState<OrchestraPart>("kushaura");
+  const [part2, setPart2] = useState<OrchestraPart>("kutsinhira");
+  const parts12Ref = useRef<{ p1: OrchestraPart; p2: OrchestraPart }>({ p1: "kushaura", p2: "kutsinhira" });
+  parts12Ref.current = { p1: part1, p2: part2 };
+  const [pans, setPans] = useState<Record<MbiraSlot, number>>({ ...DEFAULT_PANS });
+  const pansRef = useRef<Record<MbiraSlot, number>>({ ...DEFAULT_PANS });
+  const [extraActiveKeys, setExtraActiveKeys] = useState<Record<5 | 6, Record<string, number>>>({ 5: {}, 6: {} });
   // Variation Mixer (defaults = Core / off, so every existing song plays exactly as before)
   const [variation, setVariation] = useState<VariationConfig>(VARIATION_DEFAULT);
   const [variationOpen, setVariationOpen] = useState<boolean>(false);
   const [variationCycleNow, setVariationCycleNow] = useState<number>(0);
   const [m3ActiveKeys, setM3ActiveKeys] = useState<Record<string, number>>({});
   const [m4ActiveKeys, setM4ActiveKeys] = useState<Record<string, number>>({});
-  const [appMode, setAppMode] = useState<"player" | "teacher">("player");
+  const [appMode, setAppMode] = useState<"player" | "teacher">("teacher");
   const [dualBoards, setDualBoards] = useState<boolean>(true);
   const [kutsinhiraActiveKeys, setKutsinhiraActiveKeys] = useState<Record<string, number>>({});
   const hoshoCacheRef = useRef<{ accent?: string; soft?: string }>({});
@@ -2308,6 +2432,52 @@ export default function App() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [songId, tuning, rootPitch, tuning2Id, tuning3Id, tuning4Id, rootPitch2, rootPitch3, rootPitch4, song2Id, song3Id, song4Id, linkSong2, linkSong3, linkSong4]);
 
+  // Same harmonic-lock rules for added Mbiras 5 & 6.
+  useEffect(() => {
+    let changed = false;
+    const next: Record<5 | 6, ExtraMbiraCfg> = { 5: { ...extrasRef.current[5] }, 6: { ...extrasRef.current[6] } };
+    ([5, 6] as Array<5 | 6>).forEach((n) => {
+      const c = next[n];
+      if (!c.added) return;
+      let t = TUNINGS.find((x) => x.id === c.tuningId) ?? TUNINGS[0];
+      const allowed = partnerTuningOptions(tuning, rootPitch);
+      if (!allowed.some((x) => x.id === t.id)) {
+        t = tuning;
+        c.tuningId = tuning.id;
+        changed = true;
+      }
+      const roots = compatibleRoots(t, tuning, rootPitch);
+      if (roots.length > 0 && !roots.includes(c.root)) {
+        const nx = alignedRootFor(t, tuning, rootPitch);
+        if (nx) {
+          c.root = nx;
+          changed = true;
+        }
+      }
+      const effS = c.linked ? songId : c.song;
+      const crossTuned = !sameIntervalFrame(t, tuning);
+      const ok = songsHarmonicallyMatch(songId, tuning, rootPitch, effS, t, c.root);
+      if (crossTuned && (c.linked || !ok)) {
+        const comp = bestCompanionSong(songId, tuning, rootPitch, t, c.root);
+        if (c.linked) changed = true;
+        c.linked = false;
+        if (c.song !== comp) {
+          c.song = comp;
+          changed = true;
+        }
+      } else if (!crossTuned && !ok) {
+        c.linked = true;
+        changed = true;
+        if (c.song !== songId) c.song = songId;
+      }
+    });
+    if (changed) {
+      extrasRef.current = next;
+      setExtras(next);
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [songId, tuning, rootPitch, extras]);
+
   // Live orchestra config. Kept in a ref so mixer changes can rebuild the loop synchronously
   // inside the tap gesture (before React re-renders) and resume at the same loop position.
   const orchRef = useRef({
@@ -2400,6 +2570,7 @@ export default function App() {
         offsetSteps: isExactSong(o.link3 ? song : o.s3) ? 0 : 0.25,
         detuneCents: -3,
         octaveShift: o.reg3,
+        pan: pansRef.current[3],
       });
     }
     if (o.m4Added) {
@@ -2421,14 +2592,48 @@ export default function App() {
         offsetSteps: 0,
         detuneCents: 0,
         octaveShift: o.reg4,
+        pan: pansRef.current[4],
       });
     }
+    ([5, 6] as Array<5 | 6>).forEach((n) => {
+      const c = extrasRef.current[n];
+      if (!c.added) return;
+      const tN = TUNINGS.find((x) => x.id === c.tuningId) ?? TUNINGS[0];
+      const sN = c.linked ? song : c.song;
+      tracks.push({
+        steps: resolvePartnerSteps(
+          buildOrchestraSteps(sN, stage, phraseFilter, c.part),
+          song,
+          tuning,
+          rootPitch,
+          sN,
+          tN,
+          c.root,
+          c.reg
+        ),
+        tuning: tN,
+        root: c.root,
+        voice: c.voice,
+        level: c.vol / 100,
+        offsetSteps: isExactSong(sN) ? 0 : n === 5 ? 0.75 : 0.5,
+        detuneCents: n === 5 ? 3 : -5,
+        octaveShift: c.reg,
+        pan: pansRef.current[n],
+      });
+    });
     const want = variationTargetLenRef.current;
     if (want > 0) for (const tr of tracks) tr.steps = tileSteps(tr.steps, want);
     return tracks;
   };
+  const extrasKey = (): string =>
+    ([5, 6] as Array<5 | 6>)
+      .map((n) => {
+        const c = extrasRef.current[n];
+        return [c.added ? 1 : 0, c.vol, c.tuningId, c.root, c.reg, c.linked ? "L" : c.song, c.part, c.voice].join(",");
+      })
+      .join("|") + "|pan:" + ([1, 2, 3, 4, 5, 6] as MbiraSlot[]).map((n) => pansRef.current[n].toFixed(2)).join(",");
   const orchKey = (song: SongId, o: typeof orchRef.current): string =>
-    `${o.m3Added ? 1 : 0}|${o.m4Added ? 1 : 0}|${o.m3Vol}|${o.m4Vol}|${o.t3.id}|${o.t4.id}|${o.r3}|${o.r4}|${o.reg3}|${o.reg4}|${o.link3 ? song : o.s3}|${o.link4 ? song : o.s4}|${o.p3}|${o.p4}|${o.v3}|${o.v4}`;
+    extrasKey() + "#" + `${o.m3Added ? 1 : 0}|${o.m4Added ? 1 : 0}|${o.m3Vol}|${o.m4Vol}|${o.t3.id}|${o.t4.id}|${o.r3}|${o.r4}|${o.reg3}|${o.reg4}|${o.link3 ? song : o.s3}|${o.link4 ? song : o.s4}|${o.p3}|${o.p4}|${o.v3}|${o.v4}`;
 
   const keys = layout === "9" ? KEYS_9 : KEYS_22;
   const activeChords = SONG_CHORDS[songId];
@@ -2534,6 +2739,9 @@ export default function App() {
     setSong4Id("bangiza");
     setLinkSong3(true);
     setLinkSong4(true);
+    setPart1("kushaura");
+    setPart2("kutsinhira");
+    parts12Ref.current = { p1: "kushaura", p2: "kutsinhira" };
     setPart3("duriro");
     setPart4("dongonda");
     setVoice3("real_mbira");
@@ -2546,12 +2754,21 @@ export default function App() {
       m3Vol: 80,
       m4Vol: 75,
     };
+    {
+      const resetExtras: Record<5 | 6, ExtraMbiraCfg> = { 5: { ...EXTRA_DEFAULTS[5] }, 6: { ...EXTRA_DEFAULTS[6] } };
+      extrasRef.current = resetExtras;
+      setExtras(resetExtras);
+      pansRef.current = { ...DEFAULT_PANS };
+      setPans({ ...DEFAULT_PANS });
+      setExtraActiveKeys({ 5: {}, 6: {} });
+    }
     setHoshoOn(false);
     setVariation(VARIATION_DEFAULT);
     variationRef.current = VARIATION_DEFAULT;
     setVariationOpen(false);
     setVariationCycleNow(0);
     setDualBoards(true);
+    setAppMode("teacher");
     setLastPlayed("Reset to factory defaults — tap any tine to play");
   }, [stopSongAudio]);
 
@@ -2752,18 +2969,20 @@ export default function App() {
   }, []);
 
   const pluckKey = useCallback(
-    (spec: KeySpec, board: 1 | 2 = 1) => {
+    (spec: KeySpec, board: 1 | 2 = 1, slotOverride?: MbiraSlot) => {
       const tapKey = `${board}-${spec.id}`;
       const nowMs = Date.now();
       if (nowMs - (lastTapRef.current[tapKey] ?? 0) < 45) return;
       lastTapRef.current[tapKey] = nowMs;
 
       // Board 1 (and the keyboard) plays whichever mbira is focused with the M1–M4 switcher.
-      const slot: 1 | 2 | 3 | 4 = board === 2 ? 2 : focusMbira;
-      const boardTuning = slot === 2 ? tuning2 : slot === 3 ? tuning3 : slot === 4 ? tuning4 : tuning;
-      const boardRoot = slot === 2 ? rootPitch2 : slot === 3 ? rootPitch3 : slot === 4 ? rootPitch4 : rootPitch;
-      const boardVoice = slot === 2 ? voice2 : slot === 3 ? voice3 : slot === 4 ? voice4 : voice1;
-      const boardReg = slot === 3 ? reg3 : slot === 4 ? reg4 : 0;
+      const slot: MbiraSlot = slotOverride ?? (board === 2 ? 2 : focusMbira);
+      const ex = slot === 5 || slot === 6 ? extrasRef.current[slot] : null;
+      const boardTuning =
+        slot === 2 ? tuning2 : slot === 3 ? tuning3 : slot === 4 ? tuning4 : ex ? TUNINGS.find((x) => x.id === ex.tuningId) ?? TUNINGS[0] : tuning;
+      const boardRoot = slot === 2 ? rootPitch2 : slot === 3 ? rootPitch3 : slot === 4 ? rootPitch4 : ex ? ex.root : rootPitch;
+      const boardVoice = slot === 2 ? voice2 : slot === 3 ? voice3 : slot === 4 ? voice4 : ex ? ex.voice : voice1;
+      const boardReg = slot === 3 ? reg3 : slot === 4 ? reg4 : ex ? ex.reg : 0;
       const { freq, noteName } = computeFrequency(
         boardTuning,
         boardRoot,
@@ -2895,19 +3114,44 @@ export default function App() {
       }
 
       const stamp = Date.now();
-      const setBoardActive = board === 2 ? setKutsinhiraActiveKeys : setActiveKeys;
-      setBoardActive((prev) => ({ ...prev, [spec.id]: stamp }));
+      if (slotOverride !== undefined && (slot === 5 || slot === 6)) {
+        const n = slot;
+        setExtraActiveKeys((prev) => ({ ...prev, [n]: { ...prev[n], [spec.id]: stamp } }));
+      } else if (slotOverride !== undefined && slot === 3) {
+        setM3ActiveKeys((prev) => ({ ...prev, [spec.id]: stamp }));
+      } else if (slotOverride !== undefined && slot === 4) {
+        setM4ActiveKeys((prev) => ({ ...prev, [spec.id]: stamp }));
+      } else if (slotOverride !== undefined && slot === 2) {
+        setKutsinhiraActiveKeys((prev) => ({ ...prev, [spec.id]: stamp }));
+      } else {
+        const setBoardActive = board === 2 ? setKutsinhiraActiveKeys : setActiveKeys;
+        setBoardActive((prev) => ({ ...prev, [spec.id]: stamp }));
+      }
       setLastPlayed(`Mbira ${slot} · ${spec.label} · ${noteName} (${freq.toFixed(1)} Hz)`);
       if (!demoPlaying && currentStep && currentStep.keyIds.includes(spec.id)) {
         setLessonStepIdx((prev) => (prev + 1) % Math.max(1, lessonSteps.length));
       }
       window.setTimeout(() => {
-        setBoardActive((prev) => {
+        const clear = (prev: Record<string, number>): Record<string, number> => {
           if (prev[spec.id] !== stamp) return prev;
           const next = { ...prev };
           delete next[spec.id];
           return next;
-        });
+        };
+        if (slotOverride !== undefined && (slot === 5 || slot === 6)) {
+          const n = slot;
+          setExtraActiveKeys((prev) => ({ ...prev, [n]: clear(prev[n]) }));
+        } else if (slotOverride !== undefined && slot === 3) {
+          setM3ActiveKeys(clear);
+        } else if (slotOverride !== undefined && slot === 4) {
+          setM4ActiveKeys(clear);
+        } else if (slotOverride !== undefined && slot === 2) {
+          setKutsinhiraActiveKeys(clear);
+        } else if (board === 2) {
+          setKutsinhiraActiveKeys(clear);
+        } else {
+          setActiveKeys(clear);
+        }
       }, 220);
     },
     [
@@ -2999,7 +3243,7 @@ export default function App() {
     const stageForPlay: LessonStage =
       lessonStage === "off" || lessonStage === "chords" ? "both" : lessonStage;
     const effSong2 = linkSong2 ? songId : song2Id;
-    const key = `${songId}|${effSong2}|${stageForPlay}|${phraseFilter}|${tuning.id}|${rootPitch}|${tuning2.id}|${rootPitch2}|${voice1}|${voice2}|${traditionalCents ? 1 : 0}|${buzzOn ? 1 : 0}|${loudness}|${kushauraVol}|${kutsinhiraVol}|${hoshoVol}|${orchKey(songId, orchRef.current)}|${realSamplesReady ? 1 : 0}|vm:${variationKey(variation)}`;
+    const key = `${songId}|${effSong2}|${stageForPlay}|${phraseFilter}|${tuning.id}|${rootPitch}|${tuning2.id}|${rootPitch2}|${voice1}|${voice2}|${traditionalCents ? 1 : 0}|${buzzOn ? 1 : 0}|${loudness}|${kushauraVol}|${kutsinhiraVol}|${hoshoVol}|${orchKey(songId, orchRef.current)}|${realSamplesReady ? 1 : 0}|vm:${variationKey(variation)}|p12:${parts12Ref.current.p1},${parts12Ref.current.p2}`;
     if (preparedSongRef.current?.key === key) return;
     if (demoPlayingRef.current) {
       seamlessSwapRef.current = true;
@@ -3014,10 +3258,15 @@ export default function App() {
         songId,
         effSong2
       );
-      const kushSteps = variedPrep.kush;
+      const kushSteps =
+        parts12Ref.current.p1 === "kushaura"
+          ? variedPrep.kush
+          : buildOrchestraSteps(songId, stageForPlay, phraseFilter, parts12Ref.current.p1);
       variationTargetLenRef.current = variationIsNeutral(variationRef.current) ? 0 : kushSteps.length;
       const kutsSteps = resolvePartnerSteps(
-        variedPrep.kuts,
+        parts12Ref.current.p2 === "kutsinhira"
+          ? variedPrep.kuts
+          : buildOrchestraSteps(effSong2, stageForPlay, phraseFilter, parts12Ref.current.p2),
         songId,
         tuning,
         rootPitch,
@@ -3046,7 +3295,8 @@ export default function App() {
         },
         { v1: voice1, v2: voice2 },
         buildExtraTracks(songId, stageForPlay, orchRef.current),
-        isExactSong(effSong2) ? 0 : 0.5
+        isExactSong(effSong2) ? 0 : 0.5,
+        { p1: pansRef.current[1], p2: pansRef.current[2] }
       );
       if (
         preparedSongRef.current?.url &&
@@ -3104,6 +3354,10 @@ export default function App() {
     part4,
     voice3,
     voice4,
+    extras,
+    pans,
+    part1,
+    part2,
     realSamplesReady,
     variation,
   ]);
@@ -3126,7 +3380,7 @@ export default function App() {
       const v1 = overrideV1 ?? voice1;
       const v2 = overrideV2 ?? voice2;
       const s2 = overrideSong2 ?? (linkSong2 ? songId : song2Id);
-      const key = `${songId}|${s2}|${nextStage}|${phraseFilter}|${tuning.id}|${rootPitch}|${t2.id}|${r2}|${v1}|${v2}|${traditionalCents ? 1 : 0}|${buzzOn ? 1 : 0}|${nextLoudness}|${nextKush}|${nextKuts}|${nextHosho}|${orchKey(songId, orchRef.current)}|${realSamplesReady ? 1 : 0}|vm:${variationKey(variationRef.current)}`;
+      const key = `${songId}|${s2}|${nextStage}|${phraseFilter}|${tuning.id}|${rootPitch}|${t2.id}|${r2}|${v1}|${v2}|${traditionalCents ? 1 : 0}|${buzzOn ? 1 : 0}|${nextLoudness}|${nextKush}|${nextKuts}|${nextHosho}|${orchKey(songId, orchRef.current)}|${realSamplesReady ? 1 : 0}|vm:${variationKey(variationRef.current)}|p12:${parts12Ref.current.p1},${parts12Ref.current.p2}`;
 
       // Unlock iOS AudioSession + AudioContext synchronously inside the user tap gesture
       const ctx = ensureAudio();
@@ -3150,10 +3404,15 @@ export default function App() {
           songId,
           s2
         );
-        kushSteps = variedStart.kush;
+        kushSteps =
+          parts12Ref.current.p1 === "kushaura"
+            ? variedStart.kush
+            : buildOrchestraSteps(songId, nextStage, phraseFilter, parts12Ref.current.p1);
         variationTargetLenRef.current = variationIsNeutral(variationRef.current) ? 0 : kushSteps.length;
         kutsSteps = resolvePartnerSteps(
-          variedStart.kuts,
+          parts12Ref.current.p2 === "kutsinhira"
+            ? variedStart.kuts
+            : buildOrchestraSteps(s2, nextStage, phraseFilter, parts12Ref.current.p2),
           songId,
           tuning,
           rootPitch,
@@ -3182,7 +3441,8 @@ export default function App() {
           },
           { v1, v2 },
           buildExtraTracks(songId, nextStage, orchRef.current),
-          isExactSong(s2) ? 0 : 0.5
+          isExactSong(s2) ? 0 : 0.5,
+          { p1: pansRef.current[1], p2: pansRef.current[2] }
         );
         url = built.url;
         pcm = built.pcm;
@@ -3307,8 +3567,14 @@ export default function App() {
           if (ctx.state === "suspended") {
             void ctx.resume();
           }
-          const audioBuf = ctx.createBuffer(1, pcm.length, sampleRate);
-          audioBuf.getChannelData(0).set(pcm);
+          const frames = Math.floor(pcm.length / 2);
+          const audioBuf = ctx.createBuffer(2, Math.max(1, frames), sampleRate);
+          const chL = audioBuf.getChannelData(0);
+          const chR = audioBuf.getChannelData(1);
+          for (let i = 0; i < frames; i++) {
+            chL[i] = pcm[i * 2];
+            chR[i] = pcm[i * 2 + 1];
+          }
           const src = ctx.createBufferSource();
           src.buffer = audioBuf;
           src.loop = true;
@@ -3406,6 +3672,24 @@ export default function App() {
     }
   };
 
+  const updateExtra = (n: 5 | 6, patch: Partial<ExtraMbiraCfg>) => {
+    const next = { ...extrasRef.current, [n]: { ...extrasRef.current[n], ...patch } };
+    extrasRef.current = next;
+    setExtras(next);
+  };
+
+  const setSlotPan = (n: MbiraSlot, pan: number) => {
+    const next = { ...pansRef.current, [n]: Math.max(-1, Math.min(1, pan)) };
+    pansRef.current = next;
+    setPans(next);
+    refreshMixIfPlaying();
+  };
+
+  const slotAdded = (n: MbiraSlot): boolean =>
+    n <= 2 ? true : n === 3 ? m3Added : n === 4 ? m4Added : extras[n as 5 | 6].added;
+  const addedCount = 2 + (m3Added ? 1 : 0) + (m4Added ? 1 : 0) + (extras[5].added ? 1 : 0) + (extras[6].added ? 1 : 0);
+  const nextAddSlot: MbiraSlot | null = !m3Added ? 3 : !m4Added ? 4 : !extras[5].added ? 5 : !extras[6].added ? 6 : null;
+
   const handleAddMbira = () => {
     const o = orchRef.current;
     if (!o.m3Added) {
@@ -3416,14 +3700,24 @@ export default function App() {
       orchRef.current = { ...o, m4Added: true, m4Vol: o.m4Vol > 0 ? o.m4Vol : 75 };
       setM4Added(true);
       if (o.m4Vol <= 0) setM4Vol(75);
+    } else if (!extrasRef.current[5].added) {
+      updateExtra(5, { added: true, vol: extrasRef.current[5].vol > 0 ? extrasRef.current[5].vol : 75 });
+    } else if (!extrasRef.current[6].added) {
+      updateExtra(6, { added: true, vol: extrasRef.current[6].vol > 0 ? extrasRef.current[6].vol : 72 });
     } else {
       return;
     }
     refreshMixIfPlaying();
   };
 
-  const handleRemoveMbira = (which: 3 | 4) => {
+  const handleRemoveMbira = (which: 3 | 4 | 5 | 6) => {
     const o = orchRef.current;
+    if (which === 5 || which === 6) {
+      updateExtra(which, { added: false });
+      if (focusMbira === which) setFocusMbira(1);
+      refreshMixIfPlaying();
+      return;
+    }
     if (which === 3) {
       orchRef.current = { ...o, m3Added: false };
       setM3Added(false);
@@ -3436,7 +3730,11 @@ export default function App() {
     refreshMixIfPlaying();
   };
 
-  const handleFocusMbira = (which: 1 | 2 | 3 | 4) => {
+  const handleFocusMbira = (which: MbiraSlot) => {
+    if ((which === 5 || which === 6) && !extrasRef.current[which].added) {
+      updateExtra(which, { added: true });
+      refreshMixIfPlaying();
+    }
     // Switching focus only changes what the interactive board plays; the mix keeps looping untouched.
     if (which === 3 && !orchRef.current.m3Added) {
       orchRef.current = { ...orchRef.current, m3Added: true, m3Vol: orchRef.current.m3Vol > 0 ? orchRef.current.m3Vol : 80 };
@@ -3503,6 +3801,8 @@ export default function App() {
     let lastKutsIdx = -1;
     let lastM3Idx = -1;
     let lastM4Idx = -1;
+    const lastExtraIdx: Record<5 | 6, number> = { 5: -1, 6: -1 };
+    const orchLightCache = new Map<number, { key: string; steps: LessonStep[] }>();
     let fallbackSec = 0;
     let lastTickMs = Date.now();
     const id = window.setInterval(() => {
@@ -3536,14 +3836,25 @@ export default function App() {
         if (kushauraVol > 0) {
           const step = meta.steps[idx];
           const stamp = Date.now();
-          for (const kid of step.keyIds) {
-            setActiveKeys((a) => ({ ...a, [kid]: stamp }));
+          const litIds = step.keyIds;
+          if (litIds.length > 0) {
+            // One batched state update per pulse (instead of one per tine) keeps 6 boards smooth on mobile.
+            setActiveKeys((a) => {
+              const next = { ...a };
+              for (const kid of litIds) next[kid] = stamp;
+              return next;
+            });
             window.setTimeout(() => {
               setActiveKeys((a) => {
-                if (a[kid] !== stamp) return a;
+                let changed = false;
                 const next = { ...a };
-                delete next[kid];
-                return next;
+                for (const kid of litIds) {
+                  if (next[kid] === stamp) {
+                    delete next[kid];
+                    changed = true;
+                  }
+                }
+                return changed ? next : a;
               });
             }, 220);
           }
@@ -3559,14 +3870,24 @@ export default function App() {
           lastKutsIdx = kIdx;
           const kStep = meta.kutsinhiraSteps[kIdx];
           const kStamp = Date.now();
-          for (const kid of kStep.keyIds) {
-            setKutsinhiraActiveKeys((a) => ({ ...a, [kid]: kStamp }));
+          const kLitIds = kStep.keyIds;
+          if (kLitIds.length > 0) {
+            setKutsinhiraActiveKeys((a) => {
+              const next = { ...a };
+              for (const kid of kLitIds) next[kid] = kStamp;
+              return next;
+            });
             window.setTimeout(() => {
               setKutsinhiraActiveKeys((a) => {
-                if (a[kid] !== kStamp) return a;
+                let changed = false;
                 const next = { ...a };
-                delete next[kid];
-                return next;
+                for (const kid of kLitIds) {
+                  if (next[kid] === kStamp) {
+                    delete next[kid];
+                    changed = true;
+                  }
+                }
+                return changed ? next : a;
               });
             }, 220);
           }
@@ -3583,14 +3904,24 @@ export default function App() {
           ((Math.floor(exactStep - offset) % steps.length) + steps.length) % steps.length;
         if (oIdx === last) return last;
         const oStamp = Date.now();
-        for (const kid of steps[oIdx].keyIds) {
-          setter((a) => ({ ...a, [kid]: oStamp }));
+        const oLitIds = steps[oIdx].keyIds;
+        if (oLitIds.length > 0) {
+          setter((a) => {
+            const next = { ...a };
+            for (const kid of oLitIds) next[kid] = oStamp;
+            return next;
+          });
           window.setTimeout(() => {
             setter((a) => {
-              if (a[kid] !== oStamp) return a;
+              let changed = false;
               const next = { ...a };
-              delete next[kid];
-              return next;
+              for (const kid of oLitIds) {
+                if (next[kid] === oStamp) {
+                  delete next[kid];
+                  changed = true;
+                }
+              }
+              return changed ? next : a;
             });
           }, 220);
         }
@@ -3599,18 +3930,35 @@ export default function App() {
       const orch = orchRef.current;
       const stageNow: LessonStage =
         lessonStage === "off" || lessonStage === "chords" ? "both" : lessonStage;
+      // Cache each orchestra board's resolved step list; rebuild only when its inputs change
+      // (previously M3–M6 rebuilt + re-aligned their patterns on every 30 ms tick).
+      const cachedSteps = (
+        slot: number,
+        sN: SongId,
+        part: OrchestraPart,
+        tN: TuningDef,
+        rN: string,
+        regN: number
+      ): LessonStep[] => {
+        const key = [slot, songId, sN, stageNow, phraseFilter, part, tuning.id, rootPitch, tN.id, rN, regN].join("|");
+        const hit = orchLightCache.get(slot);
+        if (hit && hit.key === key) return hit.steps;
+        const steps = resolvePartnerSteps(
+          buildOrchestraSteps(sN, stageNow, phraseFilter, part),
+          songId,
+          tuning,
+          rootPitch,
+          sN,
+          tN,
+          rN,
+          regN
+        );
+        orchLightCache.set(slot, { key, steps });
+        return steps;
+      };
       if (orch.m3Added && orch.m3Vol > 0) {
         lastM3Idx = lightOrch(
-          resolvePartnerSteps(
-            buildOrchestraSteps(orch.link3 ? songId : orch.s3, stageNow, phraseFilter, orch.p3),
-            songId,
-            tuning,
-            rootPitch,
-            orch.link3 ? songId : orch.s3,
-            orch.t3,
-            orch.r3,
-            orch.reg3
-          ),
+          cachedSteps(3, orch.link3 ? songId : orch.s3, orch.p3, orch.t3, orch.r3, orch.reg3),
           isExactSong(orch.link3 ? songId : orch.s3) ? 0 : 0.25,
           lastM3Idx,
           setM3ActiveKeys
@@ -3618,21 +3966,24 @@ export default function App() {
       }
       if (orch.m4Added && orch.m4Vol > 0) {
         lastM4Idx = lightOrch(
-          resolvePartnerSteps(
-            buildOrchestraSteps(orch.link4 ? songId : orch.s4, stageNow, phraseFilter, orch.p4),
-            songId,
-            tuning,
-            rootPitch,
-            orch.link4 ? songId : orch.s4,
-            orch.t4,
-            orch.r4,
-            orch.reg4
-          ),
+          cachedSteps(4, orch.link4 ? songId : orch.s4, orch.p4, orch.t4, orch.r4, orch.reg4),
           0,
           lastM4Idx,
           setM4ActiveKeys
         );
       }
+      ([5, 6] as Array<5 | 6>).forEach((n) => {
+        const c = extrasRef.current[n];
+        if (!c.added || c.vol <= 0) return;
+        const tN = TUNINGS.find((x) => x.id === c.tuningId) ?? TUNINGS[0];
+        const sN = c.linked ? songId : c.song;
+        lastExtraIdx[n] = lightOrch(
+          cachedSteps(n, sN, c.part, tN, c.root, c.reg),
+          isExactSong(sN) ? 0 : n === 5 ? 0.75 : 0.5,
+          lastExtraIdx[n],
+          (fn) => setExtraActiveKeys((prev) => ({ ...prev, [n]: fn(prev[n]) }))
+        );
+      });
     }, 30);
     return () => window.clearInterval(id);
   }, [demoPlaying, kushauraVol, kutsinhiraVol, songId, song2Id, linkSong2, lessonStage, phraseFilter]);
@@ -3686,25 +4037,55 @@ export default function App() {
   const leftLower = keys.filter((k) => k.manual === "left-lower");
   const rightManual = keys.filter((k) => k.manual === "right");
 
-  const renderMbiraBoard = (board: 1 | 2) => {
-    const isBoard2 = board === 2;
-    const bSlot: 1 | 2 | 3 | 4 = isBoard2 ? 2 : focusMbira;
-    const bTuning = bSlot === 2 ? tuning2 : bSlot === 3 ? tuning3 : bSlot === 4 ? tuning4 : tuning;
-    const bRoot = bSlot === 2 ? rootPitch2 : bSlot === 3 ? rootPitch3 : bSlot === 4 ? rootPitch4 : rootPitch;
-    const bReg = bSlot === 3 ? reg3 : bSlot === 4 ? reg4 : 0;
-    const bActive = isBoard2
-      ? kutsinhiraActiveKeys
-      : bSlot === 3
-        ? m3ActiveKeys
-        : bSlot === 4
-          ? m4ActiveKeys
+  // slotOverride: orchestra view renders one board per slot (M1–M6), each lighting its own tines.
+  // Multi-board (All Mbira Boards) view: boards allow vertical page scrolling; tines fire on touch release
+  // only if the finger barely moved, so swiping over a board scrolls instead of strumming.
+  const touchTapRef = useRef<{ y: number; x: number; moved: boolean; at: number } | null>(null);
+  const lastTouchEndRef = useRef<number>(0);
+  const renderMbiraBoard = (board: 1 | 2, slotOverride?: MbiraSlot) => {
+    const scrollSafeBoard = slotOverride !== undefined && !sidewaysMode;
+    const isBoard2 = slotOverride !== undefined ? slotOverride === 2 : board === 2;
+    const bSlot: MbiraSlot = slotOverride ?? (isBoard2 ? 2 : focusMbira);
+    const bEx = bSlot === 5 || bSlot === 6 ? extras[bSlot] : null;
+    const bTuning =
+      bSlot === 2 ? tuning2 : bSlot === 3 ? tuning3 : bSlot === 4 ? tuning4 : bEx ? TUNINGS.find((x) => x.id === bEx.tuningId) ?? TUNINGS[0] : tuning;
+    const bRoot = bSlot === 2 ? rootPitch2 : bSlot === 3 ? rootPitch3 : bSlot === 4 ? rootPitch4 : bEx ? bEx.root : rootPitch;
+    const bReg = bSlot === 3 ? reg3 : bSlot === 4 ? reg4 : bEx ? bEx.reg : 0;
+    const bActive =
+      slotOverride !== undefined
+        ? bSlot === 1
+          ? activeKeys
           : bSlot === 2
             ? kutsinhiraActiveKeys
-            : activeKeys;
-    const showTargetsOnBoard = !dualBoards
-      ? !isBoard2
-      : (partMode === "kushaura" && !isBoard2) || (partMode === "kutsinhira" && isBoard2);
-    const idSfx = `b${board}`;
+            : bSlot === 3
+              ? m3ActiveKeys
+              : bSlot === 4
+                ? m4ActiveKeys
+                : extraActiveKeys[bSlot as 5 | 6]
+        : isBoard2
+          ? kutsinhiraActiveKeys
+          : bSlot === 3
+            ? m3ActiveKeys
+            : bSlot === 4
+              ? m4ActiveKeys
+              : bSlot === 2
+                ? kutsinhiraActiveKeys
+                : bSlot === 5 || bSlot === 6
+                  ? extraActiveKeys[bSlot]
+                  : activeKeys;
+    const showTargetsOnBoard =
+      slotOverride !== undefined
+        ? bSlot === 1
+          ? partMode === "kushaura"
+          : bSlot === 2 && partMode === "kutsinhira"
+        : !dualBoards
+          ? !isBoard2
+          : (partMode === "kushaura" && !isBoard2) || (partMode === "kutsinhira" && isBoard2);
+    const idSfx = slotOverride !== undefined ? `s${slotOverride}` : `b${board}`;
+    const tapBoard = (spec: KeySpec) => {
+      if (slotOverride !== undefined) pluckKey(spec, slotOverride === 2 ? 2 : 1, slotOverride);
+      else pluckKey(spec, board);
+    };
 
     const renderBoardTine = (
       spec: KeySpec,
@@ -3740,20 +4121,50 @@ export default function App() {
           key={`${idSfx}-${spec.id}`}
           role="button"
           tabIndex={0}
-          aria-label={`Mbira ${board} ${spec.label} ${noteName}`}
+          aria-label={`Mbira ${bSlot} ${spec.label} ${noteName}`}
           onTouchStart={(e) => {
             e.stopPropagation();
-            pluckKey(spec, board);
+            if (scrollSafeBoard) {
+              // Multi-board view: wait for touchend so a vertical swipe can scroll the page instead.
+              const t = e.nativeEvent.touches?.[0];
+              touchTapRef.current = { y: t ? t.clientY : 0, x: t ? t.clientX : 0, moved: false, at: Date.now() };
+              return;
+            }
+            tapBoard(spec);
+          }}
+          onTouchMove={(e) => {
+            if (!scrollSafeBoard || !touchTapRef.current) return;
+            const t = e.nativeEvent.touches?.[0];
+            if (!t) return;
+            if (Math.abs(t.clientY - touchTapRef.current.y) > 10 || Math.abs(t.clientX - touchTapRef.current.x) > 24) {
+              touchTapRef.current.moved = true;
+            }
+          }}
+          onTouchEnd={(e) => {
+            if (!scrollSafeBoard) return;
+            e.stopPropagation();
+            const g = touchTapRef.current;
+            touchTapRef.current = null;
+            lastTouchEndRef.current = Date.now();
+            if (g && !g.moved) tapBoard(spec);
+          }}
+          onTouchCancel={() => {
+            if (!scrollSafeBoard) return;
+            touchTapRef.current = null;
+            lastTouchEndRef.current = Date.now();
           }}
           onPointerDown={(e) => {
             e.stopPropagation();
-            pluckKey(spec, board);
+            if (scrollSafeBoard && (e.nativeEvent.pointerType === "touch" || e.nativeEvent.pointerType === "pen")) return;
+            tapBoard(spec);
           }}
           onClick={(e) => {
             e.stopPropagation();
-            pluckKey(spec, board);
+            // Skip the synthetic click that follows a touch in multi-board view (already handled on touchend).
+            if (scrollSafeBoard && Date.now() - lastTouchEndRef.current < 700) return;
+            tapBoard(spec);
           }}
-          style={{ cursor: "pointer", touchAction: "none", userSelect: "none" }}
+          style={{ cursor: "pointer", touchAction: sidewaysMode ? "none" : "pan-y", userSelect: "none" }}
         >
           <path
             d={d}
@@ -3885,13 +4296,15 @@ export default function App() {
           maxWidth: "100%",
           maxHeight: sidewaysMode ? "100%" : "82dvh",
           display: "block",
-          touchAction: "none",
+          touchAction: sidewaysMode ? "none" : "pan-y",
         }}
         role="img"
         aria-label={
-          isBoard2
-            ? "Mbira 2 Kutsinhira Board"
-            : "Mbira 1 Kushaura Board"
+          slotOverride !== undefined
+            ? `Mbira ${slotOverride} Board`
+            : isBoard2
+              ? "Mbira 2 Kutsinhira Board"
+              : "Mbira 1 Kushaura Board"
         }
       >
         <defs>
@@ -3952,15 +4365,17 @@ export default function App() {
           d="M 30 18 L 730 18 Q 742 18 742 30 L 750 442 Q 750 454 736 454 L 24 454 Q 10 454 10 442 L 18 30 Q 18 18 30 18 Z"
           fill={`url(#woodBase-${idSfx})`}
           stroke={
-            isBoard2
-              ? "#5B21B6"
-              : bSlot === 3
-                ? "#0EA5E9"
-                : bSlot === 4
-                  ? "#F43F5E"
-                  : bSlot === 2
-                    ? "#A855F7"
-                    : "#6E4420"
+            slotOverride !== undefined
+              ? SLOT_COLORS[bSlot]
+              : isBoard2
+                ? "#5B21B6"
+                : bSlot === 3
+                  ? "#0EA5E9"
+                  : bSlot === 4
+                    ? "#F43F5E"
+                    : bSlot === 2
+                      ? "#A855F7"
+                      : "#6E4420"
           }
           strokeWidth={3.5}
         />
@@ -4043,7 +4458,9 @@ export default function App() {
               ? extraBassPref === "on" || (extraBassPref === "auto" && (EXTRA_BASS_TUNINGS.has(tuning3.id) || songId === "mbavarira_mahealani"))
               : bSlot === 4
                 ? extraBassPref === "on" || (extraBassPref === "auto" && (EXTRA_BASS_TUNINGS.has(tuning4.id) || songId === "mbavarira_mahealani"))
-                : showExtraBass1) &&
+                : bEx
+                  ? extraBassPref === "on" || (extraBassPref === "auto" && (EXTRA_BASS_TUNINGS.has(bEx.tuningId) || songId === "mbavarira_mahealani"))
+                  : showExtraBass1) &&
           renderBoardTine(EXTRA_BASS_KEY, 424, 435, 414, 44 * 0.56, 42, false)}
 
         <line
@@ -4090,19 +4507,140 @@ export default function App() {
   // Use the entire visible viewport edge-to-edge in sideways mode so every key is as wide and easy to tap as possible
   const safeW = Math.max(240, viewport.w - 4);
   const safeH = Math.max(320, viewport.h - 4);
-  const focusColor =
-    focusMbira === 2 ? "#A855F7" : focusMbira === 3 ? "#0EA5E9" : focusMbira === 4 ? "#F43F5E" : "#F59E0B";
-  const focusName =
-    focusMbira === 2
-      ? "M2 · Kutsinhira"
-      : focusMbira === 3
-        ? "M3 · Duriro"
-        : focusMbira === 4
-          ? "M4 · Dongonda"
-          : "M1 · Kushaura";
-  const focusTuning = focusMbira === 2 ? tuning2 : focusMbira === 3 ? tuning3 : focusMbira === 4 ? tuning4 : tuning;
-  const focusRoot = focusMbira === 2 ? rootPitch2 : focusMbira === 3 ? rootPitch3 : focusMbira === 4 ? rootPitch4 : rootPitch;
-  const focusVoice = focusMbira === 2 ? voice2 : focusMbira === 3 ? voice3 : focusMbira === 4 ? voice4 : voice1;
+  // Per-slot description used by board headers, the switcher and mixer badges.
+  const slotTuningOf = (n: MbiraSlot): TuningDef =>
+    n === 2 ? tuning2 : n === 3 ? tuning3 : n === 4 ? tuning4 : n === 5 || n === 6 ? TUNINGS.find((x) => x.id === extras[n].tuningId) ?? TUNINGS[0] : tuning;
+  const slotRootOf = (n: MbiraSlot): string =>
+    n === 2 ? rootPitch2 : n === 3 ? rootPitch3 : n === 4 ? rootPitch4 : n === 5 || n === 6 ? extras[n].root : rootPitch;
+  const slotRoleOf = (n: MbiraSlot): string =>
+    n === 1 ? PART_SHORT[part1] : n === 2 ? PART_SHORT[part2] : n === 3 ? PART_SHORT[part3] : n === 4 ? PART_SHORT[part4] : PART_SHORT[extras[n as 5 | 6].part];
+  const slotSongOf = (n: MbiraSlot): SongId =>
+    n === 1
+      ? songId
+      : n === 2
+        ? linkSong2 ? songId : song2Id
+        : n === 3
+          ? linkSong3 ? songId : song3Id
+          : n === 4
+            ? linkSong4 ? songId : song4Id
+            : extras[n as 5 | 6].linked ? songId : extras[n as 5 | 6].song;
+  const slotVolOf = (n: MbiraSlot): number =>
+    n === 1 ? kushauraVol : n === 2 ? kutsinhiraVol : n === 3 ? m3Vol : n === 4 ? m4Vol : extras[n as 5 | 6].vol;
+  const slotRegOf = (n: MbiraSlot): number =>
+    n === 3 ? reg3 : n === 4 ? reg4 : n === 5 || n === 6 ? extras[n].reg : 0;
+  const slotVoiceOf = (n: MbiraSlot): InstrumentVoice =>
+    n === 2 ? voice2 : n === 3 ? voice3 : n === 4 ? voice4 : n === 5 || n === 6 ? extras[n].voice : voice1;
+  const toggleSlotOn = (n: MbiraSlot) => {
+    const on = slotVolOf(n) > 0;
+    if (n === 1) applyMixerUpdate(on ? 0 : 100, kutsinhiraVol, hoshoVol);
+    else if (n === 2) applyMixerUpdate(kushauraVol, on ? 0 : 85, hoshoVol);
+    else if (n === 3) updateOrchVol(3, on ? 0 : 80);
+    else if (n === 4) updateOrchVol(4, on ? 0 : 75);
+    else {
+      updateExtra(n, { vol: on ? 0 : EXTRA_DEFAULTS[n].vol });
+      refreshMixIfPlaying();
+    }
+  };
+  const panLabel = (p: number): string => (Math.abs(p) < 0.05 ? "C" : p < 0 ? `L${Math.round(-p * 100)}` : `R${Math.round(p * 100)}`);
+
+  const renderSlotHeader = (n: MbiraSlot) => {
+    const color = SLOT_COLORS[n];
+    const on = slotVolOf(n) > 0;
+    const t = slotTuningOf(n);
+    const reg = slotRegOf(n);
+    const sMeta = SONG_LIST.find((x) => x.id === slotSongOf(n));
+    const pill = (text: string, bg: string, fg: string): CSSProperties => ({
+      display: "inline-flex",
+      alignItems: "center",
+      padding: "2px 8px",
+      borderRadius: 999,
+      background: bg,
+      color: fg,
+      border: `1px solid ${bg}`,
+      fontSize: 11,
+      fontWeight: 800,
+      whiteSpace: "nowrap",
+      maxWidth: "100%",
+      overflow: "hidden",
+      textOverflow: "ellipsis",
+    });
+    return (
+      <div
+        style={{
+          display: "flex",
+          flexWrap: "wrap",
+          alignItems: "center",
+          gap: 5,
+          padding: "5px 8px",
+          borderRadius: 8,
+          background: "#1C120B",
+          border: `2px solid ${color}`,
+          borderLeft: `8px solid ${color}`,
+          opacity: on ? 1 : 0.72,
+        }}
+      >
+        <span style={{ ...pill(`M${n}`, color, "#FFFFFF"), fontSize: 13, padding: "2px 10px" }}>M{n}</span>
+        <span style={pill(`${slotRootOf(n)} ${t.label.split(" (")[0]}`, "#F5E6CF", "#2A1A0E")}>
+          {slotRootOf(n)} {t.label.split(" (")[0]}
+          {reg === -1 ? " −1oct" : reg === 1 ? " +1oct" : ""}
+        </span>
+        <span style={{ ...pill(slotRoleOf(n), "transparent", color), border: `1px solid ${color}` }}>{slotRoleOf(n)}</span>
+        <span style={pill(sMeta?.label ?? slotSongOf(n), "#3A2718", "#FDE68A")}>♪ {sMeta?.label ?? slotSongOf(n)}</span>
+        <span style={{ fontSize: 10, fontWeight: 700, color: "#D6C3A8" }}>Pan {panLabel(pans[n])}</span>
+        <button
+          type="button"
+          role="switch"
+          aria-checked={on}
+          aria-label={`${on ? "Mute" : "Unmute"} Mbira ${n}`}
+          onClick={() => toggleSlotOn(n)}
+          style={{
+            marginLeft: "auto",
+            display: "inline-flex",
+            alignItems: "center",
+            gap: 5,
+            padding: "1px 6px 1px 2px",
+            borderRadius: 999,
+            border: `1px solid ${color}`,
+            background: "transparent",
+            color: "#FFFFFF",
+            fontSize: 10,
+            fontWeight: 800,
+            cursor: "pointer",
+          }}
+        >
+          <span
+            style={{
+              position: "relative",
+              display: "inline-block",
+              width: 34,
+              height: 18,
+              borderRadius: 999,
+              background: on ? SLOT_COLORS_DARK[n] : "#44403C",
+            }}
+          >
+            <span
+              style={{
+                position: "absolute",
+                top: 2,
+                left: on ? 18 : 2,
+                width: 14,
+                height: 14,
+                borderRadius: "50%",
+                background: "#FFFFFF",
+              }}
+            />
+          </span>
+          {on ? "On" : "Muted"}
+        </button>
+      </div>
+    );
+  };
+
+  const focusColor = SLOT_COLORS[focusMbira];
+  const focusName = `M${focusMbira} · ${slotRoleOf(focusMbira)}`;
+  const focusTuning = slotTuningOf(focusMbira);
+  const focusRoot = slotRootOf(focusMbira);
+  const focusVoice = slotVoiceOf(focusMbira);
   const mbiraSwitcher = (
     <div
       style={{
@@ -4124,7 +4662,9 @@ export default function App() {
           { n: 2, label: "M2", sub: "Kutsinhira", color: "#A855F7", added: true },
           { n: 3, label: "M3", sub: "Duriro", color: "#0EA5E9", added: m3Added },
           { n: 4, label: "M4", sub: "Dongonda", color: "#F43F5E", added: m4Added },
-        ] as Array<{ n: 1 | 2 | 3 | 4; label: string; sub: string; color: string; added: boolean }>
+          { n: 5, label: "M5", sub: slotRoleOf(5), color: SLOT_COLORS[5], added: extras[5].added },
+          { n: 6, label: "M6", sub: slotRoleOf(6), color: SLOT_COLORS[6], added: extras[6].added },
+        ] as Array<{ n: MbiraSlot; label: string; sub: string; color: string; added: boolean }>
       ).map((b) => {
         const active = focusMbira === b.n;
         return (
@@ -4328,6 +4868,10 @@ export default function App() {
                     color: "#CFFAFE",
                     fontSize: 11,
                     fontWeight: 600,
+                    maxWidth: 180,
+                    whiteSpace: "nowrap",
+                    overflow: "hidden",
+                    textOverflow: "ellipsis",
                   }}
                 >
                   {currentStep.chordLabel} · {currentStep.keyIds.join("+")}
@@ -4385,6 +4929,7 @@ export default function App() {
 
   return (
     <Page title="Playable Mbira" width="wide">
+      <div style={{ width: "100%", maxWidth: "100%", boxSizing: "border-box" }}>
       {/* Clean top-level Mode Switcher: Solo Player Mode vs Teacher & Mixing Station */}
       <div
         style={{
@@ -4476,8 +5021,24 @@ export default function App() {
 
       <Section
         heading={appMode === "player" ? "Solo Mbira Dzavadzimu" : "Mbira Teacher & Mixing Station"}
-        caption={`${tuning.label} · Root ${rootPitch} · ${lastPlayed}`}
+        caption={`${tuning.label} · Root ${rootPitch}`}
       >
+        {/* Last-played readout: fixed height so tapping notes never shifts the layout */}
+        <div
+          style={{
+            height: 18,
+            lineHeight: "18px",
+            marginBottom: 6,
+            fontSize: 12,
+            color: theme.text.secondary,
+            whiteSpace: "nowrap",
+            overflow: "hidden",
+            textOverflow: "ellipsis",
+            fontVariantNumeric: "tabular-nums",
+          }}
+        >
+          {lastPlayed}
+        </div>
         {appMode === "player" && (
           <div
             style={{
@@ -4789,9 +5350,9 @@ export default function App() {
             }}
           >
             <span style={{ fontSize: 12, fontWeight: 800, color: theme.text.primary }}>
-              Mixing Station · {[true, true, m3Added, m4Added].filter(Boolean).length} Mbiras + Hosho
+              Mixing Station · {addedCount} Mbiras + Hosho
             </span>
-            {!(m3Added && m4Added) ? (
+            {nextAddSlot !== null ? (
               <button
                 type="button"
                 onClick={handleAddMbira}
@@ -4801,16 +5362,16 @@ export default function App() {
                   padding: "5px 12px",
                   borderRadius: 8,
                   cursor: "pointer",
-                  border: m3Added ? "1px solid #F43F5E" : "1px solid #0EA5E9",
-                  background: m3Added ? "#F43F5E" : "#0EA5E9",
+                  border: `1px solid ${SLOT_COLORS[nextAddSlot]}`,
+                  background: SLOT_COLORS_DARK[nextAddSlot],
                   color: "#FFFFFF",
                 }}
               >
-                + Add Mbira ({m3Added ? "M4 · Dongonda Bass" : "M3 · Duriro Mid"})
+                + Add Mbira ({nextAddSlot === 3 ? "M3 · Duriro Mid" : nextAddSlot === 4 ? "M4 · Dongonda Bass" : nextAddSlot === 5 ? "M5 · High Counter-line" : "M6 · Bass Interlock"})
               </button>
             ) : (
               <span style={{ fontSize: 11, fontWeight: 700, color: theme.text.secondary }}>
-                Full Nharira orchestra: 4 mbiras
+                Full 6-mbira orchestra: M1–M6
               </span>
             )}
           </div>
@@ -4882,6 +5443,28 @@ export default function App() {
               {SONG_LIST.find((x) => x.id === songId)?.label ?? songId} ({" "}
               {SONG_LIST.find((x) => x.id === songId)?.prog ?? ""})
             </div>
+            <select
+              aria-label="Mbira 1 Part / Role"
+              value={part1}
+              onChange={(e) => {
+                setPart1(e.target.value as OrchestraPart);
+              }}
+              style={{
+                width: "100%",
+                fontSize: 11,
+                padding: "3px 5px",
+                borderRadius: 6,
+                background: theme.bg.subtle,
+                color: theme.text.primary,
+                border: `1px solid ${theme.border.strong}`,
+              }}
+            >
+              {ORCHESTRA_PART_OPTIONS.map((p) => (
+                <option key={p.value} value={p.value}>
+                  {p.label}
+                </option>
+              ))}
+            </select>
             <select
               aria-label="Mbira 1 Instrument Sound"
               value={voice1}
@@ -5041,6 +5624,28 @@ export default function App() {
               {compatibleSongsForPartner(songId, tuning, rootPitch, tuning2, rootPitch2).map((s) => (
                 <option key={s.id} value={s.id}>
                   M2 Song: {s.label} ({s.prog})
+                </option>
+              ))}
+            </select>
+            <select
+              aria-label="Mbira 2 Part / Role"
+              value={part2}
+              onChange={(e) => {
+                setPart2(e.target.value as OrchestraPart);
+              }}
+              style={{
+                width: "100%",
+                fontSize: 11,
+                padding: "3px 5px",
+                borderRadius: 6,
+                background: theme.bg.subtle,
+                color: theme.text.primary,
+                border: `1px solid ${theme.border.strong}`,
+              }}
+            >
+              {ORCHESTRA_PART_OPTIONS.map((p) => (
+                <option key={p.value} value={p.value}>
+                  {p.label}
                 </option>
               ))}
             </select>
@@ -5562,6 +6167,228 @@ export default function App() {
             </div>
           </div>
           )}
+          {([5, 6] as Array<5 | 6>).map((n) => {
+            const c = extras[n];
+            if (!c.added) return null;
+            const col = SLOT_COLORS[n];
+            const tN = TUNINGS.find((x) => x.id === c.tuningId) ?? TUNINGS[0];
+            return (
+              <div key={`mix-${n}`} style={{ display: "flex", flexDirection: "column", gap: 4 }}>
+                <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", fontSize: 12, fontWeight: 700, gap: 6 }}>
+                  <span style={{ color: col }}>M{n} · {PART_SHORT[c.part]}</span>
+                  <div style={{ display: "flex", alignItems: "center", gap: 6 }}>
+                    <span style={{ fontSize: 11, color: theme.text.secondary, minWidth: 32, textAlign: "right" }}>
+                      {c.vol > 0 ? `${c.vol}%` : "Off"}
+                    </span>
+                    <button
+                      type="button"
+                      role="switch"
+                      aria-checked={c.vol > 0}
+                      aria-label={`Toggle M${n}`}
+                      onClick={() => toggleSlotOn(n)}
+                      style={{
+                        position: "relative",
+                        width: 42,
+                        height: 22,
+                        borderRadius: 999,
+                        border: `1px solid ${col}`,
+                        background: c.vol > 0 ? SLOT_COLORS_DARK[n] : theme.bg.subtle,
+                        cursor: "pointer",
+                        padding: 0,
+                      }}
+                    >
+                      <span
+                        style={{
+                          position: "absolute",
+                          top: 2,
+                          left: c.vol > 0 ? 22 : 2,
+                          width: 16,
+                          height: 16,
+                          borderRadius: "50%",
+                          background: "#FFFFFF",
+                          boxShadow: "0 1px 3px rgba(0,0,0,0.35)",
+                        }}
+                      />
+                    </button>
+                  </div>
+                </div>
+                <input
+                  type="range"
+                  min={0}
+                  max={100}
+                  step={5}
+                  aria-label={`M${n} volume`}
+                  value={c.vol}
+                  onChange={(e) => {
+                    updateExtra(n, { vol: Math.max(0, Math.min(100, Number(e.target.value))) });
+                    refreshMixIfPlaying();
+                  }}
+                />
+                <div style={{ display: "flex", gap: 4, marginTop: 2 }}>
+                  <select
+                    aria-label={`Mbira ${n} Tuning`}
+                    value={c.tuningId}
+                    onChange={(e) => {
+                      updateExtra(n, { tuningId: e.target.value });
+                      refreshMixIfPlaying();
+                    }}
+                    style={{ flex: 1, minWidth: 0, fontSize: 11, padding: "2px 4px", borderRadius: 6, background: theme.bg.subtle, color: theme.text.primary, border: `1px solid ${theme.border.strong}` }}
+                  >
+                    {partnerTuningOptions(tuning, rootPitch).map((t) => (
+                      <option key={t.id} value={t.id}>
+                        {t.label.split(" (")[0]}
+                      </option>
+                    ))}
+                  </select>
+                  <select
+                    aria-label={`Mbira ${n} Root Pitch`}
+                    value={c.root}
+                    onChange={(e) => {
+                      updateExtra(n, { root: e.target.value });
+                      refreshMixIfPlaying();
+                    }}
+                    style={{ width: 56, fontSize: 11, padding: "2px 4px", borderRadius: 6, background: theme.bg.subtle, color: theme.text.primary, border: `1px solid ${theme.border.strong}` }}
+                  >
+                    {ROOT_OPTIONS.filter((r) => compatibleRoots(tN, tuning, rootPitch).includes(r.value)).map((r) => (
+                      <option key={r.value} value={r.value}>
+                        {r.value}
+                      </option>
+                    ))}
+                  </select>
+                  <select
+                    aria-label={`Mbira ${n} Register`}
+                    value={c.reg}
+                    onChange={(e) => {
+                      updateExtra(n, { reg: Number(e.target.value) });
+                      refreshMixIfPlaying();
+                    }}
+                    style={{ width: 92, fontSize: 11, padding: "2px 4px", borderRadius: 6, background: theme.bg.subtle, color: theme.text.primary, border: `1px solid ${theme.border.strong}` }}
+                  >
+                    {REGISTER_OPTIONS.map((g) => (
+                      <option key={g.value} value={g.value}>
+                        {g.label}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+                <div style={{ display: "flex", gap: 4 }}>
+                  <select
+                    aria-label={`Mbira ${n} Song`}
+                    value={c.linked ? songId : c.song}
+                    onChange={(e) => {
+                      updateExtra(n, { linked: false, song: e.target.value as SongId });
+                      refreshMixIfPlaying();
+                    }}
+                    style={{ flex: 1, minWidth: 0, fontSize: 11, padding: "3px 5px", borderRadius: 6, background: theme.bg.subtle, color: theme.text.primary, border: `1px solid ${theme.border.strong}` }}
+                  >
+                    {compatibleSongsForPartner(songId, tuning, rootPitch, tN, c.root).map((s) => (
+                      <option key={s.id} value={s.id}>
+                        M{n} Song: {s.label} ({s.prog})
+                      </option>
+                    ))}
+                  </select>
+                  <select
+                    aria-label={`Mbira ${n} Part`}
+                    value={c.part}
+                    onChange={(e) => {
+                      updateExtra(n, { part: e.target.value as OrchestraPart });
+                      refreshMixIfPlaying();
+                    }}
+                    style={{ flex: 1, minWidth: 0, fontSize: 11, padding: "3px 5px", borderRadius: 6, background: theme.bg.subtle, color: theme.text.primary, border: `1px solid ${theme.border.strong}` }}
+                  >
+                    {ORCHESTRA_PART_OPTIONS.map((p) => (
+                      <option key={p.value} value={p.value}>
+                        {p.label}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+                <select
+                  aria-label={`Mbira ${n} Instrument Sound`}
+                  value={c.voice}
+                  onChange={(e) => {
+                    updateExtra(n, { voice: e.target.value as InstrumentVoice });
+                    refreshMixIfPlaying();
+                  }}
+                  style={{ width: "100%", fontSize: 11, padding: "3px 5px", borderRadius: 6, background: theme.bg.subtle, color: theme.text.primary, border: `1px solid ${theme.border.strong}` }}
+                >
+                  {INSTRUMENT_OPTIONS.map((opt) => (
+                    <option key={opt.value} value={opt.value}>
+                      Sound: {opt.label}
+                    </option>
+                  ))}
+                </select>
+                <div style={{ display: "flex", gap: 4 }}>
+                  <button
+                    type="button"
+                    onClick={() => handleFocusMbira(n)}
+                    style={{
+                      flex: 1,
+                      fontSize: 11,
+                      fontWeight: 700,
+                      padding: "3px 6px",
+                      borderRadius: 6,
+                      cursor: "pointer",
+                      border: `1px solid ${col}`,
+                      background: focusMbira === n ? col : theme.bg.subtle,
+                      color: focusMbira === n ? "#FFFFFF" : col,
+                    }}
+                  >
+                    {focusMbira === n ? "Playing on board" : "Play on board"}
+                  </button>
+                  <button
+                    type="button"
+                    aria-label={`Remove Mbira ${n}`}
+                    onClick={() => handleRemoveMbira(n)}
+                    style={{
+                      fontSize: 11,
+                      padding: "3px 8px",
+                      borderRadius: 6,
+                      cursor: "pointer",
+                      border: `1px solid ${theme.border.strong}`,
+                      background: "transparent",
+                      color: theme.text.secondary,
+                    }}
+                  >
+                    Remove
+                  </button>
+                </div>
+              </div>
+            );
+          })}
+          {/* Stereo placement for every added mbira (M1–M6) */}
+          <div
+            style={{
+              gridColumn: "1 / -1",
+              display: "grid",
+              gridTemplateColumns: "repeat(auto-fit, minmax(150px, 1fr))",
+              gap: 8,
+              padding: "6px 8px",
+              borderRadius: 8,
+              background: theme.bg.subtle,
+              border: `1px solid ${theme.border.subtle}`,
+            }}
+          >
+            <span style={{ gridColumn: "1 / -1", fontSize: 11, fontWeight: 800, color: theme.text.primary }}>
+              Stereo Pan · M1–M6 spread across the stereo field (L ◀ ▶ R)
+            </span>
+            {([1, 2, 3, 4, 5, 6] as MbiraSlot[]).filter((n) => slotAdded(n)).map((n) => (
+              <label key={`pan-${n}`} style={{ display: "flex", alignItems: "center", gap: 6, fontSize: 11, fontWeight: 700, color: SLOT_COLORS[n] }}>
+                M{n}
+                <input
+                  type="range"
+                  min={-100}
+                  max={100}
+                  step={5}
+                  value={Math.round(pans[n] * 100)}
+                  aria-label={`M${n} stereo pan`}
+                  onChange={(e) => setSlotPan(n, Number(e.target.value) / 100)}
+                  style={{ flex: 1, minWidth: 60 }}
+                />
+                <span style={{ minWidth: 30, textAlign: "right", color: theme.text.secondary }}>{panLabel(pans[n])}</span>
+              </label>
+            ))}
+          </div>
           <div style={{ display: "flex", flexDirection: "column", gap: 4 }}>
             <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", fontSize: 12, fontWeight: 700, gap: 6 }}>
               <span style={{ color: "#10B981" }}>Hosho · 6/8 Shaker</span>
@@ -5649,7 +6476,18 @@ export default function App() {
                 {variationOpen ? "▾" : "▸"} Variation Mixer
                 {variationIsNeutral(variation) ? " · Core" : " · " + (VARIATION_STYLE_OPTIONS.find((o) => o.value === variation.style)?.label ?? "")}
               </button>
-              <span style={{ fontSize: 12, fontWeight: 700, color: theme.text.secondary }}>
+              <span
+                style={{
+                  fontSize: 12,
+                  fontWeight: 700,
+                  color: theme.text.secondary,
+                  maxWidth: "100%",
+                  whiteSpace: "nowrap",
+                  overflow: "hidden",
+                  textOverflow: "ellipsis",
+                  fontVariantNumeric: "tabular-nums",
+                }}
+              >
                 {(() => {
                   const labels = variationIsNeutral(variation)
                     ? ["Core (Standard)"]
@@ -5888,6 +6726,17 @@ export default function App() {
                         },
                       ]
                     : []),
+                  ...([5, 6] as Array<5 | 6>)
+                    .filter((n) => extras[n].added)
+                    .map((n) => ({
+                      slot: `M${n}`,
+                      color: SLOT_COLORS[n],
+                      role: PART_SHORT[extras[n].part],
+                      t: TUNINGS.find((x) => x.id === extras[n].tuningId) ?? TUNINGS[0],
+                      r: extras[n].root,
+                      sid: extras[n].linked ? songId : extras[n].song,
+                      reg: extras[n].reg,
+                    })),
                 ] as Array<{
                   slot: string;
                   color: string;
@@ -6216,7 +7065,7 @@ export default function App() {
             ))}
 
             <span style={{ fontSize: 10, color: theme.text.secondary }}>
-              When cross-tuned, M2–M4 automatically switch to their real native companion song on that
+              When cross-tuned, M2–M6 automatically switch to their real native companion song on that
               tuning (e.g. Nhemamusasa on Nyamaropa + Karigamombe/Mahororo on Mahororo, or + Marenje on
               Mavembe; Bangiza on Nyamaropa + Mbavarira on Mavembe) so every mbira plays its own song
               in true 12-chord harmonic lock.
@@ -6440,7 +7289,7 @@ export default function App() {
                 cursor: "pointer",
               }}
             >
-              {dualBoards ? "2 Separate Mbiras" : "1 Mbira Board"}
+              {dualBoards ? `All Mbira Boards (${addedCount})` : "1 Mbira Board"}
             </button>
             <button
               type="button"
@@ -6476,8 +7325,17 @@ export default function App() {
               gap: 6,
             }}
           >
-            <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", flexWrap: "wrap", gap: 8 }}>
-              <span>
+            <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", flexWrap: "nowrap", gap: 8, height: 20, overflow: "hidden" }}>
+              <span
+                style={{
+                  flex: "1 1 auto",
+                  minWidth: 0,
+                  whiteSpace: "nowrap",
+                  overflow: "hidden",
+                  textOverflow: "ellipsis",
+                  fontVariantNumeric: "tabular-nums",
+                }}
+              >
                 {currentStep.chordLabel} ({lessonStepIdx + 1}/{lessonSteps.length}) —{" "}
                 {currentStep.hint}
               </span>
@@ -6562,16 +7420,49 @@ export default function App() {
         </>
         )}
         {mbiraSwitcher}
+        {appMode === "teacher" && dualBoards ? (
+          <div
+            style={{
+              width: "100%",
+              display: "grid",
+              gridTemplateColumns: viewport.w >= 760 ? "repeat(2, minmax(0, 1fr))" : "minmax(0, 1fr)",
+              gap: 14,
+              touchAction: "pan-y",
+              userSelect: "none",
+              boxSizing: "border-box",
+              paddingLeft: viewport.w < 760 ? 12 : 0,
+              paddingRight: viewport.w < 760 ? 12 : 0,
+            }}
+          >
+            {([1, 2, 3, 4, 5, 6] as MbiraSlot[])
+              .filter((n) => slotAdded(n))
+              .map((n) => (
+                <div
+                  key={`orch-board-${n}`}
+                  style={{
+                    display: "flex",
+                    flexDirection: "column",
+                    gap: 6,
+                    minWidth: 0,
+                    padding: 6,
+                    borderRadius: 12,
+                    background: "rgba(28, 18, 11, 0.35)",
+                    border: `1px solid ${SLOT_COLORS[n]}66`,
+                  }}
+                >
+                  {renderSlotHeader(n)}
+                  {renderMbiraBoard(n === 2 ? 2 : 1, n)}
+                </div>
+              ))}
+          </div>
+        ) : (
         <div
           style={{
             width: "100%",
             display: "grid",
-            gridTemplateColumns:
-              appMode === "teacher" && dualBoards
-                ? "repeat(auto-fit, minmax(300px, 1fr))"
-                : "1fr",
+            gridTemplateColumns: "1fr",
             gap: 14,
-            touchAction: "none",
+            touchAction: "pan-y",
             userSelect: "none",
           }}
         >
@@ -6628,6 +7519,7 @@ export default function App() {
             </div>
           )}
         </div>
+        )}
       </Section>
 
       <Section heading="Tuning & Settings" caption={tuning.note}>
@@ -6695,6 +7587,7 @@ export default function App() {
           On desktop, use Q/W, A/S/D, and J/K/L/; in 9-key mode (or 1–7, Q–T/A–S, Y–P/H–K in 22-key mode). On mobile, tap multiple tines at once with both thumbs.
         </Text>
       </Section>
+      </div>
     </Page>
   );
 }
