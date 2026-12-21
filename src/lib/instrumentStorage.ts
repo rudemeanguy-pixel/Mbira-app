@@ -1,7 +1,7 @@
 import { useEffect, useRef } from "react";
 
 /** Bump when the persisted shape changes incompatibly. Old keys are ignored. */
-export const INSTRUMENT_STATE_VERSION = 1;
+export const INSTRUMENT_STATE_VERSION = 2;
 
 export type InstrumentStorageId =
   | "mbira"

@@ -1117,6 +1117,10 @@ type InstrumentVoice =
 /** Fresh startup and Factory Reset: acoustic mbira with no bottle-cap buzzer. */
 const DEFAULT_MBIRA_VOICE: InstrumentVoice = "mbira_clean";
 const DEFAULT_MBIRA_BUZZ_ON = false;
+/** Fresh startup and Factory Reset: Mbavarira (Mavembe) on one classic mbira. */
+const DEFAULT_MBIRA_SONG: SongId = "mbavarira";
+const DEFAULT_MBIRA_TUNING = "gandanga";
+const DEFAULT_MBIRA_ROOT = "A";
 
 const INSTRUMENT_OPTIONS: Array<{ value: InstrumentVoice; label: string }> = [
   { value: "mbira_clean", label: "Mbira (No Buzzer)" },
@@ -1695,8 +1699,8 @@ interface ExtraMbiraCfg {
   voice: InstrumentVoice;
 }
 const EXTRA_DEFAULTS: Record<5 | 6, ExtraMbiraCfg> = {
-  5: { added: false, vol: 75, tuningId: "nyamaropa", root: "G", reg: 1, song: "mbavarira_mahealani", linked: true, part: "high_counter", voice: DEFAULT_MBIRA_VOICE },
-  6: { added: false, vol: 72, tuningId: "dongonda", root: "G", reg: -1, song: "mbavarira_mahealani", linked: true, part: "bass_interlock", voice: DEFAULT_MBIRA_VOICE },
+  5: { added: false, vol: 75, tuningId: "nyamaropa", root: "G", reg: 1, song: DEFAULT_MBIRA_SONG, linked: true, part: "high_counter", voice: DEFAULT_MBIRA_VOICE },
+  6: { added: false, vol: 72, tuningId: "dongonda", root: "G", reg: -1, song: DEFAULT_MBIRA_SONG, linked: true, part: "bass_interlock", voice: DEFAULT_MBIRA_VOICE },
 };
 
 const MIX_HISTORY_LIMIT = 30;
@@ -2701,21 +2705,21 @@ interface PlayableMbiraPersisted {
 
 const MBIRA_FACTORY: PlayableMbiraPersisted = {
   mix: {
-    songId: "mbavarira_mahealani",
-    song2Id: "mbavarira_mahealani",
-    song3Id: "mbavarira_mahealani",
-    song4Id: "mbavarira_mahealani",
+    songId: DEFAULT_MBIRA_SONG,
+    song2Id: DEFAULT_MBIRA_SONG,
+    song3Id: DEFAULT_MBIRA_SONG,
+    song4Id: DEFAULT_MBIRA_SONG,
     linkSong2: true,
     linkSong3: true,
     linkSong4: true,
-    tuningId: "gandanga_mahealani",
-    tuning2Id: "gandanga_mahealani",
-    tuning3Id: "gandanga_mahealani",
-    tuning4Id: "gandanga_mahealani",
-    rootPitch: "A",
-    rootPitch2: "A",
-    rootPitch3: "A",
-    rootPitch4: "A",
+    tuningId: DEFAULT_MBIRA_TUNING,
+    tuning2Id: DEFAULT_MBIRA_TUNING,
+    tuning3Id: DEFAULT_MBIRA_TUNING,
+    tuning4Id: DEFAULT_MBIRA_TUNING,
+    rootPitch: DEFAULT_MBIRA_ROOT,
+    rootPitch2: DEFAULT_MBIRA_ROOT,
+    rootPitch3: DEFAULT_MBIRA_ROOT,
+    rootPitch4: DEFAULT_MBIRA_ROOT,
     traditionalCents: false,
     layout: "22",
     extraBassPref: "auto",
@@ -2728,9 +2732,9 @@ const MBIRA_FACTORY: PlayableMbiraPersisted = {
     phraseFilter: 0,
     lessonStage: "chords",
     appMode: "teacher",
-    dualBoards: true,
+    dualBoards: false,
     kushauraVol: 100,
-    kutsinhiraVol: 85,
+    kutsinhiraVol: 0,
     hoshoVol: 70,
     soloVol: 300,
     m3Added: false,
@@ -3208,8 +3212,8 @@ export default function App() {
     r4: "A",
     reg3: 0,
     reg4: 0,
-    s3: "mbavarira_mahealani" as SongId,
-    s4: "mbavarira_mahealani" as SongId,
+    s3: DEFAULT_MBIRA_SONG,
+    s4: DEFAULT_MBIRA_SONG,
     link3: true,
     link4: true,
     p3: "duriro" as OrchestraPart,
@@ -3431,10 +3435,10 @@ export default function App() {
     // Suite reference pitch (432/440/fine Hz) is a persisted global preference.
     // Factory Reset restores mix/song/tuning defaults and leaves the user's Hz unchanged.
     setLayout("22");
-    setTuningId("gandanga_mahealani");
-    setRootPitch("A");
-    setTuning2Id("gandanga_mahealani");
-    setRootPitch2("A");
+    setTuningId(DEFAULT_MBIRA_TUNING);
+    setRootPitch(DEFAULT_MBIRA_ROOT);
+    setTuning2Id(DEFAULT_MBIRA_TUNING);
+    setRootPitch2(DEFAULT_MBIRA_ROOT);
     setVoice1(DEFAULT_MBIRA_VOICE);
     setVoice2(DEFAULT_MBIRA_VOICE);
     setTraditionalCents(false);
@@ -3444,8 +3448,8 @@ export default function App() {
     setShowLabels(true);
     setOctaveColors(true);
     setExtraBassPref("auto");
-    setSongId("mbavarira_mahealani");
-    setSong2Id("mbavarira_mahealani");
+    setSongId(DEFAULT_MBIRA_SONG);
+    setSong2Id(DEFAULT_MBIRA_SONG);
     setLinkSong2(true);
     setPartMode("kushaura");
     setPhraseFilter(0);
@@ -3455,7 +3459,7 @@ export default function App() {
     setLoudness("max");
     setSoloVol(300);
     setKushauraVol(100);
-    setKutsinhiraVol(85);
+    setKutsinhiraVol(0);
     setHoshoVol(70);
     setHoshoPattern(DEFAULT_HOSHO_PATTERN);
     hoshoPatternRef.current = DEFAULT_HOSHO_PATTERN;
@@ -3466,14 +3470,14 @@ export default function App() {
     setM4Added(false);
     setM3Vol(80);
     setM4Vol(75);
-    setTuning3Id("gandanga_mahealani");
-    setTuning4Id("gandanga_mahealani");
-    setRootPitch3("A");
-    setRootPitch4("A");
+    setTuning3Id(DEFAULT_MBIRA_TUNING);
+    setTuning4Id(DEFAULT_MBIRA_TUNING);
+    setRootPitch3(DEFAULT_MBIRA_ROOT);
+    setRootPitch4(DEFAULT_MBIRA_ROOT);
     setReg3(0);
     setReg4(0);
-    setSong3Id("mbavarira_mahealani");
-    setSong4Id("mbavarira_mahealani");
+    setSong3Id(DEFAULT_MBIRA_SONG);
+    setSong4Id(DEFAULT_MBIRA_SONG);
     setLinkSong3(true);
     setLinkSong4(true);
     setPart1("kushaura");
@@ -3504,7 +3508,7 @@ export default function App() {
     variationRef.current = VARIATION_DEFAULT;
     setVariationOpen(false);
     setVariationCycleNow(0);
-    setDualBoards(true);
+    setDualBoards(false);
     setAppMode("teacher");
     setLastPlayed("Reset to factory defaults — tap any tine to play");
   }, [stopSongAudio]);
