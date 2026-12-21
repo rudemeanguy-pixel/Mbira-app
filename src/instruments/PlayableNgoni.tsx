@@ -219,6 +219,20 @@ const STUDY_PIECES: StudyPiece[] = [
       },
     ],
   },
+  {
+    id: "bobo-solo",
+    heading: "Bobo-Dioulasso Solo & Improvisation",
+    intro:
+      "Solo Kamele Ngoni playing from Bobo-Dioulasso, for studying phrasing, touch, and improvisation outside a single named cycle.",
+    videos: [
+      {
+        title: "Salutation de Bobo-Dioulasso ! N'goni fola Aboubakar Traoré",
+        channel: "Balima",
+        url: "https://www.youtube.com/watch?v=dkJOD4VjFeo",
+        note: '2:42 solo Kamele Ngoni improvisation from Bobo-Dioulasso by Aboubakar Traoré ("Petite improvisation juste en passant", aboubakartraore.net); great for studying solo Bobo-Dioulasso ngoni phrasing, touch, and improvisation.',
+      },
+    ],
+  },
 ];
 
 function st(lead: number[], accomp: number[], perc: 0 | 1 | 2): GrooveStep {
@@ -1757,7 +1771,7 @@ export default function App() {
               textAlign: "left",
             }}
           >
-            <span>Study References: Yiriba / Jiriba (Bobo-Dioulasso) · Sinte Konofe</span>
+            <span>Study References: Yiriba / Jiriba · Sinte Konofe · Bobo-Dioulasso Solo</span>
             <span style={{ color: theme.text.secondary, fontSize: 12, fontWeight: 700 }}>
               {studyOpen ? "Hide" : "Show"}
             </span>

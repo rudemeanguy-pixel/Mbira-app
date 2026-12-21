@@ -1,6 +1,6 @@
-# Ngoni Study References: Yiriba / Jiriba and Sinte Konofe
+# Ngoni Study References: Yiriba / Jiriba, Sinte Konofe, and Bobo-Dioulasso Solo
 
-This document is a listening and practice companion for the Playable Ngoni tab. It covers two foundational pentatonic pieces from the Jula / Dioula and Bambara traditions of Bobo-Dioulasso, Burkina Faso, and neighboring Mali: **Yiriba / Jiriba** and **Sinte Konofe (`Sin Té Kono Fè`)**.
+This document is a listening and practice companion for the Playable Ngoni tab. It covers two foundational pentatonic pieces from the Jula / Dioula and Bambara traditions of Bobo-Dioulasso, Burkina Faso, and neighboring Mali: **Yiriba / Jiriba** and **Sinte Konofe (`Sin Té Kono Fè`)**. A third section collects **Bobo-Dioulasso Solo & Improvisation** recordings for studying phrasing, touch, and free playing.
 
 Use the recordings beside the instrument. Hear the bass-and-treble pocket, then play the same cycle on the Kamele Ngoni layout. Each link below is the exact source URL.
 
@@ -100,9 +100,30 @@ Practice notes for the Playable Ngoni:
 
 ---
 
+## Bobo-Dioulasso Solo & Improvisation
+
+These recordings sit outside a single named cycle. They are for studying solo Kamele Ngoni phrasing from Bobo-Dioulasso: touch, timing, and how a player improvises without a full ensemble.
+
+Practice notes for the Playable Ngoni:
+
+- Listen first without playing, then copy short phrases rather than the whole take.
+- Keep the bass pulse even while the treble line wanders.
+- Use a pentatonic tuning so the improvisation stays close to the Bobo ngoni sound.
+
+### 1. Salutation de Bobo-Dioulasso ! N'goni fola Aboubakar Traoré
+
+- **Channel:** Balima
+- **Link:** [https://www.youtube.com/watch?v=dkJOD4VjFeo](https://www.youtube.com/watch?v=dkJOD4VjFeo)
+- **Duration:** 2:42
+- **Study focus:** Solo Kamele Ngoni improvisation from Bobo-Dioulasso by Aboubakar Traoré ("Petite improvisation juste en passant", aboubakartraore.net); great for studying solo Bobo-Dioulasso ngoni phrasing, touch, and improvisation.
+- **Practice notes:** Loop the 2:42 take and follow the right-hand ornaments. Then improvise a short solo of similar length on the Playable Ngoni, keeping the same unhurried touch.
+
+---
+
 ## Suggested study order
 
 1. Hear the core cycle: Yiriba videos 1 and 2; Sinte Konofe videos 1 and 2.
 2. Learn the melody in a stripped-down plucked form: Yiriba video 4; Sinte Konofe video 5.
 3. Place the ngoni line in the ensemble pocket: Yiriba videos 3 and 5; Sinte Konofe videos 3 and 4.
-4. Return to the Playable Ngoni and keep the same cycle going while you listen.
+4. Study solo Bobo-Dioulasso phrasing with the Aboubakar Traoré improvisation.
+5. Return to the Playable Ngoni and keep the same cycle going while you listen.
