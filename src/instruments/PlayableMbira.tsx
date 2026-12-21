@@ -16,6 +16,15 @@ import {
 } from "grok/canvas";
 import { resumeAudioContext, unlockAudioContext, unlockAudioFromGesture } from "../lib/audioGate";
 import { PercentSlider } from "../components/PercentSlider";
+import { HuroSingingPanel } from "../components/HuroSingingPanel";
+import {
+  DEFAULT_HURO_BRIGHTNESS,
+  DEFAULT_HURO_STYLE,
+  DEFAULT_HURO_VOL,
+  DEFAULT_MAHONERA_VOL,
+  HuroSingingEngine,
+  type HuroStyleId,
+} from "../audio/huroSingingEngine";
 import {
   DEFAULT_CLARITY,
   applyMixBusClarity,
@@ -1680,6 +1689,11 @@ interface MixSongSnapshot {
   loudness: LoudnessMode;
   hoshoOn: boolean;
   variation: VariationConfig;
+  singingOn: boolean;
+  huroVol: number;
+  mahoneraVol: number;
+  singingStyle: HuroStyleId;
+  singingBrightness: number;
 }
 
 function cloneExtraCfg(cfg: ExtraMbiraCfg): ExtraMbiraCfg {
@@ -2532,6 +2546,22 @@ export default function App() {
   const [lessonStepIdx, setLessonStepIdx] = useState<number>(0);
   const [demoPlaying, setDemoPlaying] = useState<boolean>(false);
   const [hoshoOn, setHoshoOn] = useState<boolean>(false);
+  const [singingOn, setSingingOn] = useState<boolean>(false);
+  const [huroVol, setHuroVol] = useState<number>(DEFAULT_HURO_VOL);
+  const [mahoneraVol, setMahoneraVol] = useState<number>(DEFAULT_MAHONERA_VOL);
+  const [singingStyle, setSingingStyle] = useState<HuroStyleId>(DEFAULT_HURO_STYLE);
+  const [singingBrightness, setSingingBrightness] = useState<number>(DEFAULT_HURO_BRIGHTNESS);
+  const huroEngineRef = useRef<HuroSingingEngine | null>(null);
+  const singingOnRef = useRef<boolean>(false);
+  singingOnRef.current = singingOn;
+  const huroVolRef = useRef<number>(DEFAULT_HURO_VOL);
+  huroVolRef.current = huroVol;
+  const mahoneraVolRef = useRef<number>(DEFAULT_MAHONERA_VOL);
+  mahoneraVolRef.current = mahoneraVol;
+  const singingStyleRef = useRef<HuroStyleId>(DEFAULT_HURO_STYLE);
+  singingStyleRef.current = singingStyle;
+  const singingBrightnessRef = useRef<number>(DEFAULT_HURO_BRIGHTNESS);
+  singingBrightnessRef.current = singingBrightness;
   const [hoshoBuzzOn, setHoshoBuzzOn] = useState<boolean>(true);
   const [hoshoPulse, setHoshoPulse] = useState<number>(0); // 0..5 for 6/8 feel
   const [hoshoPattern, setHoshoPattern] = useState<HoshoPatternId>(DEFAULT_HOSHO_PATTERN);
@@ -2697,6 +2727,10 @@ export default function App() {
     () => TUNINGS.find((t) => t.id === tuningId) ?? TUNINGS[0],
     [tuningId]
   );
+  const tuningLockRef = useRef({ tuning, rootPitch, traditionalCents });
+  tuningLockRef.current = { tuning, rootPitch, traditionalCents };
+  const loudnessLiveRef = useRef<LoudnessMode>(loudness);
+  loudnessLiveRef.current = loudness;
   const tuning2 = useMemo(
     () => TUNINGS.find((t) => t.id === tuning2Id) ?? TUNINGS[0],
     [tuning2Id]
@@ -3096,6 +3130,16 @@ export default function App() {
       setExtraActiveKeys({ 5: {}, 6: {} });
     }
     setHoshoOn(false);
+    setSingingOn(false);
+    singingOnRef.current = false;
+    setHuroVol(DEFAULT_HURO_VOL);
+    huroVolRef.current = DEFAULT_HURO_VOL;
+    setMahoneraVol(DEFAULT_MAHONERA_VOL);
+    mahoneraVolRef.current = DEFAULT_MAHONERA_VOL;
+    setSingingStyle(DEFAULT_HURO_STYLE);
+    singingStyleRef.current = DEFAULT_HURO_STYLE;
+    setSingingBrightness(DEFAULT_HURO_BRIGHTNESS);
+    singingBrightnessRef.current = DEFAULT_HURO_BRIGHTNESS;
     setVariation(VARIATION_DEFAULT);
     variationRef.current = VARIATION_DEFAULT;
     setVariationOpen(false);
@@ -3308,6 +3352,129 @@ export default function App() {
       });
     }
     return ctx;
+  }, []);
+
+  const readSongClockSec = (): number => {
+    const meta = activeSongMetaRef.current;
+    const audio = songAudioRef.current;
+    const rate = Math.max(0.35, Math.min(2.2, demoBpmRef.current / (meta.baseBpm || 105)));
+    if (audio && !audio.paused && audio.currentTime > 0) {
+      return audio.currentTime;
+    }
+    if (webAudioSrcRef.current && webAudioClockRef.current && audioCtxRef.current) {
+      const elapsed = Math.max(0, audioCtxRef.current.currentTime - webAudioClockRef.current.startCtxTime);
+      return (elapsed * rate) % Math.max(0.5, webAudioClockRef.current.totalSec);
+    }
+    return 0;
+  };
+
+  const syncHuroEngineParams = () => {
+    const engine = huroEngineRef.current;
+    if (!engine) return;
+    engine.setParams({
+      enabled: singingOnRef.current,
+      huroVol: huroVolRef.current,
+      mahoneraVol: mahoneraVolRef.current,
+      style: singingStyleRef.current,
+      brightness: singingBrightnessRef.current,
+      loudness: loudnessLiveRef.current,
+    });
+  };
+
+  const attachHuroEngine = (ctx: AudioContext | null) => {
+    if (!ctx || ctx.state === "closed") return;
+    if (!huroEngineRef.current) {
+      huroEngineRef.current = new HuroSingingEngine();
+    }
+    const dest = masterBusRef.current ?? ctx.destination;
+    huroEngineRef.current.attach(ctx, dest);
+    syncHuroEngineParams();
+    huroEngineRef.current.start();
+  };
+
+  const toggleSinging = (next: boolean) => {
+    singingOnRef.current = next;
+    setSingingOn(next);
+    const ctx = ensureAudio();
+    void unlockAudioFromGesture(ctx);
+    attachHuroEngine(ctx);
+    syncHuroEngineParams();
+  };
+
+  const updateHuroVol = (next: number) => {
+    huroVolRef.current = next;
+    setHuroVol(next);
+    syncHuroEngineParams();
+  };
+
+  const updateMahoneraVol = (next: number) => {
+    mahoneraVolRef.current = next;
+    setMahoneraVol(next);
+    syncHuroEngineParams();
+  };
+
+  const updateSingingStyle = (next: HuroStyleId) => {
+    singingStyleRef.current = next;
+    setSingingStyle(next);
+    syncHuroEngineParams();
+  };
+
+  const updateSingingBrightness = (next: number) => {
+    singingBrightnessRef.current = next;
+    setSingingBrightness(next);
+    syncHuroEngineParams();
+  };
+
+  useEffect(() => {
+    const id = window.setInterval(() => {
+      const engine = huroEngineRef.current;
+      const ctx = audioCtxRef.current;
+      if (!engine || !ctx || ctx.state === "closed") return;
+      attachHuroEngine(ctx);
+      const lock = tuningLockRef.current;
+      const meta = activeSongMetaRef.current;
+      engine.setSongLock({
+        playing: demoPlayingRef.current,
+        clockSec: readSongClockSec(),
+        stepSec: meta.stepSec,
+        steps: meta.steps,
+        freqFor: (degree, octave) =>
+          computeFrequency(lock.tuning, lock.rootPitch, degree, octave, lock.traditionalCents).freq,
+      });
+      syncHuroEngineParams();
+    }, 28);
+    return () => window.clearInterval(id);
+    // Clock, tuning, and mix values are read from refs so the vocal layer stays live.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  useEffect(() => {
+    if (typeof window === "undefined") return;
+    const w = window as unknown as {
+      __mbiraHuroDebug?: {
+        getState: () => Record<string, unknown>;
+      };
+    };
+    w.__mbiraHuroDebug = {
+      getState: () => ({
+        singingOn: singingOnRef.current,
+        huroVol: huroVolRef.current,
+        mahoneraVol: mahoneraVolRef.current,
+        style: singingStyleRef.current,
+        brightness: singingBrightnessRef.current,
+        playing: demoPlayingRef.current,
+        active: huroEngineRef.current?.isActive() ?? false,
+        peak: huroEngineRef.current?.getPeak() ?? 0,
+        clockSec: readSongClockSec(),
+        stepSec: activeSongMetaRef.current.stepSec,
+        steps: activeSongMetaRef.current.steps.length,
+      }),
+    };
+    return () => {
+      delete w.__mbiraHuroDebug;
+    };
+    // Debug hook reads live refs.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
   useEffect(() => {
@@ -3798,6 +3965,7 @@ export default function App() {
 
       // Unlock iOS AudioSession + AudioContext synchronously inside the user tap gesture
       const ctx = ensureAudio();
+      attachHuroEngine(ctx);
       const playSession = ++playSessionRef.current;
       void unlockAudioFromGesture(ctx);
 
@@ -4105,6 +4273,11 @@ export default function App() {
     loudness,
     hoshoOn,
     variation: { ...variation },
+    singingOn,
+    huroVol,
+    mahoneraVol,
+    singingStyle,
+    singingBrightness,
   };
 
   const syncHistoryCounts = () => {
@@ -4211,6 +4384,16 @@ export default function App() {
     setBuzzOn(snap.buzzOn);
     setLoudness(snap.loudness);
     setHoshoOn(snap.hoshoOn);
+    setSingingOn(Boolean(snap.singingOn));
+    singingOnRef.current = Boolean(snap.singingOn);
+    setHuroVol(snap.huroVol ?? DEFAULT_HURO_VOL);
+    huroVolRef.current = snap.huroVol ?? DEFAULT_HURO_VOL;
+    setMahoneraVol(snap.mahoneraVol ?? DEFAULT_MAHONERA_VOL);
+    mahoneraVolRef.current = snap.mahoneraVol ?? DEFAULT_MAHONERA_VOL;
+    setSingingStyle(snap.singingStyle ?? DEFAULT_HURO_STYLE);
+    singingStyleRef.current = snap.singingStyle ?? DEFAULT_HURO_STYLE;
+    setSingingBrightness(snap.singingBrightness ?? DEFAULT_HURO_BRIGHTNESS);
+    singingBrightnessRef.current = snap.singingBrightness ?? DEFAULT_HURO_BRIGHTNESS;
     setVariation({ ...snap.variation });
 
     committedSnapshotRef.current = cloneMixSongSnapshot(snap);
@@ -4346,6 +4529,11 @@ export default function App() {
     loudness,
     hoshoOn,
     variation,
+    singingOn,
+    huroVol,
+    mahoneraVol,
+    singingStyle,
+    singingBrightness,
   ]);
 
   useEffect(() => {
@@ -4786,6 +4974,8 @@ export default function App() {
           // ignore
         }
       }
+      huroEngineRef.current?.dispose();
+      huroEngineRef.current = null;
     };
   }, []);
 
@@ -6094,6 +6284,20 @@ export default function App() {
                 />
               </label>
             </div>
+            <HuroSingingPanel
+              theme={theme}
+              singingOn={singingOn}
+              huroVol={huroVol}
+              mahoneraVol={mahoneraVol}
+              style={singingStyle}
+              brightness={singingBrightness}
+              onToggle={toggleSinging}
+              onHuroVol={updateHuroVol}
+              onMahoneraVol={updateMahoneraVol}
+              onStyle={updateSingingStyle}
+              onBrightness={updateSingingBrightness}
+              compact
+            />
           </div>
         )}
 
@@ -7492,6 +7696,19 @@ export default function App() {
               </button>
             </div>
           </div>
+          <HuroSingingPanel
+            theme={theme}
+            singingOn={singingOn}
+            huroVol={huroVol}
+            mahoneraVol={mahoneraVol}
+            style={singingStyle}
+            brightness={singingBrightness}
+            onToggle={toggleSinging}
+            onHuroVol={updateHuroVol}
+            onMahoneraVol={updateMahoneraVol}
+            onStyle={updateSingingStyle}
+            onBrightness={updateSingingBrightness}
+          />
           {/* Variation Mixer: flavors of the selected song, locked to its 48-pulse chord core */}
           <div
             style={{
