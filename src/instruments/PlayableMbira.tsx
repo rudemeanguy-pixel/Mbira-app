@@ -878,9 +878,126 @@ function buildSongSteps(
   return out;
 }
 
-function buildHoshoWavUrl(accent: boolean): string {
+type HoshoHit = "rest" | "shake" | "accent" | "slap";
+type HoshoPatternId = "classic" | "driving" | "cross" | "halftime";
+
+type HoshoPatternDef = {
+  id: HoshoPatternId;
+  label: string;
+  shortLabel: string;
+  hint: string;
+  hits: readonly HoshoHit[];
+};
+
+// Four 12-pulse Shona hosho grooves. Each phrase repeats across the 48-pulse mbira cycle
+// (4 pulses per chord, 12 pulses per phrase) with triple-feel shake / slap / accent dynamics.
+const HOSHO_PATTERNS: readonly HoshoPatternDef[] = [
+  {
+    id: "classic",
+    label: "Classic Kushaura",
+    shortLabel: "Classic",
+    hint: "chaka-CHA triple-feel forward pulse",
+    hits: ["shake", "shake", "accent", "shake", "shake", "accent", "shake", "shake", "accent", "shake", "shake", "accent"],
+  },
+  {
+    id: "driving",
+    label: "Driving / Double",
+    shortLabel: "Driving",
+    hint: "Dense continuous 12-pulse interlocking groove",
+    hits: ["accent", "shake", "slap", "accent", "shake", "slap", "accent", "shake", "slap", "accent", "shake", "slap"],
+  },
+  {
+    id: "cross",
+    label: "Cross-Rhythm",
+    shortLabel: "3:4",
+    hint: "3-against-4 cross-pulse with off-beat accents",
+    hits: ["accent", "shake", "shake", "slap", "accent", "shake", "slap", "shake", "accent", "slap", "shake", "shake"],
+  },
+  {
+    id: "halftime",
+    label: "Half-Time / Spacious",
+    shortLabel: "Half-Time",
+    hint: "Open breathing pulse with space for dense mixes",
+    hits: ["accent", "rest", "rest", "shake", "rest", "rest", "accent", "rest", "rest", "shake", "rest", "rest"],
+  },
+];
+
+const DEFAULT_HOSHO_PATTERN: HoshoPatternId = "classic";
+
+function hoshoPatternById(id: HoshoPatternId): HoshoPatternDef {
+  return HOSHO_PATTERNS.find((p) => p.id === id) ?? HOSHO_PATTERNS[0];
+}
+
+function hoshoHitAt(patternId: HoshoPatternId, pulseIdx: number): HoshoHit {
+  const hits = hoshoPatternById(patternId).hits;
+  const len = hits.length || 12;
+  return hits[((pulseIdx % len) + len) % len] ?? "rest";
+}
+
+function HoshoPatternSelector({
+  value,
+  onChange,
+  compact = false,
+}: {
+  value: HoshoPatternId;
+  onChange: (id: HoshoPatternId) => void;
+  compact?: boolean;
+}) {
+  return (
+    <div
+      role="radiogroup"
+      aria-label="Hosho beat pattern"
+      data-hosho-pattern-selector="true"
+      data-hosho-pattern={value}
+      style={{
+        display: "inline-flex",
+        flexWrap: "wrap",
+        alignItems: "center",
+        gap: 4,
+        minHeight: compact ? 28 : 32,
+        maxWidth: "100%",
+      }}
+    >
+      {HOSHO_PATTERNS.map((pattern) => {
+        const active = pattern.id === value;
+        return (
+          <button
+            key={pattern.id}
+            type="button"
+            role="radio"
+            aria-checked={active}
+            aria-label={`${pattern.label}: ${pattern.hint}`}
+            title={`${pattern.label} — ${pattern.hint}`}
+            data-hosho-pattern-option={pattern.id}
+            onClick={() => onChange(pattern.id)}
+            style={{
+              padding: compact ? "4px 8px" : "5px 9px",
+              minHeight: compact ? 26 : 30,
+              minWidth: compact ? 62 : 78,
+              borderRadius: 8,
+              border: active ? "1px solid #10B981" : "1px solid rgba(16,185,129,0.55)",
+              background: active ? "#059669" : "rgba(6, 78, 59, 0.55)",
+              color: "#ECFDF5",
+              fontSize: compact ? 10 : 11,
+              fontWeight: 700,
+              cursor: "pointer",
+              lineHeight: 1.15,
+              whiteSpace: "nowrap",
+            }}
+          >
+            {compact ? pattern.shortLabel : pattern.label}
+          </button>
+        );
+      })}
+    </div>
+  );
+}
+
+function buildHoshoWavUrl(hit: Exclude<HoshoHit, "rest">): string {
   const sampleRate = 22050;
-  const duration = accent ? 0.14 : 0.08;
+  const accent = hit === "accent";
+  const slap = hit === "slap";
+  const duration = accent ? 0.14 : slap ? 0.055 : 0.08;
   const numSamples = Math.floor(sampleRate * duration);
   const buffer = new ArrayBuffer(44 + numSamples * 2);
   const view = new DataView(buffer);
@@ -901,16 +1018,17 @@ function buildHoshoWavUrl(accent: boolean): string {
   writeStr(36, "data");
   view.setUint32(40, numSamples * 2, true);
 
-  // High-passed crisp gourd shaker burst
+  // High-passed crisp gourd shaker burst; slap is shorter and brighter than a shake.
   let prev = 0;
   for (let i = 0; i < numSamples; i++) {
     const t = i / sampleRate;
-    const attack = t < 0.008 ? t / 0.008 : 1;
-    const env = Math.exp(-t * (accent ? 22 : 36));
+    const attack = t < (slap ? 0.004 : 0.008) ? t / (slap ? 0.004 : 0.008) : 1;
+    const env = Math.exp(-t * (accent ? 22 : slap ? 52 : 36));
     const n = Math.random() * 2 - 1;
-    const hp = n - 0.72 * prev;
+    const hp = n - (slap ? 0.84 : 0.72) * prev;
     prev = n;
-    const s = Math.max(-1, Math.min(1, hp * attack * env * (accent ? 0.42 : 0.2)));
+    const gain = accent ? 0.42 : slap ? 0.34 : 0.2;
+    const s = Math.max(-1, Math.min(1, hp * attack * env * gain));
     view.setInt16(44 + i * 2, Math.round(s * 32767), true);
   }
   return URL.createObjectURL(new Blob([buffer], { type: "audio/wav" }));
@@ -1588,7 +1706,7 @@ function buildSongLoopWavUrl(
   baseBpm: number,
   stage: LessonStage,
   loudness: LoudnessMode = "loud",
-  mixLevels: { kushaura: number; kutsinhira: number; hosho: number } = {
+  mixLevels: { kushaura: number; kutsinhira: number; hosho: number; hoshoPattern?: HoshoPatternId } = {
     kushaura: 1,
     kutsinhira: 0.85,
     hosho: 0.7,
@@ -1715,18 +1833,25 @@ function buildSongLoopWavUrl(
   }
 
   if (mixLevels.hosho > 0.01) {
+    const patternId = mixLevels.hoshoPattern ?? DEFAULT_HOSHO_PATTERN;
     for (let sIdx = 0; sIdx < count; sIdx++) {
+      const hit = hoshoHitAt(patternId, sIdx);
+      if (hit === "rest") continue;
       const startSample = Math.floor(sIdx * stepSec * sampleRate);
-      const isAccent = sIdx % 3 === 0;
-      const hSamples = Math.min(totalSamples, Math.floor(sampleRate * (isAccent ? 0.09 : 0.05)));
+      const isAccent = hit === "accent";
+      const isSlap = hit === "slap";
+      const hSamples = Math.min(
+        totalSamples,
+        Math.floor(sampleRate * (isAccent ? 0.09 : isSlap ? 0.032 : 0.05))
+      );
       let prev = 0;
       for (let i = 0; i < hSamples; i++) {
-        const env = Math.exp(-i / (isAccent ? 600 : 340));
+        const env = Math.exp(-i / (isAccent ? 600 : isSlap ? 220 : 340));
         const n = Math.random() * 2 - 1;
-        const hp = n - 0.72 * prev;
+        const hp = n - (isSlap ? 0.84 : 0.72) * prev;
         prev = n;
         const pos = (startSample + i) % totalSamples;
-        const hv = hp * env * (isAccent ? 0.28 : 0.13) * mixLevels.hosho;
+        const hv = hp * env * (isAccent ? 0.28 : isSlap ? 0.2 : 0.13) * mixLevels.hosho;
         mixL[pos] += hv;
         mixR[pos] += hv;
       }
@@ -2232,6 +2357,9 @@ export default function App() {
   const [demoPlaying, setDemoPlaying] = useState<boolean>(false);
   const [hoshoOn, setHoshoOn] = useState<boolean>(false);
   const [hoshoPulse, setHoshoPulse] = useState<number>(0); // 0..5 for 6/8 feel
+  const [hoshoPattern, setHoshoPattern] = useState<HoshoPatternId>(DEFAULT_HOSHO_PATTERN);
+  const hoshoPatternRef = useRef<HoshoPatternId>(DEFAULT_HOSHO_PATTERN);
+  hoshoPatternRef.current = hoshoPattern;
   const [demoBpm, setDemoBpm] = useState<number>(105);
   const [loudness, setLoudness] = useState<LoudnessMode>("max");
   const [soloVol, setSoloVol] = useState<number>(300); // 0..400% volume dial for Solo Player Mode
@@ -2289,7 +2417,7 @@ export default function App() {
   const [appMode, setAppMode] = useState<"player" | "teacher">("teacher");
   const [dualBoards, setDualBoards] = useState<boolean>(true);
   const [kutsinhiraActiveKeys, setKutsinhiraActiveKeys] = useState<Record<string, number>>({});
-  const hoshoCacheRef = useRef<{ accent?: string; soft?: string }>({});
+  const hoshoCacheRef = useRef<{ accent?: string; soft?: string; slap?: string }>({});
   // Mounted preloaded <audio> element (primary) + Web Audio AudioBufferSourceNode (automatic iOS watchdog fallback)
   const songAudioElRef = useRef<HTMLAudioElement | null>(null);
   // True while a seamless in-place swap (variation / song / tuning / phrase change) reloads the <audio>
@@ -2725,6 +2853,8 @@ export default function App() {
     setKushauraVol(100);
     setKutsinhiraVol(85);
     setHoshoVol(70);
+    setHoshoPattern(DEFAULT_HOSHO_PATTERN);
+    hoshoPatternRef.current = DEFAULT_HOSHO_PATTERN;
     setM3Added(false);
     setM4Added(false);
     setM3Vol(80);
@@ -2845,30 +2975,37 @@ export default function App() {
   );
 
   // 6/8 (12/8) Shona Hosho shaker loop when playing solo (when song is playing, hosho is baked into the song WAV)
+  // Pattern is read from a ref so live groove switches keep the same pulse clock.
   useEffect(() => {
     if (!hoshoOn || demoPlaying) return;
     const pulseMs = Math.max(110, Math.round(60000 / (demoBpm * 2)));
     let p = 0;
     const id = window.setInterval(() => {
-      const isAccent = p % 3 === 0;
+      const hit = hoshoHitAt(hoshoPatternRef.current, p);
       setHoshoPulse(p % 6);
-      try {
-        if (!hoshoCacheRef.current.accent) {
-          hoshoCacheRef.current.accent = buildHoshoWavUrl(true);
-          hoshoCacheRef.current.soft = buildHoshoWavUrl(false);
+      if (hit !== "rest") {
+        try {
+          if (!hoshoCacheRef.current.accent) {
+            hoshoCacheRef.current.accent = buildHoshoWavUrl("accent");
+            hoshoCacheRef.current.soft = buildHoshoWavUrl("shake");
+            hoshoCacheRef.current.slap = buildHoshoWavUrl("slap");
+          }
+          const url =
+            hit === "accent"
+              ? hoshoCacheRef.current.accent
+              : hit === "slap"
+                ? hoshoCacheRef.current.slap
+                : hoshoCacheRef.current.soft;
+          if (url) {
+            const a = new Audio(url);
+            a.volume = hit === "accent" ? 0.72 : hit === "slap" ? 0.55 : 0.36;
+            void a.play().catch(() => {});
+          }
+        } catch {
+          // ignore audio errors
         }
-        const url = isAccent
-          ? hoshoCacheRef.current.accent
-          : hoshoCacheRef.current.soft;
-        if (url) {
-          const a = new Audio(url);
-          a.volume = isAccent ? 0.72 : 0.36;
-          void a.play().catch(() => {});
-        }
-      } catch {
-        // ignore audio errors
       }
-      p = (p + 1) % 6;
+      p = (p + 1) % 12;
     }, pulseMs);
     return () => window.clearInterval(id);
   }, [hoshoOn, demoPlaying, demoBpm]);
@@ -3243,7 +3380,7 @@ export default function App() {
     const stageForPlay: LessonStage =
       lessonStage === "off" || lessonStage === "chords" ? "both" : lessonStage;
     const effSong2 = linkSong2 ? songId : song2Id;
-    const key = `${songId}|${effSong2}|${stageForPlay}|${phraseFilter}|${tuning.id}|${rootPitch}|${tuning2.id}|${rootPitch2}|${voice1}|${voice2}|${traditionalCents ? 1 : 0}|${buzzOn ? 1 : 0}|${loudness}|${kushauraVol}|${kutsinhiraVol}|${hoshoVol}|${orchKey(songId, orchRef.current)}|${realSamplesReady ? 1 : 0}|vm:${variationKey(variation)}|p12:${parts12Ref.current.p1},${parts12Ref.current.p2}`;
+    const key = `${songId}|${effSong2}|${stageForPlay}|${phraseFilter}|${tuning.id}|${rootPitch}|${tuning2.id}|${rootPitch2}|${voice1}|${voice2}|${traditionalCents ? 1 : 0}|${buzzOn ? 1 : 0}|${loudness}|${kushauraVol}|${kutsinhiraVol}|${hoshoVol}|hp:${hoshoPattern}|${orchKey(songId, orchRef.current)}|${realSamplesReady ? 1 : 0}|vm:${variationKey(variation)}|p12:${parts12Ref.current.p1},${parts12Ref.current.p2}`;
     if (preparedSongRef.current?.key === key) return;
     if (demoPlayingRef.current) {
       seamlessSwapRef.current = true;
@@ -3292,6 +3429,7 @@ export default function App() {
           kushaura: kushauraVol / 100,
           kutsinhira: kutsinhiraVol / 100,
           hosho: hoshoVol / 100,
+          hoshoPattern,
         },
         { v1: voice1, v2: voice2 },
         buildExtraTracks(songId, stageForPlay, orchRef.current),
@@ -3336,6 +3474,7 @@ export default function App() {
     kushauraVol,
     kutsinhiraVol,
     hoshoVol,
+    hoshoPattern,
     m3Added,
     m4Added,
     m3Vol,
@@ -3380,7 +3519,7 @@ export default function App() {
       const v1 = overrideV1 ?? voice1;
       const v2 = overrideV2 ?? voice2;
       const s2 = overrideSong2 ?? (linkSong2 ? songId : song2Id);
-      const key = `${songId}|${s2}|${nextStage}|${phraseFilter}|${tuning.id}|${rootPitch}|${t2.id}|${r2}|${v1}|${v2}|${traditionalCents ? 1 : 0}|${buzzOn ? 1 : 0}|${nextLoudness}|${nextKush}|${nextKuts}|${nextHosho}|${orchKey(songId, orchRef.current)}|${realSamplesReady ? 1 : 0}|vm:${variationKey(variationRef.current)}|p12:${parts12Ref.current.p1},${parts12Ref.current.p2}`;
+      const key = `${songId}|${s2}|${nextStage}|${phraseFilter}|${tuning.id}|${rootPitch}|${t2.id}|${r2}|${v1}|${v2}|${traditionalCents ? 1 : 0}|${buzzOn ? 1 : 0}|${nextLoudness}|${nextKush}|${nextKuts}|${nextHosho}|hp:${hoshoPatternRef.current}|${orchKey(songId, orchRef.current)}|${realSamplesReady ? 1 : 0}|vm:${variationKey(variationRef.current)}|p12:${parts12Ref.current.p1},${parts12Ref.current.p2}`;
 
       // Unlock iOS AudioSession + AudioContext synchronously inside the user tap gesture
       const ctx = ensureAudio();
@@ -3438,6 +3577,7 @@ export default function App() {
             kushaura: nextKush / 100,
             kutsinhira: nextKuts / 100,
             hosho: nextHosho / 100,
+            hoshoPattern: hoshoPatternRef.current,
           },
           { v1, v2 },
           buildExtraTracks(songId, nextStage, orchRef.current),
@@ -3664,6 +3804,20 @@ export default function App() {
       }
     },
     [demoPlaying, startSongWav, lessonStage, loudness]
+  );
+
+  const selectHoshoPattern = useCallback(
+    (next: HoshoPatternId) => {
+      if (next === hoshoPatternRef.current) return;
+      hoshoPatternRef.current = next;
+      setHoshoPattern(next);
+      if (demoPlayingRef.current) {
+        const st: LessonStage =
+          lessonStage === "off" || lessonStage === "chords" ? "both" : lessonStage;
+        startSongWav(st, loudness, kushauraVol, kutsinhiraVol, hoshoVol);
+      }
+    },
+    [lessonStage, loudness, kushauraVol, kutsinhiraVol, hoshoVol, startSongWav]
   );
 
   const refreshMixIfPlaying = () => {
@@ -4741,8 +4895,10 @@ export default function App() {
             style={{
               display: appMode === "teacher" ? "flex" : "none",
               alignItems: "center",
+              flexWrap: "wrap",
               gap: 6,
               pointerEvents: "auto",
+              maxWidth: "calc(100% - 72px)",
             }}
           >
             <audio
@@ -4860,6 +5016,11 @@ export default function App() {
                 >
                   {hoshoOn ? "Hosho On" : "6/8 Hosho"}
                 </button>
+                <HoshoPatternSelector
+                  value={hoshoPattern}
+                  onChange={selectHoshoPattern}
+                  compact
+                />
                 <span
                   style={{
                     padding: "4px 9px",
@@ -6389,7 +6550,7 @@ export default function App() {
               </label>
             ))}
           </div>
-          <div style={{ display: "flex", flexDirection: "column", gap: 4 }}>
+          <div style={{ display: "flex", flexDirection: "column", gap: 4, gridColumn: "1 / -1" }}>
             <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", fontSize: 12, fontWeight: 700, gap: 6 }}>
               <span style={{ color: "#10B981" }}>Hosho · 6/8 Shaker</span>
               <div style={{ display: "flex", alignItems: "center", gap: 6 }}>
@@ -6442,6 +6603,7 @@ export default function App() {
                 applyMixerUpdate(kushauraVol, kutsinhiraVol, Number(e.target.value))
               }
             />
+            <HoshoPatternSelector value={hoshoPattern} onChange={selectHoshoPattern} />
           </div>
           {/* Variation Mixer: flavors of the selected song, locked to its 48-pulse chord core */}
           <div
@@ -7201,6 +7363,11 @@ export default function App() {
             >
               {hoshoOn ? "Hosho 6/8 On" : "Hosho 6/8"}
             </button>
+            <HoshoPatternSelector
+              value={hoshoPattern}
+              onChange={selectHoshoPattern}
+              compact
+            />
             <div
               style={{
                 display: "inline-flex",
