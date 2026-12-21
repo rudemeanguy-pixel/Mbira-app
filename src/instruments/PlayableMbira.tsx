@@ -1454,6 +1454,92 @@ const EXTRA_DEFAULTS: Record<5 | 6, ExtraMbiraCfg> = {
   6: { added: false, vol: 72, tuningId: "dongonda", root: "G", reg: -1, song: "bangiza", linked: true, part: "bass_interlock", voice: "real_mbira" },
 };
 
+const MIX_HISTORY_LIMIT = 30;
+const MIX_HISTORY_DEBOUNCE_MS = 400;
+
+interface MixSongSnapshot {
+  songId: SongId;
+  song2Id: SongId;
+  song3Id: SongId;
+  song4Id: SongId;
+  linkSong2: boolean;
+  linkSong3: boolean;
+  linkSong4: boolean;
+  tuningId: string;
+  tuning2Id: string;
+  tuning3Id: string;
+  tuning4Id: string;
+  rootPitch: string;
+  rootPitch2: string;
+  rootPitch3: string;
+  rootPitch4: string;
+  traditionalCents: boolean;
+  layout: "9" | "22";
+  extraBassPref: "auto" | "on" | "off";
+  demoBpm: number;
+  partMode: PartMode;
+  part1: OrchestraPart;
+  part2: OrchestraPart;
+  part3: OrchestraPart;
+  part4: OrchestraPart;
+  phraseFilter: number;
+  lessonStage: LessonStage;
+  appMode: "player" | "teacher";
+  dualBoards: boolean;
+  kushauraVol: number;
+  kutsinhiraVol: number;
+  hoshoVol: number;
+  soloVol: number;
+  m3Added: boolean;
+  m4Added: boolean;
+  m3Vol: number;
+  m4Vol: number;
+  reg3: number;
+  reg4: number;
+  voice1: InstrumentVoice;
+  voice2: InstrumentVoice;
+  voice3: InstrumentVoice;
+  voice4: InstrumentVoice;
+  extras: Record<5 | 6, ExtraMbiraCfg>;
+  pans: Record<MbiraSlot, number>;
+  buzzOn: boolean;
+  loudness: LoudnessMode;
+  hoshoOn: boolean;
+  variation: VariationConfig;
+}
+
+function cloneExtraCfg(cfg: ExtraMbiraCfg): ExtraMbiraCfg {
+  return { ...cfg };
+}
+
+function cloneExtras(src: Record<5 | 6, ExtraMbiraCfg>): Record<5 | 6, ExtraMbiraCfg> {
+  return { 5: cloneExtraCfg(src[5]), 6: cloneExtraCfg(src[6]) };
+}
+
+function clonePans(src: Record<MbiraSlot, number>): Record<MbiraSlot, number> {
+  return { 1: src[1], 2: src[2], 3: src[3], 4: src[4], 5: src[5], 6: src[6] };
+}
+
+function cloneMixSongSnapshot(src: MixSongSnapshot): MixSongSnapshot {
+  return {
+    ...src,
+    extras: cloneExtras(src.extras),
+    pans: clonePans(src.pans),
+    variation: { ...src.variation },
+  };
+}
+
+function mixSongSnapshotsEqual(a: MixSongSnapshot, b: MixSongSnapshot): boolean {
+  return JSON.stringify(a) === JSON.stringify(b);
+}
+
+function isTypingTarget(target: EventTarget | null): boolean {
+  if (!(target instanceof HTMLElement)) return false;
+  const tag = target.tagName;
+  if (tag === "INPUT" || tag === "TEXTAREA" || tag === "SELECT") return true;
+  return target.isContentEditable;
+}
+
 // Orchestra voices for added Mbiras 3 & 4 (Nharira Duriro mid / Dongonda deep bass),
 // always the same length as the Kushaura cycle so every voice loops in lock-step.
 function buildOrchestraSteps(
@@ -2338,6 +2424,21 @@ export default function App() {
     w: typeof window !== "undefined" ? (window.visualViewport?.width ?? window.innerWidth) : 800,
     h: typeof window !== "undefined" ? (window.visualViewport?.height ?? window.innerHeight) : 600,
   });
+  const [undoCount, setUndoCount] = useState<number>(0);
+  const [redoCount, setRedoCount] = useState<number>(0);
+  const [historyPending, setHistoryPending] = useState<boolean>(false);
+  const [historyEpoch, setHistoryEpoch] = useState<number>(0);
+  const undoStackRef = useRef<MixSongSnapshot[]>([]);
+  const redoStackRef = useRef<MixSongSnapshot[]>([]);
+  const committedSnapshotRef = useRef<MixSongSnapshot | null>(null);
+  const pendingHistoryPrevRef = useRef<MixSongSnapshot | null>(null);
+  const historyTimerRef = useRef<number | null>(null);
+  const applyingHistoryRef = useRef<boolean>(false);
+  const historyReadyRef = useRef<boolean>(false);
+  const restoreAudioRef = useRef<boolean>(false);
+  const liveSnapshotRef = useRef<MixSongSnapshot | null>(null);
+  const undoMixRef = useRef<() => void>(() => {});
+  const redoMixRef = useRef<() => void>(() => {});
 
   useEffect(() => {
     if (typeof window === "undefined") return;
@@ -2778,6 +2879,7 @@ export default function App() {
     if (variationRestartRef.current === k) return;
     variationRestartRef.current = k;
     setVariationCycleNow(0);
+    if (applyingHistoryRef.current) return;
     if (demoPlayingRef.current) {
       const st: LessonStage = lessonStage === "off" || lessonStage === "chords" ? "both" : lessonStage;
       startSongWav(st, loudness, kushauraVol, kutsinhiraVol, hoshoVol);
@@ -2801,6 +2903,7 @@ export default function App() {
     if (selectionRestartRef.current === selectionKey) return;
     selectionRestartRef.current = selectionKey;
     setVariationCycleNow(0);
+    if (applyingHistoryRef.current) return;
     if (demoPlayingRef.current) {
       const st: LessonStage = lessonStage === "off" || lessonStage === "chords" ? "both" : lessonStage;
       startSongWav(st, loudness, kushauraVol, kutsinhiraVol, hoshoVol);
@@ -3627,6 +3730,316 @@ export default function App() {
     ]
   );
 
+  liveSnapshotRef.current = {
+    songId,
+    song2Id,
+    song3Id,
+    song4Id,
+    linkSong2,
+    linkSong3,
+    linkSong4,
+    tuningId,
+    tuning2Id,
+    tuning3Id,
+    tuning4Id,
+    rootPitch,
+    rootPitch2,
+    rootPitch3,
+    rootPitch4,
+    traditionalCents,
+    layout,
+    extraBassPref,
+    demoBpm,
+    partMode,
+    part1,
+    part2,
+    part3,
+    part4,
+    phraseFilter,
+    lessonStage,
+    appMode,
+    dualBoards,
+    kushauraVol,
+    kutsinhiraVol,
+    hoshoVol,
+    soloVol,
+    m3Added,
+    m4Added,
+    m3Vol,
+    m4Vol,
+    reg3,
+    reg4,
+    voice1,
+    voice2,
+    voice3,
+    voice4,
+    extras: cloneExtras(extras),
+    pans: clonePans(pans),
+    buzzOn,
+    loudness,
+    hoshoOn,
+    variation: { ...variation },
+  };
+
+  const syncHistoryCounts = () => {
+    setUndoCount(undoStackRef.current.length);
+    setRedoCount(redoStackRef.current.length);
+  };
+
+  const commitPendingHistory = () => {
+    if (historyTimerRef.current !== null) {
+      window.clearTimeout(historyTimerRef.current);
+      historyTimerRef.current = null;
+    }
+    const prev = pendingHistoryPrevRef.current;
+    pendingHistoryPrevRef.current = null;
+    setHistoryPending(false);
+    const settled = liveSnapshotRef.current;
+    if (!prev || !settled || applyingHistoryRef.current) return;
+    if (mixSongSnapshotsEqual(prev, settled)) return;
+    undoStackRef.current = [...undoStackRef.current, cloneMixSongSnapshot(prev)].slice(-MIX_HISTORY_LIMIT);
+    redoStackRef.current = [];
+    committedSnapshotRef.current = cloneMixSongSnapshot(settled);
+    syncHistoryCounts();
+  };
+
+  const applyMixSongSnapshot = (snap: MixSongSnapshot) => {
+    applyingHistoryRef.current = true;
+    if (historyTimerRef.current !== null) {
+      window.clearTimeout(historyTimerRef.current);
+      historyTimerRef.current = null;
+    }
+    pendingHistoryPrevRef.current = null;
+    setHistoryPending(false);
+
+    const extrasClone = cloneExtras(snap.extras);
+    extrasRef.current = extrasClone;
+    const pansClone = clonePans(snap.pans);
+    pansRef.current = pansClone;
+    parts12Ref.current = { p1: snap.part1, p2: snap.part2 };
+    variationRef.current = { ...snap.variation };
+    orchRef.current = {
+      ...orchRef.current,
+      m3Added: snap.m3Added,
+      m4Added: snap.m4Added,
+      m3Vol: snap.m3Vol,
+      m4Vol: snap.m4Vol,
+      r3: snap.rootPitch3,
+      r4: snap.rootPitch4,
+      reg3: snap.reg3,
+      reg4: snap.reg4,
+      s3: snap.song3Id,
+      s4: snap.song4Id,
+      link3: snap.linkSong3,
+      link4: snap.linkSong4,
+      p3: snap.part3,
+      p4: snap.part4,
+      v3: snap.voice3,
+      v4: snap.voice4,
+    };
+
+    setSongId(snap.songId);
+    setSong2Id(snap.song2Id);
+    setSong3Id(snap.song3Id);
+    setSong4Id(snap.song4Id);
+    setLinkSong2(snap.linkSong2);
+    setLinkSong3(snap.linkSong3);
+    setLinkSong4(snap.linkSong4);
+    setTuningId(snap.tuningId);
+    setTuning2Id(snap.tuning2Id);
+    setTuning3Id(snap.tuning3Id);
+    setTuning4Id(snap.tuning4Id);
+    setRootPitch(snap.rootPitch);
+    setRootPitch2(snap.rootPitch2);
+    setRootPitch3(snap.rootPitch3);
+    setRootPitch4(snap.rootPitch4);
+    setTraditionalCents(snap.traditionalCents);
+    setLayout(snap.layout);
+    setExtraBassPref(snap.extraBassPref);
+    setDemoBpm(snap.demoBpm);
+    setPartMode(snap.partMode);
+    setPart1(snap.part1);
+    setPart2(snap.part2);
+    setPart3(snap.part3);
+    setPart4(snap.part4);
+    setPhraseFilter(snap.phraseFilter);
+    setLessonStage(snap.lessonStage);
+    setAppMode(snap.appMode);
+    setDualBoards(snap.dualBoards);
+    setKushauraVol(snap.kushauraVol);
+    setKutsinhiraVol(snap.kutsinhiraVol);
+    setHoshoVol(snap.hoshoVol);
+    setSoloVol(snap.soloVol);
+    setM3Added(snap.m3Added);
+    setM4Added(snap.m4Added);
+    setM3Vol(snap.m3Vol);
+    setM4Vol(snap.m4Vol);
+    setReg3(snap.reg3);
+    setReg4(snap.reg4);
+    setVoice1(snap.voice1);
+    setVoice2(snap.voice2);
+    setVoice3(snap.voice3);
+    setVoice4(snap.voice4);
+    setExtras(extrasClone);
+    setPans(pansClone);
+    setBuzzOn(snap.buzzOn);
+    setLoudness(snap.loudness);
+    setHoshoOn(snap.hoshoOn);
+    setVariation({ ...snap.variation });
+
+    committedSnapshotRef.current = cloneMixSongSnapshot(snap);
+    restoreAudioRef.current = demoPlayingRef.current;
+    setHistoryEpoch((n) => n + 1);
+    window.setTimeout(() => {
+      if (liveSnapshotRef.current) {
+        committedSnapshotRef.current = cloneMixSongSnapshot(liveSnapshotRef.current);
+      }
+      applyingHistoryRef.current = false;
+    }, 140);
+  };
+
+  const undoMixSong = () => {
+    commitPendingHistory();
+    if (undoStackRef.current.length === 0) return;
+    const current = liveSnapshotRef.current;
+    if (!current) return;
+    redoStackRef.current = [...redoStackRef.current, cloneMixSongSnapshot(current)].slice(-MIX_HISTORY_LIMIT);
+    const prev = undoStackRef.current.pop();
+    if (!prev) return;
+    syncHistoryCounts();
+    applyMixSongSnapshot(prev);
+  };
+
+  const redoMixSong = () => {
+    commitPendingHistory();
+    if (redoStackRef.current.length === 0) return;
+    const current = liveSnapshotRef.current;
+    if (!current) return;
+    undoStackRef.current = [...undoStackRef.current, cloneMixSongSnapshot(current)].slice(-MIX_HISTORY_LIMIT);
+    const next = redoStackRef.current.pop();
+    if (!next) return;
+    syncHistoryCounts();
+    applyMixSongSnapshot(next);
+  };
+
+  undoMixRef.current = undoMixSong;
+  redoMixRef.current = redoMixSong;
+
+  useEffect(() => {
+    const current = liveSnapshotRef.current;
+    if (!current) return;
+    if (!historyReadyRef.current) {
+      historyReadyRef.current = true;
+      committedSnapshotRef.current = cloneMixSongSnapshot(current);
+      return;
+    }
+    if (applyingHistoryRef.current) {
+      committedSnapshotRef.current = cloneMixSongSnapshot(current);
+      return;
+    }
+    const committed = committedSnapshotRef.current;
+    if (committed && mixSongSnapshotsEqual(current, committed) && !pendingHistoryPrevRef.current) {
+      return;
+    }
+    if (!pendingHistoryPrevRef.current) {
+      pendingHistoryPrevRef.current = cloneMixSongSnapshot(committed ?? current);
+      setHistoryPending(true);
+    }
+    if (historyTimerRef.current !== null) {
+      window.clearTimeout(historyTimerRef.current);
+    }
+    historyTimerRef.current = window.setTimeout(() => {
+      historyTimerRef.current = null;
+      if (applyingHistoryRef.current) {
+        pendingHistoryPrevRef.current = null;
+        setHistoryPending(false);
+        return;
+      }
+      const settled = liveSnapshotRef.current;
+      const prev = pendingHistoryPrevRef.current;
+      pendingHistoryPrevRef.current = null;
+      setHistoryPending(false);
+      if (!settled || !prev || mixSongSnapshotsEqual(prev, settled)) {
+        if (settled) committedSnapshotRef.current = cloneMixSongSnapshot(settled);
+        return;
+      }
+      undoStackRef.current = [...undoStackRef.current, cloneMixSongSnapshot(prev)].slice(-MIX_HISTORY_LIMIT);
+      redoStackRef.current = [];
+      committedSnapshotRef.current = cloneMixSongSnapshot(settled);
+      setUndoCount(undoStackRef.current.length);
+      setRedoCount(0);
+    }, MIX_HISTORY_DEBOUNCE_MS);
+    // Snapshot fields are read from liveSnapshotRef, which is refreshed every render.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [
+    songId,
+    song2Id,
+    song3Id,
+    song4Id,
+    linkSong2,
+    linkSong3,
+    linkSong4,
+    tuningId,
+    tuning2Id,
+    tuning3Id,
+    tuning4Id,
+    rootPitch,
+    rootPitch2,
+    rootPitch3,
+    rootPitch4,
+    traditionalCents,
+    layout,
+    extraBassPref,
+    demoBpm,
+    partMode,
+    part1,
+    part2,
+    part3,
+    part4,
+    phraseFilter,
+    lessonStage,
+    appMode,
+    dualBoards,
+    kushauraVol,
+    kutsinhiraVol,
+    hoshoVol,
+    soloVol,
+    m3Added,
+    m4Added,
+    m3Vol,
+    m4Vol,
+    reg3,
+    reg4,
+    voice1,
+    voice2,
+    voice3,
+    voice4,
+    extras,
+    pans,
+    buzzOn,
+    loudness,
+    hoshoOn,
+    variation,
+  ]);
+
+  useEffect(() => {
+    if (!restoreAudioRef.current) return;
+    restoreAudioRef.current = false;
+    if (!demoPlayingRef.current) return;
+    const st: LessonStage = lessonStage === "off" || lessonStage === "chords" ? "both" : lessonStage;
+    startSongWav(st, loudness, kushauraVol, kutsinhiraVol, hoshoVol);
+    // Restore playback from the snapshot that just landed in state.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [historyEpoch]);
+
+  useEffect(() => {
+    return () => {
+      if (historyTimerRef.current !== null) {
+        window.clearTimeout(historyTimerRef.current);
+      }
+    };
+  }, []);
+
   const togglePlaySong = useCallback(() => {
     if (demoPlaying) {
       stopSongAudio();
@@ -4032,6 +4445,22 @@ export default function App() {
     window.addEventListener("keydown", onKeyDown);
     return () => window.removeEventListener("keydown", onKeyDown);
   }, [keys, pluckKey, layout, showExtraBass1]);
+
+  useEffect(() => {
+    const onHistoryKeyDown = (e: globalThis.KeyboardEvent) => {
+      if (!(e.metaKey || e.ctrlKey) || e.altKey) return;
+      if (isTypingTarget(e.target)) return;
+      const key = e.key.toLowerCase();
+      const undoCombo = key === "z" && !e.shiftKey;
+      const redoCombo = (key === "z" && e.shiftKey) || key === "y";
+      if (!undoCombo && !redoCombo) return;
+      e.preventDefault();
+      if (undoCombo) undoMixRef.current();
+      else redoMixRef.current();
+    };
+    window.addEventListener("keydown", onHistoryKeyDown);
+    return () => window.removeEventListener("keydown", onHistoryKeyDown);
+  }, []);
 
   const leftUpper = keys.filter((k) => k.manual === "left-upper");
   const leftLower = keys.filter((k) => k.manual === "left-lower");
@@ -4927,6 +5356,70 @@ export default function App() {
     );
   }
 
+  const canUndoMix = undoCount > 0 || historyPending;
+  const canRedoMix = redoCount > 0;
+  const undoMixTitle =
+    undoCount > 0
+      ? `Undo last mix or song change (${undoCount} step${undoCount === 1 ? "" : "s"} available)`
+      : historyPending
+        ? "Undo last mix or song change"
+        : "Nothing to undo";
+  const redoMixTitle =
+    redoCount > 0
+      ? `Redo mix or song change (${redoCount} step${redoCount === 1 ? "" : "s"} available)`
+      : "Nothing to redo";
+  const historyButtonStyle = (enabled: boolean): CSSProperties => ({
+    minHeight: 40,
+    padding: "8px 12px",
+    borderRadius: 9,
+    border: `1px solid ${enabled ? theme.border.strong : theme.border.subtle}`,
+    background: enabled ? theme.bg.subtle : theme.bg.elevated,
+    color: enabled ? theme.text.primary : theme.text.tertiary,
+    fontSize: 13,
+    fontWeight: 800,
+    cursor: enabled ? "pointer" : "not-allowed",
+    opacity: enabled ? 1 : 0.5,
+  });
+  const renderMixHistoryButtons = (compact = false) => (
+    <div
+      style={{
+        display: "inline-flex",
+        alignItems: "center",
+        gap: 6,
+        flexWrap: "wrap",
+      }}
+    >
+      <button
+        type="button"
+        onClick={undoMixSong}
+        disabled={!canUndoMix}
+        title={undoMixTitle}
+        aria-label={undoMixTitle}
+        style={{
+          ...historyButtonStyle(canUndoMix),
+          minHeight: compact ? 36 : 40,
+          padding: compact ? "6px 10px" : "8px 12px",
+        }}
+      >
+        ← Undo
+      </button>
+      <button
+        type="button"
+        onClick={redoMixSong}
+        disabled={!canRedoMix}
+        title={redoMixTitle}
+        aria-label={redoMixTitle}
+        style={{
+          ...historyButtonStyle(canRedoMix),
+          minHeight: compact ? 36 : 40,
+          padding: compact ? "6px 10px" : "8px 12px",
+        }}
+      >
+        Redo →
+      </button>
+    </div>
+  );
+
   return (
     <Page title="Playable Mbira" width="wide">
       <div style={{ width: "100%", maxWidth: "100%", boxSizing: "border-box" }}>
@@ -4983,6 +5476,7 @@ export default function App() {
             Teacher &amp; Mixing Station
           </button>
         </div>
+        {renderMixHistoryButtons()}
         <div style={{ display: "inline-flex", gap: 6, flexWrap: "wrap" }}>
           <button
             type="button"
@@ -5053,6 +5547,9 @@ export default function App() {
               border: `1px solid ${theme.border.subtle}`,
             }}
           >
+            <div style={{ gridColumn: "1 / -1", display: "flex", justifyContent: "flex-start" }}>
+              {renderMixHistoryButtons()}
+            </div>
             <Select
               label="Mbira Tuning"
               value={tuningId}
@@ -5194,6 +5691,7 @@ export default function App() {
               ? `■ STOP SONG${audioStatus ? ` (${audioStatus})` : ""}`
               : `▶ PLAY ${songId.toUpperCase()}`}
           </button>
+          {renderMixHistoryButtons(true)}
           <div
             style={{
               display: "inline-flex",
