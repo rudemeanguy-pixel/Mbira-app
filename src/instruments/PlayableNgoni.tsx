@@ -11,6 +11,7 @@ import {
   type CSSProperties,
   type SyntheticEvent,
 } from "grok/canvas";
+import { PercentSlider } from "../components/PercentSlider";
 
 type LoudnessMode = "normal" | "loud" | "max";
 type VoiceId = "kamele" | "donso" | "kora" | "guitar" | "synth";
@@ -1688,7 +1689,7 @@ export default function App() {
             >
               <div>
                 <div style={{ fontWeight: 800, color: "#D97706", marginBottom: 6 }}>Ngoni 1 · Lead · {leadVol}%</div>
-                <input type="range" min={0} max={100} value={leadVol} onChange={(e) => setMix(parseInt(e.currentTarget.value, 10), accompVol, percVol)} style={{ width: "100%" }} />
+                <PercentSlider aria-label="Ngoni 1 Lead volume" min={0} max={100} value={leadVol} onChange={(next) => setMix(next, accompVol, percVol)} accentColor="#D97706" />
                 <Select label="String Layout" value={layout} onChange={(v: string) => setLayout(v as LayoutId)} options={LAYOUT_OPTIONS} />
                 <Select label="Ngoni 1 Tuning" value={tuningId} onChange={(v: string) => setTuningId(v)} options={TUNINGS.map((t) => ({ value: t.id, label: t.label }))} />
                 <Select label="Ngoni 1 Root" value={rootPitch} onChange={(v: string) => setRootPitch(v)} options={ROOT_OPTIONS} />
@@ -1696,7 +1697,7 @@ export default function App() {
               </div>
               <div>
                 <div style={{ fontWeight: 800, color: "#A855F7", marginBottom: 6 }}>Ngoni 2 · Accompaniment · {accompVol}%</div>
-                <input type="range" min={0} max={100} value={accompVol} onChange={(e) => setMix(leadVol, parseInt(e.currentTarget.value, 10), percVol)} style={{ width: "100%" }} />
+                <PercentSlider aria-label="Ngoni 2 Accompaniment volume" min={0} max={100} value={accompVol} onChange={(next) => setMix(leadVol, next, percVol)} accentColor="#A855F7" />
                 <Select
                   label="Ngoni 2 Groove (cross-tuning interlock)"
                   value={linkGroove2 ? "__link" : groove2Id}
@@ -1718,7 +1719,7 @@ export default function App() {
               </div>
               <div>
                 <div style={{ fontWeight: 800, color: theme.text.primary, marginBottom: 6 }}>Calabash / Djembe · {percVol}%</div>
-                <input type="range" min={0} max={100} value={percVol} onChange={(e) => setMix(leadVol, accompVol, parseInt(e.currentTarget.value, 10))} style={{ width: "100%" }} />
+                <PercentSlider aria-label="Calabash Djembe volume" min={0} max={100} value={percVol} onChange={(next) => setMix(leadVol, accompVol, next)} accentColor="#10B981" />
                 <div style={{ display: "flex", gap: 6, flexWrap: "wrap", marginTop: 10 }}>
                   <button type="button" onClick={() => setDualBoards(true)} style={btn(dualBoards, "#7C3AED", "#A855F7")}>
                     2 Separate Ngonis
