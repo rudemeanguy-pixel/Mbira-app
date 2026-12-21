@@ -1,9 +1,24 @@
 name: Build Android APK
 
 on:
-  push:
-    branches: [main]
   workflow_dispatch:
+    inputs:
+      version_tag:
+        description: "Release tag (examples: v1.1.0, v0.1.0-dec19)"
+        required: true
+        type: string
+      git_ref:
+        description: "Branch, tag, or commit SHA to build"
+        required: false
+        default: main
+        type: string
+      release_notes:
+        description: "Optional GitHub Release notes"
+        required: false
+        type: string
+  push:
+    tags:
+      - "v*"
 
 permissions:
   contents: write
@@ -12,7 +27,85 @@ jobs:
   apk:
     runs-on: ubuntu-latest
     steps:
+      - name: Resolve versioned release inputs
+        id: release
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+          INPUT_VERSION_TAG: ${{ github.event.inputs.version_tag }}
+          INPUT_GIT_REF: ${{ github.event.inputs.git_ref }}
+          INPUT_RELEASE_NOTES: ${{ github.event.inputs.release_notes }}
+          REF_NAME: ${{ github.ref_name }}
+          SHA: ${{ github.sha }}
+        run: |
+          set -euo pipefail
+          if [ "$EVENT_NAME" = "workflow_dispatch" ]; then
+            VERSION_TAG="${INPUT_VERSION_TAG}"
+            GIT_REF="${INPUT_GIT_REF:-main}"
+            RELEASE_NOTES="${INPUT_RELEASE_NOTES:-}"
+          else
+            VERSION_TAG="${REF_NAME}"
+            GIT_REF="${SHA}"
+            RELEASE_NOTES=""
+          fi
+
+          if [ -z "$VERSION_TAG" ]; then
+            echo "version_tag is required."
+            exit 1
+          fi
+          if [ "$VERSION_TAG" = "latest-apk" ]; then
+            echo "Refusing to publish the mutable latest-apk tag. Use a unique version tag such as v1.1.0."
+            exit 1
+          fi
+          if [[ ! "$VERSION_TAG" =~ ^v[A-Za-z0-9._-]+$ ]]; then
+            echo "version_tag must look like v1.1.0 or v0.1.0-dec19."
+            exit 1
+          fi
+          if [ -z "$GIT_REF" ]; then
+            echo "git_ref is required."
+            exit 1
+          fi
+
+          APK_NAME="Mbira-app-${VERSION_TAG}.apk"
+          {
+            echo "version_tag=${VERSION_TAG}"
+            echo "git_ref=${GIT_REF}"
+            echo "apk_name=${APK_NAME}"
+          } >> "$GITHUB_OUTPUT"
+
+          {
+            echo "VERSION_TAG=${VERSION_TAG}"
+            echo "GIT_REF=${GIT_REF}"
+            echo "APK_NAME=${APK_NAME}"
+          } >> "$GITHUB_ENV"
+
+          if [ -n "$RELEASE_NOTES" ]; then
+            {
+              echo "RELEASE_NOTES<<EOF"
+              echo "$RELEASE_NOTES"
+              echo "EOF"
+            } >> "$GITHUB_ENV"
+          else
+            echo "RELEASE_NOTES=" >> "$GITHUB_ENV"
+          fi
+
       - uses: actions/checkout@v4
+        with:
+          ref: ${{ steps.release.outputs.git_ref }}
+          fetch-depth: 0
+
+      - name: Refuse to overwrite an existing versioned APK
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set -euo pipefail
+          if gh release view "$VERSION_TAG" >/dev/null 2>&1; then
+            if gh release view "$VERSION_TAG" --json assets --jq '.assets[].name' | grep -qx "$APK_NAME"; then
+              echo "Release ${VERSION_TAG} already has ${APK_NAME}. Choose a new version_tag so prior APKs stay downloadable."
+              exit 1
+            fi
+            echo "Release ${VERSION_TAG} exists without ${APK_NAME}; attaching the APK without replacing other assets."
+          fi
+
       - uses: actions/setup-node@v4
         with:
           node-version: 22
@@ -32,26 +125,33 @@ jobs:
       - name: Add and sync Android project
         run: npx cap add android || true && npx cap sync android
       - name: Apply real-photo mbira launcher icons
-        run: python3 scripts/apply-android-icons.py
+        run: |
+          if [ -f scripts/apply-android-icons.py ]; then
+            python3 scripts/apply-android-icons.py
+          else
+            echo "No apply-android-icons.py on ${GIT_REF}; skipping icon copy."
+          fi
       - name: Assemble debug APK
         working-directory: android
         run: chmod +x gradlew && ./gradlew assembleDebug --no-daemon
-      - name: Collect APK
+      - name: Collect versioned APK
         run: |
           APK_PATH=$(find android/app/build/outputs/apk -name "*.apk" | head -n 1)
-          cp "$APK_PATH" Mbira-app-debug.apk
+          cp "$APK_PATH" "$APK_NAME"
       - uses: actions/upload-artifact@v4
         with:
-          name: Mbira-app-debug.apk
-          path: Mbira-app-debug.apk
+          name: ${{ env.APK_NAME }}
+          path: ${{ env.APK_NAME }}
           if-no-files-found: error
-      - name: Attach APK to rolling latest-apk release
+      - name: Publish permanent versioned GitHub Release
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: latest-apk
-          name: Latest Android APK
-          prerelease: true
-          files: Mbira-app-debug.apk
+          tag_name: ${{ env.VERSION_TAG }}
+          name: Mbira App ${{ env.VERSION_TAG }}
+          body: ${{ env.RELEASE_NOTES }}
+          files: ${{ env.APK_NAME }}
           fail_on_unmatched_files: true
+          overwrite_files: false
+          make_latest: false
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
