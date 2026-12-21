@@ -1450,8 +1450,8 @@ interface ExtraMbiraCfg {
   voice: InstrumentVoice;
 }
 const EXTRA_DEFAULTS: Record<5 | 6, ExtraMbiraCfg> = {
-  5: { added: false, vol: 75, tuningId: "nyamaropa", root: "G", reg: 1, song: "bangiza", linked: true, part: "high_counter", voice: "real_mbira" },
-  6: { added: false, vol: 72, tuningId: "dongonda", root: "G", reg: -1, song: "bangiza", linked: true, part: "bass_interlock", voice: "real_mbira" },
+  5: { added: false, vol: 75, tuningId: "nyamaropa", root: "G", reg: 1, song: "mbavarira_mahealani", linked: true, part: "high_counter", voice: "real_mbira" },
+  6: { added: false, vol: 72, tuningId: "dongonda", root: "G", reg: -1, song: "mbavarira_mahealani", linked: true, part: "bass_interlock", voice: "real_mbira" },
 };
 
 // Orchestra voices for added Mbiras 3 & 4 (Nharira Duriro mid / Dongonda deep bass),
@@ -2215,15 +2215,15 @@ export default function App() {
   const theme = useGrokTheme();
   const [layout, setLayout] = useState<"9" | "22">("22");
   const [extraBassPref, setExtraBassPref] = useState<"auto" | "on" | "off">("auto");
-  const [tuningId, setTuningId] = useState<string>("nyamaropa");
-  const [rootPitch, setRootPitch] = useState<string>("G");
+  const [tuningId, setTuningId] = useState<string>("gandanga_mahealani");
+  const [rootPitch, setRootPitch] = useState<string>("A");
   const [traditionalCents, setTraditionalCents] = useState<boolean>(false);
   const [buzzOn, setBuzzOn] = useState<boolean>(true);
   const [showLabels, setShowLabels] = useState<boolean>(true);
   const [activeKeys, setActiveKeys] = useState<Record<string, number>>({});
   const [lastPlayed, setLastPlayed] = useState<string>("Tap any tine or press keys to play");
   const [sidewaysMode, setSidewaysMode] = useState<boolean>(false);
-  const [songId, setSongId] = useState<SongId>("bangiza");
+  const [songId, setSongId] = useState<SongId>("mbavarira_mahealani");
   const [partMode, setPartMode] = useState<PartMode>("kushaura");
   const [phraseFilter, setPhraseFilter] = useState<number>(0); // 0 = All 4 phrases
   const [octaveColors, setOctaveColors] = useState<boolean>(true);
@@ -2239,9 +2239,9 @@ export default function App() {
   const [kushauraVol, setKushauraVol] = useState<number>(100);
   const [kutsinhiraVol, setKutsinhiraVol] = useState<number>(85);
   const [hoshoVol, setHoshoVol] = useState<number>(70);
-  const [tuning2Id, setTuning2Id] = useState<string>("nyamaropa");
-  const [rootPitch2, setRootPitch2] = useState<string>("G");
-  const [song2Id, setSong2Id] = useState<SongId>("bangiza");
+  const [tuning2Id, setTuning2Id] = useState<string>("gandanga_mahealani");
+  const [rootPitch2, setRootPitch2] = useState<string>("A");
+  const [song2Id, setSong2Id] = useState<SongId>("mbavarira_mahealani");
   const [linkSong2, setLinkSong2] = useState<boolean>(true);
   const [voice1, setVoice1] = useState<InstrumentVoice>("real_mbira");
   const [voice2, setVoice2] = useState<InstrumentVoice>("real_mbira");
@@ -2253,14 +2253,14 @@ export default function App() {
   const [m4Added, setM4Added] = useState<boolean>(false);
   const [m3Vol, setM3Vol] = useState<number>(80);
   const [m4Vol, setM4Vol] = useState<number>(75);
-  const [tuning3Id, setTuning3Id] = useState<string>("nyamaropa");
-  const [tuning4Id, setTuning4Id] = useState<string>("dongonda");
-  const [rootPitch3, setRootPitch3] = useState<string>("G");
-  const [rootPitch4, setRootPitch4] = useState<string>("G");
+  const [tuning3Id, setTuning3Id] = useState<string>("gandanga_mahealani");
+  const [tuning4Id, setTuning4Id] = useState<string>("gandanga_mahealani");
+  const [rootPitch3, setRootPitch3] = useState<string>("A");
+  const [rootPitch4, setRootPitch4] = useState<string>("A");
   const [reg3, setReg3] = useState<number>(0);
   const [reg4, setReg4] = useState<number>(0); // Dongonda tuning is already an octave lower
-  const [song3Id, setSong3Id] = useState<SongId>("bangiza");
-  const [song4Id, setSong4Id] = useState<SongId>("bangiza");
+  const [song3Id, setSong3Id] = useState<SongId>("mbavarira_mahealani");
+  const [song4Id, setSong4Id] = useState<SongId>("mbavarira_mahealani");
   const [linkSong3, setLinkSong3] = useState<boolean>(true);
   const [linkSong4, setLinkSong4] = useState<boolean>(true);
   const [part3, setPart3] = useState<OrchestraPart>("duriro");
@@ -2487,12 +2487,12 @@ export default function App() {
     m4Vol: 75,
     t3: tuning3,
     t4: tuning4,
-    r3: "G",
-    r4: "G",
+    r3: "A",
+    r4: "A",
     reg3: 0,
     reg4: 0,
-    s3: "bangiza" as SongId,
-    s4: "bangiza" as SongId,
+    s3: "mbavarira_mahealani" as SongId,
+    s4: "mbavarira_mahealani" as SongId,
     link3: true,
     link4: true,
     p3: "duriro" as OrchestraPart,
@@ -2701,10 +2701,10 @@ export default function App() {
   const handleFactoryReset = useCallback(() => {
     stopSongAudio();
     setLayout("22");
-    setTuningId("nyamaropa");
-    setRootPitch("G");
-    setTuning2Id("nyamaropa");
-    setRootPitch2("G");
+    setTuningId("gandanga_mahealani");
+    setRootPitch("A");
+    setTuning2Id("gandanga_mahealani");
+    setRootPitch2("A");
     setVoice1("real_mbira");
     setVoice2("real_mbira");
     setTraditionalCents(false);
@@ -2712,8 +2712,8 @@ export default function App() {
     setShowLabels(true);
     setOctaveColors(true);
     setExtraBassPref("auto");
-    setSongId("bangiza");
-    setSong2Id("bangiza");
+    setSongId("mbavarira_mahealani");
+    setSong2Id("mbavarira_mahealani");
     setLinkSong2(true);
     setPartMode("kushaura");
     setPhraseFilter(0);
@@ -2729,14 +2729,14 @@ export default function App() {
     setM4Added(false);
     setM3Vol(80);
     setM4Vol(75);
-    setTuning3Id("nyamaropa");
-    setTuning4Id("dongonda");
-    setRootPitch3("G");
-    setRootPitch4("G");
+    setTuning3Id("gandanga_mahealani");
+    setTuning4Id("gandanga_mahealani");
+    setRootPitch3("A");
+    setRootPitch4("A");
     setReg3(0);
     setReg4(0);
-    setSong3Id("bangiza");
-    setSong4Id("bangiza");
+    setSong3Id("mbavarira_mahealani");
+    setSong4Id("mbavarira_mahealani");
     setLinkSong3(true);
     setLinkSong4(true);
     setPart1("kushaura");
