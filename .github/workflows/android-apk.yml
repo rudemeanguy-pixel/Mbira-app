@@ -31,6 +31,8 @@ jobs:
         run: npm run build
       - name: Add and sync Android project
         run: npx cap add android || true && npx cap sync android
+      - name: Apply real-photo mbira launcher icons
+        run: python3 scripts/apply-android-icons.py
       - name: Assemble debug APK
         working-directory: android
         run: chmod +x gradlew && ./gradlew assembleDebug --no-daemon
