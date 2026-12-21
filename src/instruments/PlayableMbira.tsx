@@ -7621,6 +7621,7 @@ export default function App() {
                 style={{
                   padding: "8px 12px",
                   minHeight: 44,
+                  minWidth: 168,
                   borderRadius: 8,
                   border: `1px solid ${theme.border.strong}`,
                   background: theme.bg.elevated,
@@ -7643,11 +7644,13 @@ export default function App() {
                 aria-pressed={variation.highLines}
                 aria-label={variation.highLines ? "High Lines on. Tap to turn High Lines off" : "Activate High Lines"}
                 style={{
-                  flex: "1 1 148px",
+                  flex: "0 0 160px",
+                  width: 160,
                   minHeight: 44,
-                  minWidth: 132,
-                  maxWidth: 240,
+                  minWidth: 160,
+                  maxWidth: 160,
                   padding: "10px 16px",
+                  boxSizing: "border-box",
                   borderRadius: 10,
                   border: variation.highLines ? "2px solid #F59E0B" : `1px solid ${theme.border.strong}`,
                   background: variation.highLines ? "#B45309" : theme.bg.elevated,
@@ -7659,7 +7662,7 @@ export default function App() {
                   boxShadow: variation.highLines ? "0 2px 8px rgba(180, 83, 9, 0.35)" : "none",
                 }}
               >
-                {variation.highLines ? "High Lines · On" : "High Lines"}
+                High Lines
               </button>
               <span
                 style={{
@@ -7679,7 +7682,6 @@ export default function App() {
                     : variationPlan(variation).map((p) => p.label);
                   const c = demoPlaying ? ((variationCycleNow % labels.length) + labels.length) % labels.length : 0;
                   const extra: string[] = [];
-                  if (variation.highLines) extra.push("High Lines");
                   if (variation.bass > 0) extra.push("Bass " + variation.bass + "%");
                   if (variation.high > 0) extra.push("High-Line " + variation.high + "%");
                   if (variation.density !== 50) extra.push("Density " + variation.density + "%");
