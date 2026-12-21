@@ -15,6 +15,22 @@ import {
   type PointerEvent,
 } from "grok/canvas";
 import { PercentSlider } from "../components/PercentSlider";
+import {
+  DEFAULT_CLARITY,
+  applyMixBusClarity,
+  clampClarity,
+  createBuzzShaper,
+  createTineShaper,
+  densityDecayBoost,
+  densityDurationScale,
+  liveMasterSettings,
+  mixDriveFor,
+  orchestraBoardCount,
+  orchestraHeadroom,
+  shapeBuzzNoise,
+  shapeTineSample,
+  softKneeClip,
+} from "../lib/mbiraClarity";
 
 interface TuningDef {
   id: string;
@@ -1114,16 +1130,20 @@ function synthesizeVoiceSample(
 
   if (voice === "real_mbira") {
     // Authentic acoustic Mbira Dzavadzimu inside a calabash deze gourd:
-    // 1. Crisp thumbnail-on-iron pluck transient (first 5ms)
+    // 1. Crisp thumbnail-on-iron pluck transient (first 4ms) with a short metallic tick
     const nailClick =
-      t < 0.005 ? (1 - t / 0.005) * (0.55 * Math.sin(twoPi * 3400 * t) + 0.45 * (Math.random() * 2 - 1)) * 0.46 : 0;
+      t < 0.004
+        ? (1 - t / 0.004) *
+          (0.62 * Math.sin(twoPi * 3650 * t) + 0.22 * Math.sin(twoPi * 5280 * t) + 0.16 * (Math.random() * 2 - 1)) *
+          0.52
+        : 0;
     // 2. Cantilevered forged-iron tine modes (fundamental + gourd octave + 2.756x + 5.404x iron shimmer)
     // Measured Dzavadzimu: quick initial drop (crisp pluck) then slow real tail (~-10..-12 dB/s)
     const pluckDrop = 0.5 + 0.5 * Math.exp(-t * 26);
-    const eFund = pluckDrop * Math.exp(-t * (isBass ? 1.2 : isMid ? 1.35 : 1.6));
-    const eOct = Math.exp(-t * (isBass ? 3.2 : 5.2));
-    const eBar2 = Math.exp(-t * 16.0);
-    const eBar3 = Math.exp(-t * 34.0);
+    const eFund = pluckDrop * Math.exp(-t * (isBass ? 1.35 : isMid ? 1.55 : 1.85));
+    const eOct = Math.exp(-t * (isBass ? 3.8 : 6.1));
+    const eBar2 = Math.exp(-t * 18.5);
+    const eBar3 = Math.exp(-t * 38.0);
     // Slight natural pitch drop right after thumb release (real iron tine stiffness)
     const bend = 1 + 0.004 * Math.exp(-t * 55);
     const f = freq * bend;
@@ -1139,11 +1159,14 @@ function synthesizeVoiceSample(
       dezeBody +
       nailClick;
     // 4. Amplitude-coupled machachara bottle-cap rattle (stronger on bass tines, natural acoustic decay)
-    if (buzz && t < 0.3) {
+    if (buzz && t < 0.22) {
       const rattleMod = 0.5 + 0.5 * Math.sin(twoPi * (isBass ? 52 : 78) * t);
       // Measured >2.5 kHz buzz: ~20 dB down within ~40-100 ms
-      const rattleEnv = Math.exp(-t * (isBass ? 24 : 32)) * (isBass ? 0.26 : 0.16);
-      sample += rattleEnv * rattleMod * (Math.random() * 2 - 1);
+      const rattleEnv = Math.exp(-t * (isBass ? 28 : 36)) * (isBass ? 0.2 : 0.13);
+      const metalSizzle =
+        0.58 * Math.sin(twoPi * (isBass ? 2860 : 3420) * t) * Math.sin(twoPi * 41 * t) +
+        0.42 * (Math.random() * 2 - 1);
+      sample += rattleEnv * rattleMod * metalSizzle;
     }
   } else if (voice === "timbila") {
     // Chopi Timbila (Mozambican mwenje wooden xylophone + calabash resonator mirliton buzz):
@@ -1259,12 +1282,16 @@ function synthesizeVoiceSample(
     const wMetal = isBass ? 0.28 : 0.24;
     // Measured Dzavadzimu shape: crisp attack + fast early drop, then the slow real tail (~-10..-12 dB/s)
     const pluckDrop = 0.48 + 0.52 * Math.exp(-t * 26);
-    const env1 = pluckDrop * Math.exp(-t * (isBass ? 1.2 : isMid ? 1.35 : 1.6));
-    const env2 = Math.exp(-t * (isBass ? 3.4 : 6.0));
-    const env3 = Math.exp(-t * 9.0);
-    const envMetal = Math.exp(-t * 20.0);
+    const env1 = pluckDrop * Math.exp(-t * (isBass ? 1.35 : isMid ? 1.55 : 1.85));
+    const env2 = Math.exp(-t * (isBass ? 4.0 : 6.8));
+    const env3 = Math.exp(-t * 10.5);
+    const envMetal = Math.exp(-t * 24.0);
     const nailClick =
-      t < 0.005 ? (1 - t / 0.005) * (0.5 * Math.sin(twoPi * 3300 * t) + 0.5 * (Math.random() * 2 - 1)) * 0.4 : 0;
+      t < 0.004
+        ? (1 - t / 0.004) *
+          (0.58 * Math.sin(twoPi * 3520 * t) + 0.22 * Math.sin(twoPi * 5100 * t) + 0.2 * (Math.random() * 2 - 1)) *
+          0.46
+        : 0;
     sample =
       w1 * env1 * Math.sin(twoPi * freq * t) +
       w2 * env2 * Math.sin(twoPi * freq * 2 * t) +
@@ -1272,10 +1299,13 @@ function synthesizeVoiceSample(
       w4 * env3 * Math.sin(twoPi * freq * 4 * t) +
       wMetal * envMetal * Math.sin(twoPi * freq * 2.756 * t) +
       nailClick;
-    if (buzz && t < 0.24) {
+    if (buzz && t < 0.2) {
       // Measured >2.5 kHz buzz: ~20 dB down within ~40-100 ms
-      const buzzEnv = Math.exp(-t * (isBass ? 26 : 34)) * (0.5 + 0.5 * Math.sin(twoPi * 68 * t));
-      sample += 0.2 * buzzEnv * (Math.random() * 2 - 1);
+      const buzzEnv = Math.exp(-t * (isBass ? 30 : 38)) * (0.5 + 0.5 * Math.sin(twoPi * 68 * t));
+      const metalSizzle =
+        0.55 * Math.sin(twoPi * (isBass ? 2740 : 3280) * t) * Math.sin(twoPi * 39 * t) +
+        0.45 * (Math.random() * 2 - 1);
+      sample += 0.16 * buzzEnv * metalSizzle;
     }
   }
   return sample;
@@ -1286,7 +1316,8 @@ function buildMbiraWavUrl(
   buzz: boolean,
   loudness: LoudnessMode = "max",
   voice: InstrumentVoice = "real_mbira",
-  volPct: number = 300
+  volPct: number = 300,
+  clarity: number = DEFAULT_CLARITY
 ): string {
   const sampleRate = 22050;
   const isBass = freq < 230;
@@ -1327,12 +1358,16 @@ function buildMbiraWavUrl(
   const raw = new Float32Array(numSamples);
   let peak = 0.0001;
 
+  const tineShaper = createTineShaper(freq, sampleRate);
+  const buzzShaper = createBuzzShaper(sampleRate);
+  const clarityAmt = clampClarity(clarity);
   if (realSample) {
     const pcm = realSample.pcm;
     const maxIdx = pcm.length - 1;
     const srcStep = (freq / realSample.hz) * (realSample.sampleRate / sampleRate);
-    const cleanDrive = Math.min(2.4, 0.72 * boostMult * Math.min(1.6, volDrive));
+    const cleanDrive = Math.min(2.15, 0.68 * boostMult * Math.min(1.5, volDrive));
     const twoPi = Math.PI * 2;
+    const tighten = 1 + 0.18 * (clarityAmt / 100);
     for (let i = 0; i < numSamples; i++) {
       const t = i / sampleRate;
       const srcPos = i * srcStep;
@@ -1344,32 +1379,35 @@ function buildMbiraWavUrl(
       } else if (idx0 === maxIdx) {
         s = pcm[maxIdx];
       }
+      s = shapeTineSample(s, t, freq, clarityAmt, tineShaper);
       // Subtle machachara bottle-cap buzz layer when buzz is enabled
-      if (buzz && t < 0.22) {
+      if (buzz && t < 0.18) {
         const rattleMod = 0.5 + 0.5 * Math.sin(twoPi * (isBass ? 54 : 80) * t);
-        const rattleEnv = Math.exp(-t * (isBass ? 24 : 32)) * (isBass ? 0.14 : 0.09);
-        s += rattleEnv * rattleMod * (Math.random() * 2 - 1);
+        const rattleEnv = Math.exp(-t * (isBass ? 28 : 36)) * (isBass ? 0.12 : 0.08);
+        s += rattleEnv * rattleMod * shapeBuzzNoise(Math.random() * 2 - 1, buzzShaper);
       }
+      const tail = Math.exp(-t * (isBass ? 0.55 : 0.85) * tighten);
       const endFade = t > duration - 0.05 ? Math.max(0, (duration - t) / 0.05) : 1;
-      const shaped = Math.tanh(s * cleanDrive) * endFade;
+      const shaped = softKneeClip(s, cleanDrive, 0.74) * tail * endFade;
       raw[i] = shaped;
       const abs = Math.abs(shaped);
       if (abs > peak) peak = abs;
     }
   } else {
-    const drive = (isBass ? 2.6 : 2.1) * boostMult * volDrive;
+    const drive = (isBass ? 2.25 : 1.9) * boostMult * volDrive;
     for (let i = 0; i < numSamples; i++) {
       const t = i / sampleRate;
-      const attack = t < 0.003 ? t / 0.003 : 1;
-      const sample = synthesizeVoiceSample(voice, freq, t, buzz);
+      const attack = t < 0.0024 ? t / 0.0024 : 1;
+      let sample = synthesizeVoiceSample(voice, freq, t, buzz);
+      sample = shapeTineSample(sample, t, freq, clarityAmt, tineShaper);
       // Apply crisp decay AFTER soft-clipping so the pluck stays punchy and cuts out cleanly
       const decayRate =
         voice === "timbila"
           ? isBass ? 4.2 : freq < 450 ? 5.6 : 7.0
-          : isBass ? 6.4 : freq < 450 ? 8.6 : 10.2;
-      const postDecay = Math.exp(-t * decayRate);
+          : isBass ? 7.1 : freq < 450 ? 9.4 : 11.2;
+      const postDecay = Math.exp(-t * decayRate * (1 + 0.12 * (clarityAmt / 100)));
       const endFade = t > duration - 0.04 ? Math.max(0, (duration - t) / 0.04) : 1;
-      const shaped = Math.tanh(sample * attack * drive) * postDecay * endFade;
+      const shaped = softKneeClip(sample * attack, drive, 0.74) * postDecay * endFade;
       raw[i] = shaped;
       const abs = Math.abs(shaped);
       if (abs > peak) peak = abs;
@@ -1435,8 +1473,9 @@ const SLOT_COLORS_DARK: Record<MbiraSlot, string> = {
   5: "#16A34A",
   6: "#EA580C",
 };
-// Default stereo placement (pan −1 = full left … +1 = full right) spreads M1–M6 across the field.
-const DEFAULT_PANS: Record<MbiraSlot, number> = { 1: -0.3, 2: 0.3, 3: -0.62, 4: 0.62, 5: -0.9, 6: 0.9 };
+// Default stereo placement keeps the core/bass near centre and spreads interlocking parts.
+// Width stays moderate so the mix still collapses cleanly on mono phone speakers.
+const DEFAULT_PANS: Record<MbiraSlot, number> = { 1: 0.0, 2: 0.3, 3: -0.38, 4: -0.08, 5: 0.5, 6: 0.12 };
 
 // Added Mbiras 5 & 6 (orchestra expansion beyond the 4-mbira Nharira core).
 interface ExtraMbiraCfg {
@@ -1600,7 +1639,8 @@ function buildSongLoopWavUrl(
   },
   extraTracks: ExtraLoopTrack[] = [],
   kutsinhiraOffsetSteps: number = 0.5,
-  pans: { p1: number; p2: number } = { p1: DEFAULT_PANS[1], p2: DEFAULT_PANS[2] }
+  pans: { p1: number; p2: number } = { p1: DEFAULT_PANS[1], p2: DEFAULT_PANS[2] },
+  clarity: number = DEFAULT_CLARITY
 ): { url: string; pcm: Float32Array; sampleRate: number; stepSec: number; totalSec: number } {
   const sampleRate = 22050;
   const stepSec = (60 / baseBpm) * (stage === "chords" ? 1.4 : 0.5);
@@ -1618,6 +1658,11 @@ function buildSongLoopWavUrl(
   };
   const noteSamples = Math.min(totalSamples, Math.floor(sampleRate * 0.55));
   const twoPi = Math.PI * 2;
+  const clarityAmt = clampClarity(clarity);
+  const boardCount = orchestraBoardCount(extraTracks.filter((tr) => tr.level > 0.01).length);
+  const headroom = orchestraHeadroom(boardCount, clarityAmt);
+  const decayBoost = densityDecayBoost(boardCount, clarityAmt);
+  const durScale = densityDurationScale(boardCount, clarityAmt);
 
   const renderTrack = (
     trackSteps: LessonStep[],
@@ -1649,14 +1694,16 @@ function buildSongLoopWavUrl(
         );
         const freq = baseFreq * detuneRatio;
         const isBass = freq < 230;
-        const gain = (isBass ? 0.85 : 0.62) * level;
+        const gain = (isBass ? 0.82 : 0.6) * level * headroom;
         const realSample = trackVoice === "real_mbira" ? findClosestRealMbiraSample(freq) : null;
+        const tineShaper = createTineShaper(freq, sampleRate);
+        const buzzShaper = createBuzzShaper(sampleRate);
 
         if (realSample) {
           const pcm = realSample.pcm;
           const maxIdx = pcm.length - 1;
           const srcStep = (freq / realSample.hz) * (realSample.sampleRate / sampleRate);
-          const maxDur = isBass ? 0.92 : freq < 450 ? 0.74 : 0.6;
+          const maxDur = (isBass ? 0.78 : freq < 450 ? 0.62 : 0.5) * durScale;
           const sampleDur = (pcm.length / realSample.sampleRate) / Math.max(0.25, freq / realSample.hz);
           const dur = Math.min(maxDur, sampleDur);
           const nLen = Math.min(totalSamples, Math.floor(sampleRate * dur));
@@ -1671,34 +1718,37 @@ function buildSongLoopWavUrl(
             } else if (idx0 === maxIdx) {
               s = pcm[maxIdx];
             }
-            if (buzz && t < 0.2) {
+            s = shapeTineSample(s, t, freq, clarityAmt, tineShaper);
+            if (buzz && t < 0.16) {
               const rattleMod = 0.5 + 0.5 * Math.sin(twoPi * (isBass ? 54 : 80) * t);
-              const rattleEnv = Math.exp(-t * (isBass ? 24 : 32)) * (isBass ? 0.12 : 0.08);
-              s += rattleEnv * rattleMod * (Math.random() * 2 - 1);
+              const rattleEnv = Math.exp(-t * (isBass ? 28 : 36)) * (isBass ? 0.1 : 0.07);
+              s += rattleEnv * rattleMod * shapeBuzzNoise(Math.random() * 2 - 1, buzzShaper);
             }
-            const endFade = t > dur - 0.045 ? Math.max(0, (dur - t) / 0.045) : 1;
+            const tail = Math.exp(-t * (isBass ? 0.7 : 1.05) * decayBoost);
+            const endFade = t > dur - 0.04 ? Math.max(0, (dur - t) / 0.04) : 1;
             const pos = (startSample + i) % totalSamples;
-            const v = s * gain * endFade;
+            const v = s * gain * tail * endFade;
             mixL[pos] += v * pg.l;
             mixR[pos] += v * pg.r;
           }
         } else {
           const noteDur =
-            trackVoice === "timbila"
+            (trackVoice === "timbila"
               ? isBass ? 0.55 : freq < 450 ? 0.46 : 0.38
-              : isBass ? 0.5 : freq < 450 ? 0.38 : 0.32;
+              : isBass ? 0.46 : freq < 450 ? 0.34 : 0.28) * durScale;
           const decayRate =
-            trackVoice === "timbila"
+            (trackVoice === "timbila"
               ? isBass ? 4.2 : freq < 450 ? 5.6 : 7.0
-              : isBass ? 6.4 : freq < 450 ? 8.6 : 10.2;
+              : isBass ? 7.0 : freq < 450 ? 9.4 : 11.2) * decayBoost;
           const nLen = Math.min(noteSamples, Math.floor(sampleRate * noteDur));
           for (let i = 0; i < nLen; i++) {
             const t = i / sampleRate;
-            const attack = i < 44 ? i / 44 : 1;
-            const sample = synthesizeVoiceSample(trackVoice, freq, t, buzz);
+            const attack = i < 36 ? i / 36 : 1;
+            let sample = synthesizeVoiceSample(trackVoice, freq, t, buzz);
+            sample = shapeTineSample(sample, t, freq, clarityAmt, tineShaper);
             const ringEnv =
               Math.exp(-t * decayRate) *
-              (t > noteDur - 0.04 ? Math.max(0, (noteDur - t) / 0.04) : 1);
+              (t > noteDur - 0.035 ? Math.max(0, (noteDur - t) / 0.035) : 1);
             const pos = (startSample + i) % totalSamples;
             const v = sample * attack * gain * ringEnv;
             mixL[pos] += v * pg.l;
@@ -1734,19 +1784,20 @@ function buildSongLoopWavUrl(
     }
   }
 
-  const mixDrive = loudness === "max" ? 2.75 : loudness === "loud" ? 1.85 : 1.05;
+  applyMixBusClarity(mixL, mixR, sampleRate, boardCount, clarityAmt);
+  const mixDrive = mixDriveFor(loudness, boardCount, clarityAmt);
   let peak = 0.0001;
-  // Soft-clip each channel, then normalise both by the shared peak (keeps the stereo image intact).
+  // Soft-knee clip each channel, then normalise both by the shared peak (keeps the stereo image intact).
   for (let i = 0; i < totalSamples; i++) {
-    const sl = Math.tanh(mixL[i] * mixDrive);
-    const sr = Math.tanh(mixR[i] * mixDrive);
+    const sl = softKneeClip(mixL[i], mixDrive, 0.7);
+    const sr = softKneeClip(mixR[i], mixDrive, 0.7);
     mixL[i] = sl;
     mixR[i] = sr;
     const a = Math.max(Math.abs(sl), Math.abs(sr));
     if (a > peak) peak = a;
   }
 
-  const ceiling = loudness === "normal" ? 0.78 : 0.99;
+  const ceiling = loudness === "normal" ? 0.78 : 0.94;
   const norm = ceiling / peak;
   for (let i = 0; i < totalSamples; i++) {
     mixL[i] = Math.max(-1, Math.min(1, mixL[i] * norm));
@@ -1804,17 +1855,28 @@ function triggerWebAudioTine(
   freq: number,
   level: number,
   loudness: LoudnessMode,
-  buzz: boolean
+  buzz: boolean,
+  dest: AudioNode = ctx.destination,
+  pan = 0
 ) {
   if (level <= 0.01) return;
   const now = ctx.currentTime;
   const isBass = freq < 230;
-  const boost = loudness === "max" ? 1.55 : loudness === "loud" ? 1.15 : 0.72;
+  const boost = loudness === "max" ? 1.35 : loudness === "loud" ? 1.05 : 0.72;
   const masterGain = ctx.createGain();
   masterGain.gain.setValueAtTime(0.0001, now);
-  masterGain.gain.linearRampToValueAtTime(Math.min(1.0, (isBass ? 0.58 : 0.42) * level * boost), now + 0.006);
-  masterGain.gain.exponentialRampToValueAtTime(0.0008, now + (isBass ? 0.5 : freq < 450 ? 0.38 : 0.32));
-  masterGain.connect(ctx.destination);
+  masterGain.gain.linearRampToValueAtTime(Math.min(1.0, (isBass ? 0.52 : 0.4) * level * boost), now + 0.004);
+  masterGain.gain.exponentialRampToValueAtTime(0.0008, now + (isBass ? 0.42 : freq < 450 ? 0.32 : 0.26));
+  let voiceOut: AudioNode = masterGain;
+  if (typeof ctx.createStereoPanner === "function") {
+    const panner = ctx.createStereoPanner();
+    panner.pan.setValueAtTime(Math.max(-1, Math.min(1, pan)), now);
+    masterGain.connect(panner);
+    panner.connect(dest);
+    voiceOut = panner;
+  } else {
+    masterGain.connect(dest);
+  }
 
   const partials: Array<{ mult: number; amp: number; dur: number; type: OscillatorType }> = [
     { mult: 1, amp: isBass ? 0.65 : 0.75, dur: isBass ? 0.5 : freq < 450 ? 0.38 : 0.32, type: "sine" },
@@ -1839,16 +1901,16 @@ function triggerWebAudioTine(
     src.buffer = noiseBuf;
     const bp = ctx.createBiquadFilter();
     bp.type = "bandpass";
-    bp.frequency.setValueAtTime(2800, now);
-    bp.Q.setValueAtTime(1.4, now);
+    bp.frequency.setValueAtTime(3100, now);
+    bp.Q.setValueAtTime(1.8, now);
     const ng = ctx.createGain();
-    ng.gain.setValueAtTime(0.14 * level * boost, now);
-    ng.gain.exponentialRampToValueAtTime(0.001, now + 0.16);
+    ng.gain.setValueAtTime(0.11 * level * boost, now);
+    ng.gain.exponentialRampToValueAtTime(0.001, now + 0.13);
     src.connect(bp);
     bp.connect(ng);
-    ng.connect(ctx.destination);
+    ng.connect(voiceOut);
     src.start(now);
-    src.stop(now + 0.18);
+    src.stop(now + 0.15);
   }
 }
 
@@ -2220,6 +2282,9 @@ export default function App() {
   const [rootPitch, setRootPitch] = useState<string>("G");
   const [traditionalCents, setTraditionalCents] = useState<boolean>(false);
   const [buzzOn, setBuzzOn] = useState<boolean>(true);
+  const [clarity, setClarity] = useState<number>(DEFAULT_CLARITY);
+  const clarityRef = useRef<number>(DEFAULT_CLARITY);
+  clarityRef.current = clarity;
   const [showLabels, setShowLabels] = useState<boolean>(true);
   const [activeKeys, setActiveKeys] = useState<Record<string, number>>({});
   const [lastPlayed, setLastPlayed] = useState<string>("Tap any tine or press keys to play");
@@ -2364,6 +2429,8 @@ export default function App() {
 
   const audioCtxRef = useRef<AudioContext | null>(null);
   const masterBusRef = useRef<AudioNode | null>(null);
+  const masterMudRef = useRef<BiquadFilterNode | null>(null);
+  const masterPresenceRef = useRef<BiquadFilterNode | null>(null);
   const noiseBufRef = useRef<AudioBuffer | null>(null);
   const wavCacheRef = useRef<Record<string, string>>({});
   const audioBufCacheRef = useRef<Record<string, AudioBuffer>>({});
@@ -2709,7 +2776,9 @@ export default function App() {
     setVoice1("real_mbira");
     setVoice2("real_mbira");
     setTraditionalCents(false);
-    setBuzzOn(true);
+      setBuzzOn(true);
+    setClarity(DEFAULT_CLARITY);
+    clarityRef.current = DEFAULT_CLARITY;
     setShowLabels(true);
     setOctaveColors(true);
     setExtraBassPref("auto");
@@ -2901,27 +2970,42 @@ export default function App() {
       const newCtx = new Ctx();
       audioCtxRef.current = newCtx;
       try {
-        // Master loudness chain: soft-clipper -> brickwall compressor -> makeup gain -> destination
+        // Master chain: mud carve -> presence -> gentle soft-clip -> soft-knee compressor -> makeup
+        const settings = liveMasterSettings(clarityRef.current);
+        const mud = newCtx.createBiquadFilter();
+        mud.type = "peaking";
+        mud.frequency.value = settings.mudHz;
+        mud.Q.value = 0.85;
+        mud.gain.value = settings.mudDb;
+        const presence = newCtx.createBiquadFilter();
+        presence.type = "peaking";
+        presence.frequency.value = settings.presenceHz;
+        presence.Q.value = 0.7;
+        presence.gain.value = settings.presenceDb;
         const shaper = newCtx.createWaveShaper();
         const curve = new Float32Array(2048);
         for (let i = 0; i < 2048; i++) {
           const x = (i * 2) / 2047 - 1;
-          curve[i] = Math.tanh(x * 3.2);
+          curve[i] = Math.tanh(x * settings.shaperDrive);
         }
         shaper.curve = curve;
         shaper.oversample = "2x";
         const comp = newCtx.createDynamicsCompressor();
-        comp.threshold.value = -24;
-        comp.knee.value = 12;
-        comp.ratio.value = 14;
-        comp.attack.value = 0.002;
-        comp.release.value = 0.14;
+        comp.threshold.value = settings.threshold;
+        comp.knee.value = settings.knee;
+        comp.ratio.value = settings.ratio;
+        comp.attack.value = settings.attack;
+        comp.release.value = settings.release;
         const makeup = newCtx.createGain();
-        makeup.gain.value = 2.4;
+        makeup.gain.value = settings.makeup;
+        mud.connect(presence);
+        presence.connect(shaper);
         shaper.connect(comp);
         comp.connect(makeup);
         makeup.connect(newCtx.destination);
-        masterBusRef.current = shaper;
+        masterBusRef.current = mud;
+        masterMudRef.current = mud;
+        masterPresenceRef.current = presence;
       } catch {
         masterBusRef.current = newCtx.destination;
       }
@@ -2994,7 +3078,7 @@ export default function App() {
       const ctx = ensureAudio();
       const volBucket = Math.round(soloVol / 50) * 50;
       const realReadyFlag = realSamplesReady ? 1 : 0;
-      const cacheKey = `${freq.toFixed(2)}-${buzzOn ? 1 : 0}-${loudness}-${boardVoice}-${volBucket}-${realReadyFlag}`;
+      const cacheKey = `${freq.toFixed(2)}-${buzzOn ? 1 : 0}-${loudness}-${boardVoice}-${volBucket}-${realReadyFlag}-c${Math.round(clarityRef.current)}`;
 
       const playWebAudioFallback = () => {
         if (!ctx) return;
@@ -3008,27 +3092,50 @@ export default function App() {
                 const src = ctx.createBufferSource();
                 src.buffer = realSample.buffer;
                 src.playbackRate.value = freq / realSample.hz;
+                const now = ctx.currentTime;
+                const c = clarityRef.current / 100;
+                const mud = ctx.createBiquadFilter();
+                mud.type = "peaking";
+                mud.frequency.value = 290;
+                mud.Q.value = 0.9;
+                mud.gain.value = -(1.2 + 2.4 * c);
+                const presence = ctx.createBiquadFilter();
+                presence.type = "highshelf";
+                presence.frequency.value = 2800;
+                presence.gain.value = 1.1 + 2.2 * c;
                 const gain = ctx.createGain();
-                gain.gain.value = volScale * 0.9;
-                src.connect(gain);
-                gain.connect(dest);
+                const isBass = freq < 230;
+                gain.gain.setValueAtTime(volScale * 0.88, now);
+                gain.gain.exponentialRampToValueAtTime(0.0008, now + (isBass ? 0.72 : freq < 450 ? 0.56 : 0.44));
+                src.connect(mud);
+                mud.connect(presence);
+                presence.connect(gain);
+                let voiceOut: AudioNode = gain;
+                if (typeof ctx.createStereoPanner === "function") {
+                  const panner = ctx.createStereoPanner();
+                  panner.pan.value = pansRef.current[slot] ?? 0;
+                  gain.connect(panner);
+                  panner.connect(dest);
+                  voiceOut = panner;
+                } else {
+                  gain.connect(dest);
+                }
                 src.start(0, realSample.startOffsetSec);
                 if (buzzOn && noiseBufRef.current) {
                   const nSrc = ctx.createBufferSource();
                   nSrc.buffer = noiseBufRef.current;
                   const bp = ctx.createBiquadFilter();
                   bp.type = "bandpass";
-                  bp.frequency.value = 2800;
-                  bp.Q.value = 1.5;
+                  bp.frequency.value = 3200;
+                  bp.Q.value = 1.9;
                   const ng = ctx.createGain();
-                  const now = ctx.currentTime;
-                  ng.gain.setValueAtTime(0.08 * volScale, now);
-                  ng.gain.exponentialRampToValueAtTime(0.001, now + 0.14);
+                  ng.gain.setValueAtTime(0.065 * volScale, now);
+                  ng.gain.exponentialRampToValueAtTime(0.001, now + 0.12);
                   nSrc.connect(bp);
                   bp.connect(ng);
-                  ng.connect(dest);
+                  ng.connect(voiceOut);
                   nSrc.start(now);
-                  nSrc.stop(now + 0.16);
+                  nSrc.stop(now + 0.14);
                 }
               } catch {
                 // ignore
@@ -3045,18 +3152,20 @@ export default function App() {
           if (!buf) {
             const sr = 22050;
             const isBass = freq < 230;
-            const dur = isBass ? 0.5 : freq < 450 ? 0.38 : 0.32;
+            const dur = isBass ? 0.46 : freq < 450 ? 0.34 : 0.28;
             const len = Math.floor(sr * dur);
-            const boostMult = loudness === "max" ? 3.2 : loudness === "loud" ? 2.2 : 1.3;
-            const drive = (isBass ? 2.6 : 2.1) * boostMult;
+            const boostMult = loudness === "max" ? 2.6 : loudness === "loud" ? 1.9 : 1.2;
+            const drive = (isBass ? 2.2 : 1.85) * boostMult;
             const raw = new Float32Array(len);
+            const tineShaper = createTineShaper(freq, sr);
             let peak = 0.0001;
             for (let i = 0; i < len; i++) {
               const t = i / sr;
-              const attack = t < 0.003 ? t / 0.003 : 1;
-              const postDecay = Math.exp(-t * (isBass ? 6.4 : freq < 450 ? 8.6 : 10.2));
+              const attack = t < 0.0024 ? t / 0.0024 : 1;
+              const postDecay = Math.exp(-t * (isBass ? 7.1 : freq < 450 ? 9.4 : 11.2));
               const endFade = t > dur - 0.04 ? Math.max(0, (dur - t) / 0.04) : 1;
-              const s = Math.tanh(synthesizeVoiceSample(boardVoice, freq, t, buzzOn) * attack * drive) * postDecay * endFade;
+              const voiced = shapeTineSample(synthesizeVoiceSample(boardVoice, freq, t, buzzOn), t, freq, clarityRef.current, tineShaper);
+              const s = softKneeClip(voiced * attack, drive, 0.74) * postDecay * endFade;
               raw[i] = s;
               const a = Math.abs(s);
               if (a > peak) peak = a;
@@ -3077,7 +3186,14 @@ export default function App() {
               const gain = ctx.createGain();
               gain.gain.value = volScale;
               src.connect(gain);
-              gain.connect(dest);
+              if (typeof ctx.createStereoPanner === "function") {
+                const panner = ctx.createStereoPanner();
+                panner.pan.value = pansRef.current[slot] ?? 0;
+                gain.connect(panner);
+                panner.connect(dest);
+              } else {
+                gain.connect(dest);
+              }
               src.start(0);
             } catch {
               // ignore
@@ -3089,7 +3205,16 @@ export default function App() {
             void ctx.resume().then(fire);
           }
         } catch {
-          triggerWebAudioTine(ctx, noiseBufRef.current, freq, 1.0, loudness, buzzOn);
+          triggerWebAudioTine(
+            ctx,
+            noiseBufRef.current,
+            freq,
+            1.0,
+            loudness,
+            buzzOn,
+            masterBusRef.current ?? ctx.destination,
+            pansRef.current[slot] ?? 0
+          );
         }
       };
 
@@ -3098,7 +3223,7 @@ export default function App() {
         try {
           let wavUrl = wavCacheRef.current[cacheKey];
           if (!wavUrl) {
-            wavUrl = buildMbiraWavUrl(freq, buzzOn, loudness, boardVoice, Math.max(50, volBucket));
+            wavUrl = buildMbiraWavUrl(freq, buzzOn, loudness, boardVoice, Math.max(50, volBucket), clarityRef.current);
             wavCacheRef.current[cacheKey] = wavUrl;
           }
           const audio = new Audio(wavUrl);
@@ -3180,6 +3305,7 @@ export default function App() {
       demoPlaying,
       currentStep,
       lessonSteps.length,
+      clarity,
     ]
   );
 
@@ -3197,10 +3323,10 @@ export default function App() {
           traditionalCents
         );
         try {
-          const cacheKey = `${freq.toFixed(2)}-${buzzOn ? 1 : 0}-${loudness}-${voice1}-${realSamplesReady ? 1 : 0}`;
+          const cacheKey = `${freq.toFixed(2)}-${buzzOn ? 1 : 0}-${loudness}-${voice1}-${realSamplesReady ? 1 : 0}-c${Math.round(clarityRef.current)}`;
           let wavUrl = wavCacheRef.current[cacheKey];
           if (!wavUrl) {
-            wavUrl = buildMbiraWavUrl(freq, buzzOn, loudness, voice1, Math.max(100, soloVol));
+            wavUrl = buildMbiraWavUrl(freq, buzzOn, loudness, voice1, Math.max(100, soloVol), clarityRef.current);
             wavCacheRef.current[cacheKey] = wavUrl;
           }
           const audio = new Audio(wavUrl);
@@ -3236,7 +3362,7 @@ export default function App() {
         }, 220);
       }
     },
-    [ensureAudio, tuning, rootPitch, traditionalCents, buzzOn, loudness, voice1, soloVol, realSamplesReady]
+    [ensureAudio, tuning, rootPitch, traditionalCents, buzzOn, loudness, voice1, soloVol, realSamplesReady, clarity]
   );
 
   // Pre-build the 22050 Hz song WAV in the background BEFORE tap so Play calls new Audio(url).play() in 0.0ms!
@@ -3244,7 +3370,7 @@ export default function App() {
     const stageForPlay: LessonStage =
       lessonStage === "off" || lessonStage === "chords" ? "both" : lessonStage;
     const effSong2 = linkSong2 ? songId : song2Id;
-    const key = `${songId}|${effSong2}|${stageForPlay}|${phraseFilter}|${tuning.id}|${rootPitch}|${tuning2.id}|${rootPitch2}|${voice1}|${voice2}|${traditionalCents ? 1 : 0}|${buzzOn ? 1 : 0}|${loudness}|${kushauraVol}|${kutsinhiraVol}|${hoshoVol}|${orchKey(songId, orchRef.current)}|${realSamplesReady ? 1 : 0}|vm:${variationKey(variation)}|p12:${parts12Ref.current.p1},${parts12Ref.current.p2}`;
+    const key = `${songId}|${effSong2}|${stageForPlay}|${phraseFilter}|${tuning.id}|${rootPitch}|${tuning2.id}|${rootPitch2}|${voice1}|${voice2}|${traditionalCents ? 1 : 0}|${buzzOn ? 1 : 0}|${loudness}|${kushauraVol}|${kutsinhiraVol}|${hoshoVol}|${orchKey(songId, orchRef.current)}|${realSamplesReady ? 1 : 0}|vm:${variationKey(variation)}|p12:${parts12Ref.current.p1},${parts12Ref.current.p2}|c:${Math.round(clarity)}`;
     if (preparedSongRef.current?.key === key) return;
     if (demoPlayingRef.current) {
       seamlessSwapRef.current = true;
@@ -3297,7 +3423,8 @@ export default function App() {
         { v1: voice1, v2: voice2 },
         buildExtraTracks(songId, stageForPlay, orchRef.current),
         isExactSong(effSong2) ? 0 : 0.5,
-        { p1: pansRef.current[1], p2: pansRef.current[2] }
+        { p1: pansRef.current[1], p2: pansRef.current[2] },
+        clarityRef.current
       );
       if (
         preparedSongRef.current?.url &&
@@ -3361,6 +3488,7 @@ export default function App() {
     part2,
     realSamplesReady,
     variation,
+    clarity,
   ]);
 
   const startSongWav = useCallback(
@@ -3381,7 +3509,7 @@ export default function App() {
       const v1 = overrideV1 ?? voice1;
       const v2 = overrideV2 ?? voice2;
       const s2 = overrideSong2 ?? (linkSong2 ? songId : song2Id);
-      const key = `${songId}|${s2}|${nextStage}|${phraseFilter}|${tuning.id}|${rootPitch}|${t2.id}|${r2}|${v1}|${v2}|${traditionalCents ? 1 : 0}|${buzzOn ? 1 : 0}|${nextLoudness}|${nextKush}|${nextKuts}|${nextHosho}|${orchKey(songId, orchRef.current)}|${realSamplesReady ? 1 : 0}|vm:${variationKey(variationRef.current)}|p12:${parts12Ref.current.p1},${parts12Ref.current.p2}`;
+      const key = `${songId}|${s2}|${nextStage}|${phraseFilter}|${tuning.id}|${rootPitch}|${t2.id}|${r2}|${v1}|${v2}|${traditionalCents ? 1 : 0}|${buzzOn ? 1 : 0}|${nextLoudness}|${nextKush}|${nextKuts}|${nextHosho}|${orchKey(songId, orchRef.current)}|${realSamplesReady ? 1 : 0}|vm:${variationKey(variationRef.current)}|p12:${parts12Ref.current.p1},${parts12Ref.current.p2}|c:${Math.round(clarityRef.current)}`;
 
       // Unlock iOS AudioSession + AudioContext synchronously inside the user tap gesture
       const ctx = ensureAudio();
@@ -3443,7 +3571,8 @@ export default function App() {
           { v1, v2 },
           buildExtraTracks(songId, nextStage, orchRef.current),
           isExactSong(s2) ? 0 : 0.5,
-          { p1: pansRef.current[1], p2: pansRef.current[2] }
+          { p1: pansRef.current[1], p2: pansRef.current[2] },
+          clarityRef.current
         );
         url = built.url;
         pcm = built.pcm;
@@ -3583,7 +3712,7 @@ export default function App() {
           src.loopEnd = audioBuf.duration;
           const rate = Math.max(0.35, Math.min(2.2, demoBpmRef.current / baseBpm));
           src.playbackRate.value = rate;
-          src.connect(ctx.destination);
+          src.connect(masterBusRef.current ?? ctx.destination);
           const startOffset = resumeSec > 0 && resumeSec < audioBuf.duration ? resumeSec : 0;
           src.start(0, startOffset);
           webAudioSrcRef.current = src;
@@ -3625,6 +3754,7 @@ export default function App() {
       voice2,
       traditionalCents,
       buzzOn,
+      clarity,
     ]
   );
 
@@ -3684,6 +3814,25 @@ export default function App() {
     pansRef.current = next;
     setPans(next);
     refreshMixIfPlaying();
+  };
+
+  const clarityRefreshTimerRef = useRef<number | null>(null);
+  const applyClarity = (value: number) => {
+    const next = clampClarity(value);
+    clarityRef.current = next;
+    setClarity(next);
+    wavCacheRef.current = {};
+    audioBufCacheRef.current = {};
+    const settings = liveMasterSettings(next);
+    if (masterMudRef.current) masterMudRef.current.gain.value = settings.mudDb;
+    if (masterPresenceRef.current) masterPresenceRef.current.gain.value = settings.presenceDb;
+    if (clarityRefreshTimerRef.current !== null) {
+      window.clearTimeout(clarityRefreshTimerRef.current);
+    }
+    clarityRefreshTimerRef.current = window.setTimeout(() => {
+      clarityRefreshTimerRef.current = null;
+      refreshMixIfPlaying();
+    }, 70);
   };
 
   const slotAdded = (n: MbiraSlot): boolean =>
@@ -5153,6 +5302,33 @@ export default function App() {
               >
                 {buzzOn ? "Buzz: On" : "Buzz: Off"}
               </button>
+              <label
+                style={{
+                  display: "inline-flex",
+                  alignItems: "center",
+                  gap: 8,
+                  minHeight: 38,
+                  padding: "4px 10px",
+                  borderRadius: 8,
+                  border: `1px solid ${theme.border.strong}`,
+                  background: theme.bg.elevated,
+                  color: theme.text.primary,
+                  fontSize: 12,
+                  fontWeight: 700,
+                }}
+              >
+                Clarity {Math.round(clarity)}
+                <PercentSlider
+                  min={0}
+                  max={100}
+                  step={1}
+                  value={Math.round(clarity)}
+                  aria-label="Tine clarity and mix crispness"
+                  onChange={applyClarity}
+                  accentColor="#0891B2"
+                  height={88}
+                />
+              </label>
             </div>
           </div>
         )}
@@ -5269,6 +5445,33 @@ export default function App() {
                 ? "Vol: Loud"
                 : "Vol: Normal"}
           </button>
+          <label
+            style={{
+              display: "inline-flex",
+              alignItems: "center",
+              gap: 8,
+              minHeight: 40,
+              padding: "4px 10px",
+              borderRadius: 10,
+              border: `1px solid ${theme.border.strong}`,
+              background: theme.bg.elevated,
+              color: theme.text.primary,
+              fontSize: 12,
+              fontWeight: 800,
+            }}
+          >
+            Clarity {Math.round(clarity)}
+            <PercentSlider
+              min={0}
+              max={100}
+              step={1}
+              value={Math.round(clarity)}
+              aria-label="Teacher mix clarity and crispness"
+              onChange={applyClarity}
+              accentColor="#0891B2"
+              height={88}
+            />
+          </label>
           <audio
             ref={songAudioElRef}
             controls
@@ -6371,8 +6574,33 @@ export default function App() {
             }}
           >
             <span style={{ gridColumn: "1 / -1", fontSize: 11, fontWeight: 800, color: theme.text.primary }}>
-              Stereo Pan · M1–M6 spread across the stereo field (L ◀ ▶ R)
+              Stereo Pan · core and bass stay near centre, interlocking parts spread (L ◀ ▶ R)
             </span>
+            <label
+              style={{
+                gridColumn: "1 / -1",
+                display: "flex",
+                alignItems: "center",
+                gap: 8,
+                minHeight: 28,
+                fontSize: 11,
+                fontWeight: 800,
+                color: theme.text.primary,
+              }}
+            >
+              Clarity · crisp tines &amp; orchestra mix
+              <PercentSlider
+                min={0}
+                max={100}
+                step={1}
+                value={Math.round(clarity)}
+                aria-label="Orchestra clarity and crispness"
+                onChange={applyClarity}
+                accentColor="#0891B2"
+                height={88}
+              />
+              <span style={{ minWidth: 28, textAlign: "right", color: theme.text.secondary }}>{Math.round(clarity)}</span>
+            </label>
             {([1, 2, 3, 4, 5, 6] as MbiraSlot[]).filter((n) => slotAdded(n)).map((n) => (
               <label key={`pan-${n}`} style={{ display: "flex", alignItems: "center", gap: 6, fontSize: 11, fontWeight: 700, color: SLOT_COLORS[n] }}>
                 M{n}
@@ -7572,6 +7800,19 @@ export default function App() {
             value={buzzOn}
             onChange={(val: boolean) => setBuzzOn(val)}
           />
+          <label style={{ display: "flex", flexDirection: "column", gap: 6, minWidth: 180, fontSize: 13, fontWeight: 700 }}>
+            Clarity · {Math.round(clarity)}
+            <PercentSlider
+              min={0}
+              max={100}
+              step={1}
+              value={Math.round(clarity)}
+              aria-label="Clarity and crispness"
+              onChange={applyClarity}
+              accentColor="#0891B2"
+              height={88}
+            />
+          </label>
           <Toggle
             label="Show note labels"
             value={showLabels}

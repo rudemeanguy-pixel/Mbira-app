@@ -1,4 +1,4 @@
-const CACHE = "mbira-app-shell-v1";
+const CACHE = "mbira-app-shell-v2";
 
 self.addEventListener("install", (event) => {
   event.waitUntil(
@@ -9,9 +9,13 @@ self.addEventListener("install", (event) => {
         scope,
         new URL("index.html", scope).href,
         new URL("manifest.webmanifest", scope).href,
-        new URL("icons/icon.svg", scope).href,
+        new URL("favicon.ico", scope).href,
+        new URL("icons/favicon-16.png", scope).href,
+        new URL("icons/favicon-32.png", scope).href,
         new URL("icons/icon-192.png", scope).href,
         new URL("icons/icon-512.png", scope).href,
+        new URL("icons/icon-192-maskable.png", scope).href,
+        new URL("icons/icon-512-maskable.png", scope).href,
         new URL("icons/apple-touch-icon.png", scope).href,
       ]);
       self.skipWaiting();
