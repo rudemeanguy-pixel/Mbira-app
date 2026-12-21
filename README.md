@@ -6,7 +6,7 @@ A standalone Vite + React + TypeScript app with six playable instruments, an ins
 
 | Hash | Instrument |
 | --- | --- |
-| `#mbira` | Playable Mbira dzaVadzimu — 23 songs, Māhealani Uchiyama Mbavarira + B2x key, Cross-Tuning Mixer Station, latched Variations tab with High Lines |
+| `#mbira` | Playable Mbira dzaVadzimu — 23 songs, Māhealani Uchiyama Mbavarira + B2x key, Cross-Tuning Mixer Station, latched Variations tab with High Lines, optional Huro / Mahon'era singing layer |
 | `#njari` | Playable Njari Mbira — two-board Kushaura + Kutsinhira view, bottom-right bass row |
 | `#matepe` | Playable Matepe Mbira |
 | `#nyunga-nyunga` | Playable Nyunga Nyunga Mbira |
