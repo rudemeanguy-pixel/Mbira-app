@@ -14,6 +14,7 @@ import {
   type SyntheticEvent,
   type ChangeEvent,
 } from "grok/canvas";
+import { resumeAudioContext, unlockAudioContext, unlockAudioFromGesture } from "../lib/audioGate";
 import { PercentSlider } from "../components/PercentSlider";
 
 // ============================================================================
@@ -823,6 +824,7 @@ export default function App() {
 
   // --- Audio Engine Refs ---
   const audioCtxRef = useRef<AudioContext | null>(null);
+  const playSessionRef = useRef(0);
   const masterGainRef = useRef<GainNode | null>(null);
   const decodedSamplesRef = useRef<DecodedSample[]>([]);
   const decodingStartedRef = useRef<boolean>(false);
@@ -932,8 +934,8 @@ export default function App() {
       masterGainRef.current = master;
     }
     const ctx = audioCtxRef.current;
-    if (ctx.state === "suspended") {
-      ctx.resume().catch(() => {});
+    if (ctx.state === "suspended" || (ctx.state as string) === "interrupted") {
+      void resumeAudioContext(ctx);
     }
     if (!decodingStartedRef.current) {
       decodingStartedRef.current = true;
@@ -983,7 +985,7 @@ export default function App() {
       const bUse = overrideBuzz ?? buzzOn;
       const targetHz = computeKeyFreq(key, tUse, rUse);
 
-      if (!ctx || !masterGainRef.current || ctx.state === "suspended") {
+      if (!ctx || !masterGainRef.current || ctx.state !== "running") {
         // Backup HTML5 <audio> WAV fallback for locked iOS / browsers without Web Audio
         const cacheKey = `${selectedVoice}_${Math.round(targetHz * 10)}_${bUse ? 1 : 0}`;
         let url = wavCacheRef.current[cacheKey];
@@ -1152,7 +1154,7 @@ export default function App() {
   const triggerHoshoAt = useCallback(
     (accent: boolean, vol: number, when: number) => {
       const ctx = audioCtxRef.current;
-      if (!ctx || !masterGainRef.current || vol <= 0.001) return;
+      if (!ctx || !masterGainRef.current || vol <= 0.001 || ctx.state !== "running") return;
       const dur = accent ? 0.11 : 0.055;
       const len = Math.floor(ctx.sampleRate * dur);
       const buf = ctx.createBuffer(1, len, ctx.sampleRate);
@@ -1233,6 +1235,7 @@ export default function App() {
 
   // --- Stop Playback ---
   const stopPlayback = useCallback(() => {
+    playSessionRef.current += 1;
     setIsPlaying(false);
     setCurrentPulse(-1);
     if (schedulerTimerRef.current !== null) {
@@ -1248,10 +1251,12 @@ export default function App() {
   // --- Start Gapless Playback (Web Audio lookahead scheduler + optional iOS HTML5 <audio> WAV) ---
   const startPlayback = useCallback(() => {
     stopPlayback();
+    const playSession = playSessionRef.current;
     const ctx = ensureAudioContext();
+    void unlockAudioFromGesture(ctx);
     setIsPlaying(true);
 
-    if (useHtmlAudioBackup || !ctx) {
+    const startHtmlLoop = () => {
       const st = mixStateRef.current;
       if (loopUrlRef.current) URL.revokeObjectURL(loopUrlRef.current);
       const url = buildLoopWavUrl(
@@ -1281,60 +1286,78 @@ export default function App() {
       audio.volume = Math.min(1, st.volumePct / 300);
       loopAudioRef.current = audio;
       audio.play().catch(() => {});
+    };
+
+    if (useHtmlAudioBackup || !ctx) {
+      startHtmlLoop();
       return;
     }
 
-    nextPulseRef.current = 0;
-    nextPulseTimeRef.current = ctx.currentTime + 0.05;
+    const beginScheduler = () => {
+      if (playSession !== playSessionRef.current || ctx.state !== "running") return;
+      nextPulseRef.current = 0;
+      nextPulseTimeRef.current = ctx.currentTime + 0.05;
 
-    const scheduleAheadSec = 0.14;
-    const tick = () => {
-      const st = mixStateRef.current;
-      const stepSec = 60 / (st.bpm * 4);
-      while (nextPulseTimeRef.current < ctx.currentTime + scheduleAheadSec) {
-        const pulse = nextPulseRef.current;
-        const when = nextPulseTimeRef.current;
+      const scheduleAheadSec = 0.14;
+      const tick = () => {
+        if (playSession !== playSessionRef.current) return;
+        const st = mixStateRef.current;
+        const stepSec = 60 / (st.bpm * 4);
+        while (nextPulseTimeRef.current < ctx.currentTime + scheduleAheadSec) {
+          const pulse = nextPulseRef.current;
+          const when = nextPulseTimeRef.current;
 
-        const m1Ids = st.m1On ? st.song.kushaura[pulse] ?? [] : [];
-        const m2Ids = st.m2On ? st.m2Kutsinhira[pulse] ?? [] : [];
+          const m1Ids = st.m1On ? st.song.kushaura[pulse] ?? [] : [];
+          const m2Ids = st.m2On ? st.m2Kutsinhira[pulse] ?? [] : [];
 
-        for (const id of m1Ids) {
-          const k = st.keysById[id];
-          if (k) {
-            triggerNoteAt(k, st.m1Voice, (st.m1Vol / 100) * 0.65, when, st.tuning, st.rootPitch, st.buzzOn);
+          for (const id of m1Ids) {
+            const k = st.keysById[id];
+            if (k) {
+              triggerNoteAt(k, st.m1Voice, (st.m1Vol / 100) * 0.65, when, st.tuning, st.rootPitch, st.buzzOn);
+            }
           }
-        }
-        for (const id of m2Ids) {
-          const k = st.keysById[id];
-          if (k) {
-            const k2 = st.m2Octave !== 0 ? { ...k, octave: k.octave + st.m2Octave } : k;
-            triggerNoteAt(k2, st.m2Voice, (st.m2Vol / 100) * 0.6, when, st.m2Tuning, st.m2Root, st.buzzOn);
+          for (const id of m2Ids) {
+            const k = st.keysById[id];
+            if (k) {
+              const k2 = st.m2Octave !== 0 ? { ...k, octave: k.octave + st.m2Octave } : k;
+              triggerNoteAt(k2, st.m2Voice, (st.m2Vol / 100) * 0.6, when, st.m2Tuning, st.m2Root, st.buzzOn);
+            }
           }
-        }
 
-        if (st.hoshoOn && st.hoshoVol > 0) {
-          const sub = pulse % 4;
-          if (sub !== 1) {
-            triggerHoshoAt(sub === 0, st.hoshoVol / 100, when);
+          if (st.hoshoOn && st.hoshoVol > 0) {
+            const sub = pulse % 4;
+            if (sub !== 1) {
+              triggerHoshoAt(sub === 0, st.hoshoVol / 100, when);
+            }
           }
+
+          const delayMs = Math.max(0, (when - ctx.currentTime) * 1000);
+          const toFlash1 = [...m1Ids];
+          const toFlash2 = [...m2Ids];
+          window.setTimeout(() => {
+            setCurrentPulse(pulse);
+            for (const id of toFlash1) flashKey(id, 1);
+            for (const id of toFlash2) flashKey(id, 2);
+          }, delayMs);
+
+          nextPulseRef.current = (pulse + 1) % 48;
+          nextPulseTimeRef.current += stepSec;
         }
+      };
 
-        const delayMs = Math.max(0, (when - ctx.currentTime) * 1000);
-        const toFlash1 = [...m1Ids];
-        const toFlash2 = [...m2Ids];
-        window.setTimeout(() => {
-          setCurrentPulse(pulse);
-          for (const id of toFlash1) flashKey(id, 1);
-          for (const id of toFlash2) flashKey(id, 2);
-        }, delayMs);
-
-        nextPulseRef.current = (pulse + 1) % 48;
-        nextPulseTimeRef.current += stepSec;
-      }
+      tick();
+      schedulerTimerRef.current = window.setInterval(tick, 30);
     };
 
-    tick();
-    schedulerTimerRef.current = window.setInterval(tick, 30);
+    if (ctx.state === "running") {
+      beginScheduler();
+    } else {
+      void unlockAudioContext(ctx).then((ok) => {
+        if (playSession !== playSessionRef.current) return;
+        if (ok) beginScheduler();
+        else startHtmlLoop();
+      });
+    }
   }, [stopPlayback, ensureAudioContext, useHtmlAudioBackup, triggerNoteAt, triggerHoshoAt, flashKey]);
 
   // Clean up on unmount

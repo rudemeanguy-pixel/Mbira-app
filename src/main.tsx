@@ -1,10 +1,11 @@
 import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
 import App from "./App";
-import { installAudioGate } from "./lib/audioGate";
+import { installAudioGate, installAudioUnlockGestures } from "./lib/audioGate";
 import "./styles.css";
 
 installAudioGate();
+installAudioUnlockGestures();
 
 const root = document.getElementById("root");
 if (!root) {
