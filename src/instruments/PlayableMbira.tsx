@@ -1101,6 +1101,7 @@ function computeFrequency(
 
 type LoudnessMode = "normal" | "loud" | "max";
 type InstrumentVoice =
+  | "mbira_clean"
   | "real_mbira"
   | "timbila"
   | "mbira"
@@ -1112,8 +1113,13 @@ type InstrumentVoice =
   | "synth"
   | "steelpan";
 
+/** Fresh startup and Factory Reset: acoustic mbira with no bottle-cap buzzer. */
+const DEFAULT_MBIRA_VOICE: InstrumentVoice = "mbira_clean";
+const DEFAULT_MBIRA_BUZZ_ON = false;
+
 const INSTRUMENT_OPTIONS: Array<{ value: InstrumentVoice; label: string }> = [
-  { value: "real_mbira", label: "Real Mbira dzaVadzimu (Studio Sampled)" },
+  { value: "mbira_clean", label: "Mbira (No Buzzer)" },
+  { value: "real_mbira", label: "Mbira (With Buzzer)" },
   { value: "timbila", label: "Chopi Timbila (Wooden Xylophone)" },
   { value: "mbira", label: "Shona Mbira (Classic Synth)" },
   { value: "marimba", label: "Zimbabwean Marimba" },
@@ -1124,6 +1130,13 @@ const INSTRUMENT_OPTIONS: Array<{ value: InstrumentVoice; label: string }> = [
   { value: "synth", label: "Warm Analog Synth" },
   { value: "steelpan", label: "Steelpan / Crystal Bell" },
 ];
+
+/** Selecting a named mbira preset also sets the machachara toggle to match. */
+function buzzAfterVoiceChange(voice: InstrumentVoice, currentBuzz: boolean): boolean {
+  if (voice === "mbira_clean") return false;
+  if (voice === "real_mbira") return true;
+  return currentBuzz;
+}
 
 interface RealMbiraSampleDef {
   id: string;
@@ -1272,6 +1285,48 @@ function synthesizeVoiceSample(
   const isBass = freq < 230;
   const isMid = freq >= 230 && freq < 420;
   let sample = 0;
+
+  if (voice === "mbira_clean") {
+    // Acoustic Shona mbira on a wooden gwariva soundboard, with zero machachara:
+    // pure forged-steel tine attack, bell overtones, warm body, short pluck, no buzz/sizzle/rattle.
+    const bend = 1 + 0.0032 * Math.exp(-t * 48);
+    const f = freq * bend;
+    const pluckDrop = 0.46 + 0.54 * Math.exp(-t * 28);
+    const eFund = pluckDrop * Math.exp(-t * (isBass ? 1.55 : isMid ? 1.85 : 2.15));
+    const eOct = Math.exp(-t * (isBass ? 4.4 : 6.6));
+    const eBell2 = Math.exp(-t * 16.5);
+    const eBell3 = Math.exp(-t * 28.0);
+    const eBell4 = Math.exp(-t * 36.0);
+    // Thumbnail-on-steel attack: short harmonic tick with no broadband noise
+    const nailClick =
+      t < 0.0036
+        ? (1 - t / 0.0036) *
+          (0.42 * Math.sin(twoPi * Math.min(4200, f * 7.1) * t) +
+            0.18 * Math.sin(twoPi * Math.min(5600, f * 11.3) * t)) *
+          0.38
+        : 0;
+    // Warm gwariva wooden soundboard bloom (body modes ~98 Hz and ~176 Hz)
+    const gwariva =
+      (isBass ? 0.34 : isMid ? 0.18 : 0.11) * Math.exp(-t * 14.5) * Math.sin(twoPi * 98 * t) +
+      (isBass ? 0.16 : 0.08) * Math.exp(-t * 19.0) * Math.sin(twoPi * 176 * t);
+    sample =
+      (isBass ? 0.92 : 0.8) * eFund * Math.sin(twoPi * f * t) +
+      (isBass ? 0.38 : 0.2) * eOct * Math.sin(twoPi * f * 2.003 * t) +
+      0.14 * eBell2 * Math.sin(twoPi * f * 2.756 * t) +
+      0.08 * eBell3 * Math.sin(twoPi * f * 5.404 * t) +
+      0.045 * eBell4 * Math.sin(twoPi * f * 6.267 * t) +
+      gwariva +
+      nailClick;
+    // The clean voice itself has no buzzer; the machachara toggle can still add bottle-cap buzz.
+    if (buzz && t < 0.2) {
+      const buzzEnv = Math.exp(-t * (isBass ? 30 : 38)) * (0.5 + 0.5 * Math.sin(twoPi * 68 * t));
+      const metalSizzle =
+        0.55 * Math.sin(twoPi * (isBass ? 2740 : 3280) * t) * Math.sin(twoPi * 39 * t) +
+        0.45 * (Math.random() * 2 - 1);
+      sample += 0.16 * buzzEnv * metalSizzle;
+    }
+    return sample;
+  }
 
   if (voice === "real_mbira") {
     // Authentic acoustic Mbira Dzavadzimu inside a calabash deze gourd:
@@ -1460,7 +1515,7 @@ function buildMbiraWavUrl(
   freq: number,
   buzz: boolean,
   loudness: LoudnessMode = "max",
-  voice: InstrumentVoice = "real_mbira",
+  voice: InstrumentVoice = DEFAULT_MBIRA_VOICE,
   volPct: number = 300,
   clarity: number = DEFAULT_CLARITY
 ): string {
@@ -1474,7 +1529,9 @@ function buildMbiraWavUrl(
       )
     : voice === "timbila"
       ? isBass ? 0.55 : freq < 450 ? 0.46 : 0.38
-      : isBass ? 0.5 : freq < 450 ? 0.38 : 0.32;
+      : voice === "mbira_clean"
+        ? isBass ? 0.48 : freq < 450 ? 0.36 : 0.3
+        : isBass ? 0.5 : freq < 450 ? 0.38 : 0.32;
   const numSamples = Math.floor(sampleRate * duration);
   const buffer = new ArrayBuffer(44 + numSamples * 2);
   const view = new DataView(buffer);
@@ -1549,7 +1606,9 @@ function buildMbiraWavUrl(
       const decayRate =
         voice === "timbila"
           ? isBass ? 4.2 : freq < 450 ? 5.6 : 7.0
-          : isBass ? 7.1 : freq < 450 ? 9.4 : 11.2;
+          : voice === "mbira_clean"
+            ? isBass ? 7.6 : freq < 450 ? 10.0 : 12.0
+            : isBass ? 7.1 : freq < 450 ? 9.4 : 11.2;
       const postDecay = Math.exp(-t * decayRate * (1 + 0.12 * (clarityAmt / 100)));
       const endFade = t > duration - 0.04 ? Math.max(0, (duration - t) / 0.04) : 1;
       const shaped = softKneeClip(sample * attack, drive, 0.74) * postDecay * endFade;
@@ -1635,8 +1694,8 @@ interface ExtraMbiraCfg {
   voice: InstrumentVoice;
 }
 const EXTRA_DEFAULTS: Record<5 | 6, ExtraMbiraCfg> = {
-  5: { added: false, vol: 75, tuningId: "nyamaropa", root: "G", reg: 1, song: "mbavarira_mahealani", linked: true, part: "high_counter", voice: "real_mbira" },
-  6: { added: false, vol: 72, tuningId: "dongonda", root: "G", reg: -1, song: "mbavarira_mahealani", linked: true, part: "bass_interlock", voice: "real_mbira" },
+  5: { added: false, vol: 75, tuningId: "nyamaropa", root: "G", reg: 1, song: "mbavarira_mahealani", linked: true, part: "high_counter", voice: DEFAULT_MBIRA_VOICE },
+  6: { added: false, vol: 72, tuningId: "dongonda", root: "G", reg: -1, song: "mbavarira_mahealani", linked: true, part: "bass_interlock", voice: DEFAULT_MBIRA_VOICE },
 };
 
 const MIX_HISTORY_LIMIT = 30;
@@ -1870,8 +1929,8 @@ function buildSongLoopWavUrl(
     hosho: 0.7,
   },
   voices: { v1: InstrumentVoice; v2: InstrumentVoice } = {
-    v1: "real_mbira",
-    v2: "real_mbira",
+    v1: DEFAULT_MBIRA_VOICE,
+    v2: DEFAULT_MBIRA_VOICE,
   },
   extraTracks: ExtraLoopTrack[] = [],
   kutsinhiraOffsetSteps: number = 0.5,
@@ -1972,11 +2031,15 @@ function buildSongLoopWavUrl(
           const noteDur =
             (trackVoice === "timbila"
               ? isBass ? 0.55 : freq < 450 ? 0.46 : 0.38
-              : isBass ? 0.46 : freq < 450 ? 0.34 : 0.28) * durScale;
+              : trackVoice === "mbira_clean"
+                ? isBass ? 0.44 : freq < 450 ? 0.32 : 0.26
+                : isBass ? 0.46 : freq < 450 ? 0.34 : 0.28) * durScale;
           const decayRate =
             (trackVoice === "timbila"
               ? isBass ? 4.2 : freq < 450 ? 5.6 : 7.0
-              : isBass ? 7.0 : freq < 450 ? 9.4 : 11.2) * decayBoost;
+              : trackVoice === "mbira_clean"
+                ? isBass ? 7.6 : freq < 450 ? 10.0 : 12.0
+                : isBass ? 7.0 : freq < 450 ? 9.4 : 11.2) * decayBoost;
           const nLen = Math.min(noteSamples, Math.floor(sampleRate * noteDur));
           for (let i = 0; i < nLen; i++) {
             const t = i / sampleRate;
@@ -2621,7 +2684,7 @@ export default function App() {
   const [tuningId, setTuningId] = useState<string>("gandanga_mahealani");
   const [rootPitch, setRootPitch] = useState<string>("A");
   const [traditionalCents, setTraditionalCents] = useState<boolean>(false);
-  const [buzzOn, setBuzzOn] = useState<boolean>(true);
+  const [buzzOn, setBuzzOn] = useState<boolean>(DEFAULT_MBIRA_BUZZ_ON);
   const [clarity, setClarity] = useState<number>(DEFAULT_CLARITY);
   const clarityRef = useRef<number>(DEFAULT_CLARITY);
   clarityRef.current = clarity;
@@ -2669,8 +2732,8 @@ export default function App() {
   const [rootPitch2, setRootPitch2] = useState<string>("A");
   const [song2Id, setSong2Id] = useState<SongId>("mbavarira_mahealani");
   const [linkSong2, setLinkSong2] = useState<boolean>(true);
-  const [voice1, setVoice1] = useState<InstrumentVoice>("real_mbira");
-  const [voice2, setVoice2] = useState<InstrumentVoice>("real_mbira");
+  const [voice1, setVoice1] = useState<InstrumentVoice>(DEFAULT_MBIRA_VOICE);
+  const [voice2, setVoice2] = useState<InstrumentVoice>(DEFAULT_MBIRA_VOICE);
   const [realSamplesReady, setRealSamplesReady] = useState<boolean>(
     () => decodedRealMbiraBank.length === REAL_MBIRA_SAMPLES.length
   );
@@ -2691,8 +2754,8 @@ export default function App() {
   const [linkSong4, setLinkSong4] = useState<boolean>(true);
   const [part3, setPart3] = useState<OrchestraPart>("duriro");
   const [part4, setPart4] = useState<OrchestraPart>("dongonda");
-  const [voice3, setVoice3] = useState<InstrumentVoice>("real_mbira");
-  const [voice4, setVoice4] = useState<InstrumentVoice>("real_mbira");
+  const [voice3, setVoice3] = useState<InstrumentVoice>(DEFAULT_MBIRA_VOICE);
+  const [voice4, setVoice4] = useState<InstrumentVoice>(DEFAULT_MBIRA_VOICE);
   // Which mbira the interactive board (and keyboard) plays: M1..M4
   const [focusMbira, setFocusMbira] = useState<MbiraSlot>(1);
   // Mbiras 5 & 6 (added with "+ Add Mbira" after M3 and M4) + per-slot stereo pan for M1–M6.
@@ -2947,8 +3010,8 @@ export default function App() {
     link4: true,
     p3: "duriro" as OrchestraPart,
     p4: "dongonda" as OrchestraPart,
-    v3: "real_mbira" as InstrumentVoice,
-    v4: "real_mbira" as InstrumentVoice,
+    v3: DEFAULT_MBIRA_VOICE,
+    v4: DEFAULT_MBIRA_VOICE,
   });
   orchRef.current = {
     m3Added,
@@ -3167,10 +3230,10 @@ export default function App() {
     setRootPitch("A");
     setTuning2Id("gandanga_mahealani");
     setRootPitch2("A");
-    setVoice1("real_mbira");
-    setVoice2("real_mbira");
+    setVoice1(DEFAULT_MBIRA_VOICE);
+    setVoice2(DEFAULT_MBIRA_VOICE);
     setTraditionalCents(false);
-      setBuzzOn(true);
+    setBuzzOn(DEFAULT_MBIRA_BUZZ_ON);
     setClarity(DEFAULT_CLARITY);
     clarityRef.current = DEFAULT_CLARITY;
     setShowLabels(true);
@@ -3213,8 +3276,8 @@ export default function App() {
     parts12Ref.current = { p1: "kushaura", p2: "kutsinhira" };
     setPart3("duriro");
     setPart4("dongonda");
-    setVoice3("real_mbira");
-    setVoice4("real_mbira");
+    setVoice3(DEFAULT_MBIRA_VOICE);
+    setVoice4(DEFAULT_MBIRA_VOICE);
     setFocusMbira(1);
     orchRef.current = {
       ...orchRef.current,
@@ -5809,7 +5872,7 @@ export default function App() {
       })}
       <span style={{ fontSize: 11, fontWeight: 700, color: focusColor, marginLeft: "auto" }}>
         Board plays {focusName} · {focusRoot} {focusTuning.label.split(" (")[0]} ·{" "}
-        {INSTRUMENT_OPTIONS.find((o) => o.value === focusVoice)?.label.split(" (")[0]}
+        {INSTRUMENT_OPTIONS.find((o) => o.value === focusVoice)?.label}
       </span>
     </div>
   );
@@ -6274,7 +6337,11 @@ export default function App() {
             <Select
               label="Instrument Sound"
               value={voice1}
-              onChange={(val: string) => setVoice1(val as InstrumentVoice)}
+              onChange={(val: string) => {
+                const next = val as InstrumentVoice;
+                setVoice1(next);
+                setBuzzOn((b) => buzzAfterVoiceChange(next, b));
+              }}
               options={INSTRUMENT_OPTIONS}
             />
             <div
@@ -6344,6 +6411,8 @@ export default function App() {
               <button
                 type="button"
                 onClick={() => setBuzzOn((b) => !b)}
+                aria-pressed={buzzOn}
+                aria-label={buzzOn ? "Turn mbira buzzer off" : "Turn mbira buzzer on"}
                 style={{
                   minHeight: 38,
                   padding: "8px 12px",
@@ -6785,6 +6854,7 @@ export default function App() {
               onChange={(e) => {
                 const nextV1 = e.target.value as InstrumentVoice;
                 setVoice1(nextV1);
+                setBuzzOn((b) => buzzAfterVoiceChange(nextV1, b));
                 if (demoPlaying) {
                   startSongWav(lessonStage, loudness, kushauraVol, kutsinhiraVol, hoshoVol, tuning2, rootPitch2, nextV1, voice2);
                 }
@@ -6968,6 +7038,7 @@ export default function App() {
               onChange={(e) => {
                 const nextV2 = e.target.value as InstrumentVoice;
                 setVoice2(nextV2);
+                setBuzzOn((b) => buzzAfterVoiceChange(nextV2, b));
                 if (demoPlaying) {
                   startSongWav(lessonStage, loudness, kushauraVol, kutsinhiraVol, hoshoVol, tuning2, rootPitch2, voice1, nextV2);
                 }
@@ -7180,6 +7251,7 @@ export default function App() {
               onChange={(e) => {
                 const v = e.target.value as InstrumentVoice;
                 setVoice3(v);
+                setBuzzOn((b) => buzzAfterVoiceChange(v, b));
                 orchRef.current = { ...orchRef.current, v3: v };
                 refreshMixIfPlaying();
               }}
@@ -7426,6 +7498,7 @@ export default function App() {
               onChange={(e) => {
                 const v = e.target.value as InstrumentVoice;
                 setVoice4(v);
+                setBuzzOn((b) => buzzAfterVoiceChange(v, b));
                 orchRef.current = { ...orchRef.current, v4: v };
                 refreshMixIfPlaying();
               }}
@@ -7622,7 +7695,9 @@ export default function App() {
                   aria-label={`Mbira ${n} Instrument Sound`}
                   value={c.voice}
                   onChange={(e) => {
-                    updateExtra(n, { voice: e.target.value as InstrumentVoice });
+                    const nextVoice = e.target.value as InstrumentVoice;
+                    updateExtra(n, { voice: nextVoice });
+                    setBuzzOn((b) => buzzAfterVoiceChange(nextVoice, b));
                     refreshMixIfPlaying();
                   }}
                   style={{ width: "100%", fontSize: 11, padding: "3px 5px", borderRadius: 6, background: theme.bg.subtle, color: theme.text.primary, border: `1px solid ${theme.border.strong}` }}
@@ -8935,7 +9010,7 @@ export default function App() {
                 </span>
                 <span style={{ fontWeight: 600, opacity: 0.9, color: focusColor }}>
                   {focusRoot} {focusTuning.label.split(" (")[0]} ·{" "}
-                  {INSTRUMENT_OPTIONS.find((o) => o.value === focusVoice)?.label.split(" (")[0]}
+                  {INSTRUMENT_OPTIONS.find((o) => o.value === focusVoice)?.label}
                 </span>
               </div>
             )}
@@ -8960,7 +9035,7 @@ export default function App() {
                 <span>Mbira 2 · Kutsinhira (Interlock)</span>
                 <span style={{ fontWeight: 600, opacity: 0.9 }}>
                   {rootPitch2} {tuning2.label.split(" (")[0]} ·{" "}
-                  {INSTRUMENT_OPTIONS.find((o) => o.value === voice2)?.label.split(" (")[0]}
+                  {INSTRUMENT_OPTIONS.find((o) => o.value === voice2)?.label}
                 </span>
               </div>
               {renderMbiraBoard(2)}
