@@ -9,6 +9,7 @@ import {
   PointerEvent as CanvasPointerEvent,
   ChangeEvent,
 } from "grok/canvas";
+import { resumeAudioContext, unlockAudioContext, unlockAudioFromGesture } from "../lib/audioGate";
 
 // ============================================================================
 // CHRIS BERRY 37-KEY SPLIT-BODY ELECTRIC MBIRA
@@ -445,8 +446,8 @@ class SplitElectricMbiraAudio {
 
   private init(settings: AmpSettings): AudioContext {
     if (this.ctx) {
-      if (this.ctx.state === "suspended") {
-        void this.ctx.resume();
+      if (this.ctx.state === "suspended" || (this.ctx.state as string) === "interrupted") {
+        void resumeAudioContext(this.ctx);
       }
       return this.ctx;
     }
@@ -587,6 +588,12 @@ class SplitElectricMbiraAudio {
     when?: number
   ): void {
     const ctx = this.init(settings);
+    if (ctx.state !== "running") {
+      void unlockAudioContext(ctx).then((ok) => {
+        if (ok && ctx.state === "running") this.pluck(freq, register, velocity, settings, when);
+      });
+      return;
+    }
     const t0 = when ?? ctx.currentTime;
     const damp = settings.damping;
 
@@ -697,6 +704,12 @@ class SplitElectricMbiraAudio {
     clickFilter.connect(clickGain);
     clickGain.connect(voiceOut);
     clickSrc.start(t0);
+  }
+
+  public prepare(settings: AmpSettings): AudioContext {
+    const ctx = this.init(settings);
+    void unlockAudioFromGesture(ctx);
+    return ctx;
   }
 
   public getLevels(): { bass: number; guitar: number } {
@@ -1161,7 +1174,10 @@ export default function Playable37KeyElectricMbira() {
             <button
               type="button"
               style={sBtn(isPlaying, "#d4914a")}
-              onClick={() => setIsPlaying((p) => !p)}
+              onClick={() => {
+                audioRef.current?.prepare(amp);
+                setIsPlaying((p) => !p);
+              }}
             >
               {isPlaying ? "■ Stop" : "▶ Play Groove"}
             </button>

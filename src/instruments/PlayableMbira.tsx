@@ -14,6 +14,7 @@ import {
   type CSSProperties,
   type PointerEvent,
 } from "grok/canvas";
+import { resumeAudioContext, unlockAudioContext, unlockAudioFromGesture } from "../lib/audioGate";
 
 interface TuningDef {
   id: string;
@@ -2362,6 +2363,7 @@ export default function App() {
   }, [sidewaysMode]);
 
   const audioCtxRef = useRef<AudioContext | null>(null);
+  const playSessionRef = useRef(0);
   const masterBusRef = useRef<AudioNode | null>(null);
   const noiseBufRef = useRef<AudioBuffer | null>(null);
   const wavCacheRef = useRef<Record<string, string>>({});
@@ -2663,6 +2665,7 @@ export default function App() {
   );
 
   const stopSongAudio = useCallback(() => {
+    playSessionRef.current += 1;
     if (audioWatchdogRef.current !== null) {
       window.clearTimeout(audioWatchdogRef.current);
       audioWatchdogRef.current = null;
@@ -2926,8 +2929,8 @@ export default function App() {
       }
     }
     const ctx = audioCtxRef.current;
-    if (ctx.state === "suspended") {
-      void ctx.resume();
+    if (ctx.state === "suspended" || (ctx.state as string) === "interrupted") {
+      void resumeAudioContext(ctx);
     }
     if (!noiseBufRef.current) {
       const len = Math.floor(ctx.sampleRate * 0.25);
@@ -3003,6 +3006,7 @@ export default function App() {
           const realSample = boardVoice === "real_mbira" ? findClosestRealMbiraSample(freq) : null;
           if (realSample) {
             const fireReal = () => {
+              if (ctx.state !== "running") return;
               try {
                 const src = ctx.createBufferSource();
                 src.buffer = realSample.buffer;
@@ -3036,7 +3040,9 @@ export default function App() {
             if (ctx.state === "running") {
               fireReal();
             } else {
-              void ctx.resume().then(fireReal);
+              void unlockAudioContext(ctx).then((ok) => {
+                if (ok) fireReal();
+              });
             }
             return;
           }
@@ -3070,6 +3076,7 @@ export default function App() {
             audioBufCacheRef.current[cacheKey] = buf;
           }
           const fire = () => {
+            if (ctx.state !== "running") return;
             try {
               const src = ctx.createBufferSource();
               src.buffer = buf!;
@@ -3085,7 +3092,9 @@ export default function App() {
           if (ctx.state === "running") {
             fire();
           } else {
-            void ctx.resume().then(fire);
+            void unlockAudioContext(ctx).then((ok) => {
+              if (ok) fire();
+            });
           }
         } catch {
           triggerWebAudioTine(ctx, noiseBufRef.current, freq, 1.0, loudness, buzzOn);
@@ -3384,6 +3393,8 @@ export default function App() {
 
       // Unlock iOS AudioSession + AudioContext synchronously inside the user tap gesture
       const ctx = ensureAudio();
+      const playSession = ++playSessionRef.current;
+      void unlockAudioFromGesture(ctx);
 
       let url: string;
       let pcm: Float32Array;
@@ -3560,13 +3571,13 @@ export default function App() {
       }
       songAudioRef.current = null;
 
-      // Primary: Sample-accurate, 0ms-gap Web Audio AudioBufferSourceNode loop (eliminates iOS <audio loop> 1-second seek gap!)
-      let webAudioStarted = false;
-      if (ctx) {
+      // Primary: Sample-accurate, 0ms-gap Web Audio AudioBufferSourceNode loop.
+      // Start only after the context is running — start() on a suspended context is dropped
+      // on iOS/Safari, while currentTime still advances after resume, so the watchdog never falls back.
+      const startWebAudioLoop = (): boolean => {
+        if (!ctx || playSession !== playSessionRef.current) return false;
+        if (ctx.state !== "running") return false;
         try {
-          if (ctx.state === "suspended") {
-            void ctx.resume();
-          }
           const frames = Math.floor(pcm.length / 2);
           const audioBuf = ctx.createBuffer(2, Math.max(1, frames), sampleRate);
           const chL = audioBuf.getChannelData(0);
@@ -3591,22 +3602,31 @@ export default function App() {
             totalSec: audioBuf.duration,
           };
           setAudioStatus("Gapless loop");
-          webAudioStarted = true;
 
-          // Watchdog: if iOS suspended AudioContext (e.g. silent switch), fall back to 6x-tiled <audio> WAV
           const startTimeCheck = ctx.currentTime;
           audioWatchdogRef.current = window.setTimeout(() => {
             audioWatchdogRef.current = null;
+            if (playSession !== playSessionRef.current) return;
             if (webAudioSrcRef.current !== src) return;
             if (ctx.state !== "running" || ctx.currentTime - startTimeCheck < 0.05) {
               startHtmlAudioFallback();
             }
           }, 350);
+          return true;
         } catch {
-          webAudioStarted = false;
+          return false;
         }
-      }
-      if (!webAudioStarted) {
+      };
+
+      if (ctx && ctx.state === "running" && startWebAudioLoop()) {
+        // started immediately inside the gesture
+      } else if (ctx) {
+        void unlockAudioContext(ctx).then((ok) => {
+          if (playSession !== playSessionRef.current) return;
+          if (ok && startWebAudioLoop()) return;
+          startHtmlAudioFallback();
+        });
+      } else {
         startHtmlAudioFallback();
       }
     },

@@ -14,6 +14,7 @@ import {
   type PointerEvent,
   type SyntheticEvent,
 } from "grok/canvas";
+import { resumeAudioContext, unlockAudioContext, unlockAudioFromGesture } from "../lib/audioGate";
 
 // ============================================================================
 // AUTHENTIC MATEPE / MADHEBHE / HERA TUNINGS & KEY LAYOUT
@@ -730,6 +731,7 @@ export default function PlayableMatepeMbira() {
   const [m2LitKeys, setM2LitKeys] = useState<Record<string, boolean>>({});
 
   const audioCtxRef = useRef<AudioContext | null>(null);
+  const playSessionRef = useRef(0);
   const keyCacheRef = useRef<Map<string, { url: string; pcm: Float32Array; sampleRate: number }>>(new Map());
   const loopAudioElRef = useRef<HTMLAudioElement | null>(null);
   const webLoopSrcRef = useRef<AudioBufferSourceNode | null>(null);
@@ -787,8 +789,8 @@ export default function PlayableMatepeMbira() {
       if (!Ctx) return null;
       audioCtxRef.current = new Ctx();
     }
-    if (audioCtxRef.current.state === "suspended") {
-      audioCtxRef.current.resume().catch(() => {});
+    if (audioCtxRef.current.state === "suspended" || (audioCtxRef.current.state as string) === "interrupted") {
+      void resumeAudioContext(audioCtxRef.current);
     }
     return audioCtxRef.current;
   }, []);
@@ -859,6 +861,7 @@ export default function PlayableMatepeMbira() {
   );
 
   const stopGroove = useCallback(() => {
+    playSessionRef.current += 1;
     if (rafRef.current !== null) {
       cancelAnimationFrame(rafRef.current);
       rafRef.current = null;
@@ -917,8 +920,22 @@ export default function PlayableMatepeMbira() {
     };
 
     const ctx = ensureAudioCtx();
-    let startedWebAudio = false;
-    if (ctx) {
+    void unlockAudioFromGesture(ctx);
+    const playSession = playSessionRef.current;
+
+    const startHtmlLoop = () => {
+      if (playSession !== playSessionRef.current) return;
+      const audioEl = loopAudioElRef.current;
+      if (!audioEl) return;
+      audioEl.src = loopData.url;
+      audioEl.loop = true;
+      audioEl.volume = Math.min(1, masterVol / 100);
+      audioEl.play().catch(() => {});
+      loopClockRef.current = { startTime: performance.now() / 1000, usingWebAudio: false };
+    };
+
+    const startWebLoop = (): boolean => {
+      if (!ctx || ctx.state !== "running" || playSession !== playSessionRef.current) return false;
       try {
         const buf = ctx.createBuffer(1, loopData.pcm.length, loopData.sampleRate);
         buf.getChannelData(0).set(loopData.pcm);
@@ -932,21 +949,29 @@ export default function PlayableMatepeMbira() {
         src.start(0);
         webLoopSrcRef.current = src;
         loopClockRef.current = { startTime: ctx.currentTime, usingWebAudio: true };
-        startedWebAudio = true;
+        return true;
       } catch {
-        startedWebAudio = false;
+        return false;
       }
-    }
+    };
 
     const audioEl = loopAudioElRef.current;
     if (audioEl) {
       audioEl.src = loopData.url;
       audioEl.loop = true;
       audioEl.volume = Math.min(1, masterVol / 100);
-      if (!startedWebAudio) {
-        audioEl.play().catch(() => {});
-        loopClockRef.current = { startTime: performance.now() / 1000, usingWebAudio: false };
-      }
+    }
+
+    if (ctx && ctx.state === "running" && startWebLoop()) {
+      // started immediately
+    } else if (ctx) {
+      void unlockAudioContext(ctx).then((ok) => {
+        if (playSession !== playSessionRef.current) return;
+        if (ok && startWebLoop()) return;
+        startHtmlLoop();
+      });
+    } else {
+      startHtmlLoop();
     }
 
     setGroovePlaying(true);

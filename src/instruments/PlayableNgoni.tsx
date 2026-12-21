@@ -11,6 +11,7 @@ import {
   type CSSProperties,
   type SyntheticEvent,
 } from "grok/canvas";
+import { resumeAudioContext, unlockAudioContext, unlockAudioFromGesture } from "../lib/audioGate";
 
 type LoudnessMode = "normal" | "loud" | "max";
 type VoiceId = "kamele" | "donso" | "kora" | "guitar" | "synth";
@@ -806,6 +807,7 @@ export default function App() {
   const [viewport, setViewport] = useState<{ w: number; h: number }>({ w: 800, h: 600 });
 
   const audioCtxRef = useRef<AudioContext | null>(null);
+  const playSessionRef = useRef(0);
   const wavCacheRef = useRef<Record<string, string>>({});
   const lastTapRef = useRef<Record<string, number>>({});
   const songAudioElRef = useRef<HTMLAudioElement | null>(null);
@@ -841,7 +843,7 @@ export default function App() {
       audioCtxRef.current = new Ctx();
     }
     const ctx = audioCtxRef.current;
-    if (ctx.state === "suspended") void ctx.resume();
+    if (ctx.state === "suspended" || (ctx.state as string) === "interrupted") void resumeAudioContext(ctx);
     return ctx;
   }, []);
 
@@ -900,6 +902,7 @@ export default function App() {
   );
 
   const stopAudio = useCallback(() => {
+    playSessionRef.current += 1;
     if (watchdogRef.current !== null) {
       window.clearTimeout(watchdogRef.current);
       watchdogRef.current = null;
@@ -954,6 +957,8 @@ export default function App() {
   const startLoop = useCallback(
     (loud: LoudnessMode, lv: number, av: number, pv: number) => {
       const ctx = ensureAudio();
+      void unlockAudioFromGesture(ctx);
+      const playSession = ++playSessionRef.current;
       let built: LoopBuild;
       const key = [
         grooveId, effGroove2, playStage, layout, tuning.id, rootPitch, voice1, tuning2.id, rootPitch2, voice2,
@@ -1022,10 +1027,9 @@ export default function App() {
       if (songAudioElRef.current && !songAudioElRef.current.paused) songAudioElRef.current.pause();
       songAudioRef.current = null;
 
-      let started = false;
-      if (ctx) {
+      const startWeb = (): boolean => {
+        if (!ctx || ctx.state !== "running" || playSession !== playSessionRef.current) return false;
         try {
-          if (ctx.state === "suspended") void ctx.resume();
           const buf = ctx.createBuffer(1, built.pcm.length, built.sampleRate);
           buf.getChannelData(0).set(built.pcm);
           const src = ctx.createBufferSource();
@@ -1039,18 +1043,29 @@ export default function App() {
           webSrcRef.current = src;
           webClockRef.current = { start: ctx.currentTime, totalSec: buf.duration };
           setAudioStatus("Gapless loop");
-          started = true;
           const t0 = ctx.currentTime;
           watchdogRef.current = window.setTimeout(() => {
             watchdogRef.current = null;
             if (webSrcRef.current !== src) return;
             if (ctx.state !== "running" || ctx.currentTime - t0 < 0.05) fallback();
           }, 350);
+          return true;
         } catch {
-          started = false;
+          return false;
         }
+      };
+
+      if (ctx && ctx.state === "running" && startWeb()) {
+        // started immediately
+      } else if (ctx) {
+        void unlockAudioContext(ctx).then((ok) => {
+          if (playSession !== playSessionRef.current) return;
+          if (ok && startWeb()) return;
+          fallback();
+        });
+      } else {
+        fallback();
       }
-      if (!started) fallback();
     },
     [ensureAudio, grooveId, effGroove2, playStage, layout, tuning, rootPitch, voice1, tuning2, rootPitch2, voice2, seseOn, buildNow]
   );
