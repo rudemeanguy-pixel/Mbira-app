@@ -8,6 +8,7 @@ import PlayableElectricMbira from "./instruments/PlayableElectricMbira";
 import { stopAllInstrumentAudio } from "./lib/audioGate";
 import { useGrokTheme } from "./lib/canvasShim";
 import { ReferencePitchControl } from "./components/ReferencePitchControl";
+import { loadActiveInstrument, saveActiveInstrument } from "./lib/instrumentStorage";
 
 const INSTRUMENTS = [
   { id: "mbira", hash: "#mbira", label: "Mbira", title: "Playable Mbira" },
@@ -20,24 +21,39 @@ const INSTRUMENTS = [
 
 type InstrumentId = (typeof INSTRUMENTS)[number]["id"];
 
-function readHash(): InstrumentId {
+const INSTRUMENT_IDS = INSTRUMENTS.map((item) => item.id);
+
+function readHash(): InstrumentId | null {
   const raw = window.location.hash.replace(/^#/, "").trim().toLowerCase();
   const match = INSTRUMENTS.find((item) => item.id === raw);
-  return match ? match.id : "mbira";
+  return match ? match.id : null;
+}
+
+function readInitialInstrument(): InstrumentId {
+  return readHash() ?? loadActiveInstrument(INSTRUMENT_IDS, "mbira");
 }
 
 export default function App() {
   const theme = useGrokTheme();
   const [instrument, setInstrument] = useState<InstrumentId>(() =>
-    typeof window === "undefined" ? "mbira" : readHash()
+    typeof window === "undefined" ? "mbira" : readInitialInstrument()
   );
   const [installEvent, setInstallEvent] = useState<BeforeInstallPromptEvent | null>(null);
   const [installed, setInstalled] = useState(false);
 
   useEffect(() => {
-    const sync = () => setInstrument(readHash());
+    const sync = () => {
+      const next = readHash() ?? loadActiveInstrument(INSTRUMENT_IDS, "mbira");
+      setInstrument(next);
+      saveActiveInstrument(next);
+    };
     if (!window.location.hash) {
-      window.history.replaceState(null, "", "#mbira");
+      const initial = readInitialInstrument();
+      window.history.replaceState(null, "", `#${initial}`);
+      setInstrument(initial);
+      saveActiveInstrument(initial);
+    } else {
+      saveActiveInstrument(readInitialInstrument());
     }
     window.addEventListener("hashchange", sync);
     return () => window.removeEventListener("hashchange", sync);
@@ -68,6 +84,7 @@ export default function App() {
   const switchTo = (id: InstrumentId) => {
     if (id === instrument) return;
     stopAllInstrumentAudio();
+    saveActiveInstrument(id);
     window.location.hash = id;
     setInstrument(id);
   };

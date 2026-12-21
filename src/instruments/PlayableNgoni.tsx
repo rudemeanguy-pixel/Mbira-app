@@ -14,6 +14,16 @@ import {
 import { resumeAudioContext, unlockAudioContext, unlockAudioFromGesture } from "../lib/audioGate";
 import { midiToHz, useReferenceHz } from "../lib/referencePitch";
 import { PercentSlider } from "../components/PercentSlider";
+import {
+  asBoolean,
+  asEnum,
+  asId,
+  asNumber,
+  asRecord,
+  clearInstrumentState,
+  loadInstrumentState,
+  useDebouncedInstrumentPersist,
+} from "../lib/instrumentStorage";
 import { ngoniEngine, type LoudnessMode } from "../audio/ngoniEngine";
 import {
   LAYOUTS,
@@ -86,6 +96,45 @@ const FACTORY: MixSongSnapshot = {
 
 function cloneSnap(s: MixSongSnapshot): MixSongSnapshot {
   return { ...s, variation: { ...s.variation } };
+}
+
+const NGONI_SONG_IDS = SONGS.map((s) => s.id);
+const NGONI_TUNING_IDS = TUNINGS.map((t) => t.id);
+const NGONI_ROOTS = ROOT_OPTIONS.map((r) => r.value);
+const NGONI_LAYOUTS: LayoutId[] = ["6", "10", "12"];
+const NGONI_STAGES: LessonStage[] = ["bass", "lead", "full"];
+const NGONI_VARIATION_STYLES: VariationStyle[] = ["core", "bass", "high", "sync", "dense", "sparse"];
+
+function sanitizeNgoniState(raw: unknown): MixSongSnapshot {
+  const rec = asRecord(raw);
+  if (!rec) return cloneSnap(FACTORY);
+  const variationRaw = asRecord(rec.variation);
+  return {
+    appMode: asEnum(rec.appMode, ["player", "teacher"] as const, FACTORY.appMode),
+    layout: asEnum(rec.layout, NGONI_LAYOUTS, FACTORY.layout),
+    tuningId: asId(rec.tuningId, NGONI_TUNING_IDS, FACTORY.tuningId),
+    rootPitch: asId(rec.rootPitch, NGONI_ROOTS, FACTORY.rootPitch),
+    songId: asId(rec.songId, NGONI_SONG_IDS, FACTORY.songId),
+    song2Id: asId(rec.song2Id, NGONI_SONG_IDS, FACTORY.song2Id),
+    linkSong2: asBoolean(rec.linkSong2, FACTORY.linkSong2),
+    stage: asEnum(rec.stage, NGONI_STAGES, FACTORY.stage),
+    bpm: asNumber(rec.bpm, FACTORY.bpm, 50, 180),
+    bassVol: asNumber(rec.bassVol, FACTORY.bassVol, 0, 400),
+    leadVol: asNumber(rec.leadVol, FACTORY.leadVol, 0, 400),
+    percVol: asNumber(rec.percVol, FACTORY.percVol, 0, 400),
+    percOn: asBoolean(rec.percOn, FACTORY.percOn),
+    seseOn: asBoolean(rec.seseOn, FACTORY.seseOn),
+    loudness: asEnum(rec.loudness, ["normal", "loud", "max"] as const, FACTORY.loudness),
+    variation: {
+      style: asEnum(variationRaw?.style, NGONI_VARIATION_STYLES, FACTORY.variation.style),
+      highLines: asBoolean(variationRaw?.highLines, FACTORY.variation.highLines),
+    },
+    dualBoards: asBoolean(rec.dualBoards, FACTORY.dualBoards),
+  };
+}
+
+function loadNgoniState(): MixSongSnapshot {
+  return loadInstrumentState("ngoni", cloneSnap(FACTORY), sanitizeNgoniState);
 }
 
 function snapsEqual(a: MixSongSnapshot, b: MixSongSnapshot): boolean {
@@ -254,25 +303,26 @@ function NgoniBoard(p: BoardProps) {
 export default function App() {
   const theme = useGrokTheme();
   const referenceHz = useReferenceHz();
-  const [appMode, setAppMode] = useState<AppMode>(FACTORY.appMode);
-  const [layout, setLayout] = useState<LayoutId>(FACTORY.layout);
-  const [tuningId, setTuningId] = useState<string>(FACTORY.tuningId);
-  const [rootPitch, setRootPitch] = useState<string>(FACTORY.rootPitch);
-  const [songId, setSongId] = useState<string>(FACTORY.songId);
-  const [song2Id, setSong2Id] = useState<string>(FACTORY.song2Id);
-  const [linkSong2, setLinkSong2] = useState<boolean>(FACTORY.linkSong2);
-  const [stage, setStage] = useState<LessonStage>(FACTORY.stage);
+  const [boot] = useState<MixSongSnapshot>(() => loadNgoniState());
+  const [appMode, setAppMode] = useState<AppMode>(boot.appMode);
+  const [layout, setLayout] = useState<LayoutId>(boot.layout);
+  const [tuningId, setTuningId] = useState<string>(boot.tuningId);
+  const [rootPitch, setRootPitch] = useState<string>(boot.rootPitch);
+  const [songId, setSongId] = useState<string>(boot.songId);
+  const [song2Id, setSong2Id] = useState<string>(boot.song2Id);
+  const [linkSong2, setLinkSong2] = useState<boolean>(boot.linkSong2);
+  const [stage, setStage] = useState<LessonStage>(boot.stage);
   const [playing, setPlaying] = useState<boolean>(false);
-  const [bpm, setBpm] = useState<number>(FACTORY.bpm);
-  const [bassVol, setBassVol] = useState<number>(FACTORY.bassVol);
-  const [leadVol, setLeadVol] = useState<number>(FACTORY.leadVol);
-  const [percVol, setPercVol] = useState<number>(FACTORY.percVol);
-  const [percOn, setPercOn] = useState<boolean>(FACTORY.percOn);
-  const [seseOn, setSeseOn] = useState<boolean>(FACTORY.seseOn);
-  const [loudness, setLoudness] = useState<LoudnessMode>(FACTORY.loudness);
-  const [variation, setVariation] = useState<VariationConfig>({ ...FACTORY.variation });
+  const [bpm, setBpm] = useState<number>(boot.bpm);
+  const [bassVol, setBassVol] = useState<number>(boot.bassVol);
+  const [leadVol, setLeadVol] = useState<number>(boot.leadVol);
+  const [percVol, setPercVol] = useState<number>(boot.percVol);
+  const [percOn, setPercOn] = useState<boolean>(boot.percOn);
+  const [seseOn, setSeseOn] = useState<boolean>(boot.seseOn);
+  const [loudness, setLoudness] = useState<LoudnessMode>(boot.loudness);
+  const [variation, setVariation] = useState<VariationConfig>({ ...boot.variation });
   const [variationOpen, setVariationOpen] = useState<boolean>(false);
-  const [dualBoards, setDualBoards] = useState<boolean>(FACTORY.dualBoards);
+  const [dualBoards, setDualBoards] = useState<boolean>(boot.dualBoards);
   const [sideways, setSideways] = useState<boolean>(false);
   const [activeBass, setActiveBass] = useState<Record<string, number>>({});
   const [activeLead, setActiveLead] = useState<Record<string, number>>({});
@@ -324,6 +374,7 @@ export default function App() {
     dualBoards,
   };
   liveSnapshotRef.current = liveSnapshot;
+  useDebouncedInstrumentPersist("ngoni", liveSnapshot);
 
   const ensureAudio = useCallback((): AudioContext | null => {
     if (typeof window === "undefined") return null;
@@ -640,6 +691,7 @@ export default function App() {
 
   const handleFactoryReset = () => {
     stopAudio();
+    clearInstrumentState("ngoni");
     applySnapshot(FACTORY);
     undoStackRef.current = [];
     redoStackRef.current = [];

@@ -12,6 +12,15 @@ import {
 import { resumeAudioContext, unlockAudioContext, unlockAudioFromGesture } from "../lib/audioGate";
 import { midiToHz, useReferenceHz } from "../lib/referencePitch";
 import { PercentSlider } from "../components/PercentSlider";
+import {
+  asBoolean,
+  asEnum,
+  asId,
+  asNumber,
+  asRecord,
+  loadInstrumentState,
+  useDebouncedInstrumentPersist,
+} from "../lib/instrumentStorage";
 
 // ============================================================================
 // CHRIS BERRY 37-KEY SPLIT-BODY ELECTRIC MBIRA
@@ -737,23 +746,25 @@ class SplitElectricMbiraAudio {
 // MAIN PLAYABLE 37-KEY ELECTRIC MBIRA COMPONENT
 // ============================================================================
 
-export default function Playable37KeyElectricMbira() {
-  const theme = useGrokTheme();
-  void theme;
-  const referenceHz = useReferenceHz();
+interface ElectricPersisted {
+  tuningId: TuningId;
+  transpose: number;
+  labelMode: LabelMode;
+  viewSide: "front" | "back";
+  showAmpRack: boolean;
+  amp: AmpSettings;
+  grooveId: string;
+  bpm: number;
+  enabledRegs: { bass: boolean; mid: boolean; lead: boolean };
+}
 
-  const audioRef = useRef<SplitElectricMbiraAudio | null>(null);
-  if (!audioRef.current) audioRef.current = new SplitElectricMbiraAudio();
-
-  const [tuningId, setTuningId] = useState<TuningId>("g_nyamaropa");
-  const [transpose, setTranspose] = useState<number>(0);
-  const [labelMode, setLabelMode] = useState<LabelMode>("notes");
-  const [viewSide, setViewSide] = useState<"front" | "back">("front");
-  const [sideways, setSideways] = useState<boolean>(false);
-  const [showAmpRack, setShowAmpRack] = useState<boolean>(true);
-  const [lastPlucked, setLastPlucked] = useState<{ id: string; note: string; reg: RegisterId; amp: string } | null>(null);
-
-  const [amp, setAmp] = useState<AmpSettings>({
+const ELECTRIC_FACTORY: ElectricPersisted = {
+  tuningId: "g_nyamaropa",
+  transpose: 0,
+  labelMode: "notes",
+  viewSide: "front",
+  showAmpRack: true,
+  amp: {
     bassVol: 0.85,
     bassDrive: 0.25,
     bassTone: 0.55,
@@ -766,16 +777,86 @@ export default function Playable37KeyElectricMbira() {
     midRouting: "both",
     stereoWidth: 0.78,
     damping: 0.72,
-  });
+  },
+  grooveId: GROOVE_PRESETS[0].id,
+  bpm: GROOVE_PRESETS[0].bpm,
+  enabledRegs: { bass: true, mid: true, lead: true },
+};
 
-  const [grooveId, setGrooveId] = useState<string>(GROOVE_PRESETS[0].id);
+const ELECTRIC_TUNING_IDS = TUNING_PRESETS.map((t) => t.id);
+const ELECTRIC_GROOVE_IDS = GROOVE_PRESETS.map((g) => g.id);
+
+function sanitizeAmp(raw: unknown, fallback: AmpSettings): AmpSettings {
+  const rec = asRecord(raw);
+  if (!rec) return { ...fallback };
+  return {
+    bassVol: asNumber(rec.bassVol, fallback.bassVol, 0, 1),
+    bassDrive: asNumber(rec.bassDrive, fallback.bassDrive, 0, 1),
+    bassTone: asNumber(rec.bassTone, fallback.bassTone, 0, 1),
+    bassMute: asBoolean(rec.bassMute, fallback.bassMute),
+    guitarVol: asNumber(rec.guitarVol, fallback.guitarVol, 0, 1),
+    guitarDrive: asNumber(rec.guitarDrive, fallback.guitarDrive, 0, 1),
+    guitarDelay: asNumber(rec.guitarDelay, fallback.guitarDelay, 0, 1),
+    guitarReverb: asNumber(rec.guitarReverb, fallback.guitarReverb, 0, 1),
+    guitarMute: asBoolean(rec.guitarMute, fallback.guitarMute),
+    midRouting: asEnum(rec.midRouting, ["bass", "both", "guitar"] as const, fallback.midRouting),
+    stereoWidth: asNumber(rec.stereoWidth, fallback.stereoWidth, 0, 1),
+    damping: asNumber(rec.damping, fallback.damping, 0, 1),
+  };
+}
+
+function sanitizeElectricState(raw: unknown): ElectricPersisted {
+  const rec = asRecord(raw);
+  if (!rec) return { ...ELECTRIC_FACTORY, amp: { ...ELECTRIC_FACTORY.amp }, enabledRegs: { ...ELECTRIC_FACTORY.enabledRegs } };
+  const regs = asRecord(rec.enabledRegs);
+  return {
+    tuningId: asId(rec.tuningId, ELECTRIC_TUNING_IDS, ELECTRIC_FACTORY.tuningId) as TuningId,
+    transpose: asNumber(rec.transpose, ELECTRIC_FACTORY.transpose, -12, 12),
+    labelMode: asEnum(rec.labelMode, ["clean", "notes", "keys"] as const, ELECTRIC_FACTORY.labelMode),
+    viewSide: asEnum(rec.viewSide, ["front", "back"] as const, ELECTRIC_FACTORY.viewSide),
+    showAmpRack: asBoolean(rec.showAmpRack, ELECTRIC_FACTORY.showAmpRack),
+    amp: sanitizeAmp(rec.amp, ELECTRIC_FACTORY.amp),
+    grooveId: asId(rec.grooveId, ELECTRIC_GROOVE_IDS, ELECTRIC_FACTORY.grooveId),
+    bpm: asNumber(rec.bpm, ELECTRIC_FACTORY.bpm, 40, 200),
+    enabledRegs: {
+      bass: asBoolean(regs?.bass, ELECTRIC_FACTORY.enabledRegs.bass),
+      mid: asBoolean(regs?.mid, ELECTRIC_FACTORY.enabledRegs.mid),
+      lead: asBoolean(regs?.lead, ELECTRIC_FACTORY.enabledRegs.lead),
+    },
+  };
+}
+
+export default function Playable37KeyElectricMbira() {
+  const theme = useGrokTheme();
+  void theme;
+  const referenceHz = useReferenceHz();
+  const [boot] = useState<ElectricPersisted>(() =>
+    loadInstrumentState(
+      "electric-mbira",
+      { ...ELECTRIC_FACTORY, amp: { ...ELECTRIC_FACTORY.amp }, enabledRegs: { ...ELECTRIC_FACTORY.enabledRegs } },
+      sanitizeElectricState
+    )
+  );
+
+  const audioRef = useRef<SplitElectricMbiraAudio | null>(null);
+  if (!audioRef.current) audioRef.current = new SplitElectricMbiraAudio();
+
+  const [tuningId, setTuningId] = useState<TuningId>(boot.tuningId);
+  const [transpose, setTranspose] = useState<number>(boot.transpose);
+  const [labelMode, setLabelMode] = useState<LabelMode>(boot.labelMode);
+  const [viewSide, setViewSide] = useState<"front" | "back">(boot.viewSide);
+  const [sideways, setSideways] = useState<boolean>(false);
+  const [showAmpRack, setShowAmpRack] = useState<boolean>(boot.showAmpRack);
+  const [lastPlucked, setLastPlucked] = useState<{ id: string; note: string; reg: RegisterId; amp: string } | null>(null);
+
+  const [amp, setAmp] = useState<AmpSettings>({ ...boot.amp });
+
+  const [grooveId, setGrooveId] = useState<string>(boot.grooveId);
   const [isPlaying, setIsPlaying] = useState<boolean>(false);
-  const [bpm, setBpm] = useState<number>(GROOVE_PRESETS[0].bpm);
+  const [bpm, setBpm] = useState<number>(boot.bpm);
   const [currentPulse, setCurrentPulse] = useState<number>(0);
   const [enabledRegs, setEnabledRegs] = useState<{ bass: boolean; mid: boolean; lead: boolean }>({
-    bass: true,
-    mid: true,
-    lead: true,
+    ...boot.enabledRegs,
   });
 
   const pluckTimesRef = useRef<Record<string, number>>({});
@@ -793,6 +874,18 @@ export default function Playable37KeyElectricMbira() {
     () => GROOVE_PRESETS.find((g) => g.id === grooveId) ?? GROOVE_PRESETS[0],
     [grooveId]
   );
+
+  useDebouncedInstrumentPersist("electric-mbira", {
+    tuningId,
+    transpose,
+    labelMode,
+    viewSide,
+    showAmpRack,
+    amp,
+    grooveId,
+    bpm,
+    enabledRegs,
+  } satisfies ElectricPersisted);
 
   useEffect(() => {
     audioRef.current?.applySettings(amp);

@@ -13,7 +13,7 @@ A standalone Vite + React + TypeScript app with six playable instruments, an ins
 | `#ngoni` | Playable Ngoni |
 | `#electric-mbira` | Playable 37-key Electric Mbira — split-body Chris Berry model |
 
-The app opens on Playable Mbira with the clean **Mbira (No Buzzer)** voice and the machachara buzz toggle off. Use the top switcher to jump between instruments. Switching unmounts the previous instrument so its audio stops.
+The app opens on Playable Mbira with the clean **Mbira (No Buzzer)** voice and the machachara buzz toggle off. Use the top switcher to jump between instruments. Switching unmounts the previous instrument so its audio stops, then restores that instrument's saved song, mix, tuning, mode, and variation settings when you return. Each instrument keeps its own working state in `localStorage` (versioned keys, with a safe fallback to factory defaults if stored data is missing or corrupt), so a page reload also brings the session back. Factory Reset on an instrument clears only that instrument's saved state and restores its defaults, including **Mbira (No Buzzer)** on Playable Mbira and **Yiriba** on Playable Ngoni.
 
 The top bar also has a persistent **Pitch** control: **432** / **440** presets plus a fine slider from 428–448 Hz. The suite starts at A = 440 Hz so existing startup sound stays put until you retune. The chosen Hz is stored in `localStorage` and applies live to every instrument, including Playable Mbira Teacher/Mixing Station loops. Playable Mbira Factory Reset restores mix and song defaults and leaves the user's reference pitch unchanged; Mix Undo/Redo likewise leaves pitch alone.
 

@@ -23,9 +23,20 @@ import {
   DEFAULT_HURO_STYLE,
   DEFAULT_HURO_VOL,
   DEFAULT_MAHONERA_VOL,
+  HURO_STYLES,
   HuroSingingEngine,
   type HuroStyleId,
 } from "../audio/huroSingingEngine";
+import {
+  asBoolean,
+  asEnum,
+  asId,
+  asNumber,
+  asRecord,
+  clearInstrumentState,
+  loadInstrumentState,
+  useDebouncedInstrumentPersist,
+} from "../lib/instrumentStorage";
 import {
   DEFAULT_CLARITY,
   applyMixBusClarity,
@@ -2676,110 +2687,349 @@ function tileSteps(steps: LessonStep[], total: number): LessonStep[] {
   return out.slice(0, total);
 }
 
+const MBIRA_SONG_IDS = SONG_LIST.map((s) => s.id);
+const MBIRA_TUNING_IDS = TUNINGS.map((t) => t.id);
+const MBIRA_ROOTS = ROOT_OPTIONS.map((r) => r.value);
+const MBIRA_VOICES = INSTRUMENT_OPTIONS.map((v) => v.value);
+const MBIRA_PARTS: OrchestraPart[] = [
+  "duriro",
+  "dongonda",
+  "kushaura",
+  "kutsinhira",
+  "bass_interlock",
+  "high_counter",
+  "solo",
+];
+const MBIRA_VARIATION_STYLES: VariationStyle[] = ["core", "bass", "high", "sync", "dense", "sparse", "auto"];
+const MBIRA_HURO_STYLES = HURO_STYLES.map((s) => s.id);
+const MBIRA_HOSHO_PATTERNS: HoshoPatternId[] = ["classic", "driving", "cross", "halftime"];
+
+interface PlayableMbiraPersisted {
+  mix: MixSongSnapshot;
+  clarity: number;
+  showLabels: boolean;
+  octaveColors: boolean;
+  hoshoBuzzOn: boolean;
+  hoshoPattern: HoshoPatternId;
+  focusMbira: MbiraSlot;
+  variationOpen: boolean;
+}
+
+const MBIRA_FACTORY: PlayableMbiraPersisted = {
+  mix: {
+    songId: "mbavarira_mahealani",
+    song2Id: "mbavarira_mahealani",
+    song3Id: "mbavarira_mahealani",
+    song4Id: "mbavarira_mahealani",
+    linkSong2: true,
+    linkSong3: true,
+    linkSong4: true,
+    tuningId: "gandanga_mahealani",
+    tuning2Id: "gandanga_mahealani",
+    tuning3Id: "gandanga_mahealani",
+    tuning4Id: "gandanga_mahealani",
+    rootPitch: "A",
+    rootPitch2: "A",
+    rootPitch3: "A",
+    rootPitch4: "A",
+    traditionalCents: false,
+    layout: "22",
+    extraBassPref: "auto",
+    demoBpm: 105,
+    partMode: "kushaura",
+    part1: "kushaura",
+    part2: "kutsinhira",
+    part3: "duriro",
+    part4: "dongonda",
+    phraseFilter: 0,
+    lessonStage: "chords",
+    appMode: "teacher",
+    dualBoards: true,
+    kushauraVol: 100,
+    kutsinhiraVol: 85,
+    hoshoVol: 70,
+    soloVol: 300,
+    m3Added: false,
+    m4Added: false,
+    m3Vol: 80,
+    m4Vol: 75,
+    reg3: 0,
+    reg4: 0,
+    voice1: DEFAULT_MBIRA_VOICE,
+    voice2: DEFAULT_MBIRA_VOICE,
+    voice3: DEFAULT_MBIRA_VOICE,
+    voice4: DEFAULT_MBIRA_VOICE,
+    extras: { 5: { ...EXTRA_DEFAULTS[5] }, 6: { ...EXTRA_DEFAULTS[6] } },
+    pans: { ...DEFAULT_PANS },
+    buzzOn: DEFAULT_MBIRA_BUZZ_ON,
+    loudness: "max",
+    hoshoOn: false,
+    variation: { ...VARIATION_DEFAULT },
+    singingOn: false,
+    huroVol: DEFAULT_HURO_VOL,
+    mahoneraVol: DEFAULT_MAHONERA_VOL,
+    singingStyle: DEFAULT_HURO_STYLE,
+    singingBrightness: DEFAULT_HURO_BRIGHTNESS,
+  },
+  clarity: DEFAULT_CLARITY,
+  showLabels: true,
+  octaveColors: true,
+  hoshoBuzzOn: true,
+  hoshoPattern: DEFAULT_HOSHO_PATTERN,
+  focusMbira: 1,
+  variationOpen: false,
+};
+
+function sanitizeMbiraSong(value: unknown, fallback: SongId): SongId {
+  return asId(value, MBIRA_SONG_IDS, fallback) as SongId;
+}
+
+function sanitizeMbiraVoice(value: unknown, fallback: InstrumentVoice): InstrumentVoice {
+  return asId(value, MBIRA_VOICES, fallback) as InstrumentVoice;
+}
+
+function sanitizeMbiraPart(value: unknown, fallback: OrchestraPart): OrchestraPart {
+  return asEnum(value, MBIRA_PARTS, fallback);
+}
+
+function sanitizeExtraCfg(raw: unknown, fallback: ExtraMbiraCfg): ExtraMbiraCfg {
+  const rec = asRecord(raw);
+  if (!rec) return { ...fallback };
+  return {
+    added: asBoolean(rec.added, fallback.added),
+    vol: asNumber(rec.vol, fallback.vol, 0, 400),
+    tuningId: asId(rec.tuningId, MBIRA_TUNING_IDS, fallback.tuningId),
+    root: asId(rec.root, MBIRA_ROOTS, fallback.root),
+    reg: asNumber(rec.reg, fallback.reg, -1, 1),
+    song: sanitizeMbiraSong(rec.song, fallback.song),
+    linked: asBoolean(rec.linked, fallback.linked),
+    part: sanitizeMbiraPart(rec.part, fallback.part),
+    voice: sanitizeMbiraVoice(rec.voice, fallback.voice),
+  };
+}
+
+function sanitizeVariation(raw: unknown, fallback: VariationConfig): VariationConfig {
+  const rec = asRecord(raw);
+  if (!rec) return { ...fallback };
+  const everyRaw = asNumber(rec.every, fallback.every);
+  const every: 1 | 2 | 4 = everyRaw === 1 || everyRaw === 4 ? everyRaw : 2;
+  return {
+    style: asEnum(rec.style, MBIRA_VARIATION_STYLES, fallback.style),
+    bass: asNumber(rec.bass, fallback.bass, 0, 100),
+    high: asNumber(rec.high, fallback.high, 0, 100),
+    density: asNumber(rec.density, fallback.density, 0, 100),
+    every,
+    evolve: asBoolean(rec.evolve, fallback.evolve),
+    highLines: asBoolean(rec.highLines, fallback.highLines),
+  };
+}
+
+function sanitizeMbiraMix(raw: unknown): MixSongSnapshot {
+  const fallback = MBIRA_FACTORY.mix;
+  const rec = asRecord(raw);
+  if (!rec) return cloneMixSongSnapshot(fallback);
+  const extrasRaw = asRecord(rec.extras);
+  const pansRaw = asRecord(rec.pans);
+  return {
+    songId: sanitizeMbiraSong(rec.songId, fallback.songId),
+    song2Id: sanitizeMbiraSong(rec.song2Id, fallback.song2Id),
+    song3Id: sanitizeMbiraSong(rec.song3Id, fallback.song3Id),
+    song4Id: sanitizeMbiraSong(rec.song4Id, fallback.song4Id),
+    linkSong2: asBoolean(rec.linkSong2, fallback.linkSong2),
+    linkSong3: asBoolean(rec.linkSong3, fallback.linkSong3),
+    linkSong4: asBoolean(rec.linkSong4, fallback.linkSong4),
+    tuningId: asId(rec.tuningId, MBIRA_TUNING_IDS, fallback.tuningId),
+    tuning2Id: asId(rec.tuning2Id, MBIRA_TUNING_IDS, fallback.tuning2Id),
+    tuning3Id: asId(rec.tuning3Id, MBIRA_TUNING_IDS, fallback.tuning3Id),
+    tuning4Id: asId(rec.tuning4Id, MBIRA_TUNING_IDS, fallback.tuning4Id),
+    rootPitch: asId(rec.rootPitch, MBIRA_ROOTS, fallback.rootPitch),
+    rootPitch2: asId(rec.rootPitch2, MBIRA_ROOTS, fallback.rootPitch2),
+    rootPitch3: asId(rec.rootPitch3, MBIRA_ROOTS, fallback.rootPitch3),
+    rootPitch4: asId(rec.rootPitch4, MBIRA_ROOTS, fallback.rootPitch4),
+    traditionalCents: asBoolean(rec.traditionalCents, fallback.traditionalCents),
+    layout: asEnum(rec.layout, ["9", "22"] as const, fallback.layout),
+    extraBassPref: asEnum(rec.extraBassPref, ["auto", "on", "off"] as const, fallback.extraBassPref),
+    demoBpm: asNumber(rec.demoBpm, fallback.demoBpm, 40, 180),
+    partMode: asEnum(rec.partMode, ["kushaura", "kutsinhira"] as const, fallback.partMode),
+    part1: sanitizeMbiraPart(rec.part1, fallback.part1),
+    part2: sanitizeMbiraPart(rec.part2, fallback.part2),
+    part3: sanitizeMbiraPart(rec.part3, fallback.part3),
+    part4: sanitizeMbiraPart(rec.part4, fallback.part4),
+    phraseFilter: asNumber(rec.phraseFilter, fallback.phraseFilter, 0, 4),
+    lessonStage: asEnum(rec.lessonStage, ["off", "chords", "left", "right", "both"] as const, fallback.lessonStage),
+    appMode: asEnum(rec.appMode, ["player", "teacher"] as const, fallback.appMode),
+    dualBoards: asBoolean(rec.dualBoards, fallback.dualBoards),
+    kushauraVol: asNumber(rec.kushauraVol, fallback.kushauraVol, 0, 400),
+    kutsinhiraVol: asNumber(rec.kutsinhiraVol, fallback.kutsinhiraVol, 0, 400),
+    hoshoVol: asNumber(rec.hoshoVol, fallback.hoshoVol, 0, 400),
+    soloVol: asNumber(rec.soloVol, fallback.soloVol, 0, 400),
+    m3Added: asBoolean(rec.m3Added, fallback.m3Added),
+    m4Added: asBoolean(rec.m4Added, fallback.m4Added),
+    m3Vol: asNumber(rec.m3Vol, fallback.m3Vol, 0, 400),
+    m4Vol: asNumber(rec.m4Vol, fallback.m4Vol, 0, 400),
+    reg3: asNumber(rec.reg3, fallback.reg3, -1, 1),
+    reg4: asNumber(rec.reg4, fallback.reg4, -1, 1),
+    voice1: sanitizeMbiraVoice(rec.voice1, fallback.voice1),
+    voice2: sanitizeMbiraVoice(rec.voice2, fallback.voice2),
+    voice3: sanitizeMbiraVoice(rec.voice3, fallback.voice3),
+    voice4: sanitizeMbiraVoice(rec.voice4, fallback.voice4),
+    extras: {
+      5: sanitizeExtraCfg(extrasRaw?.[5] ?? extrasRaw?.["5"], fallback.extras[5]),
+      6: sanitizeExtraCfg(extrasRaw?.[6] ?? extrasRaw?.["6"], fallback.extras[6]),
+    },
+    pans: {
+      1: asNumber(pansRaw?.[1] ?? pansRaw?.["1"], fallback.pans[1], -1, 1),
+      2: asNumber(pansRaw?.[2] ?? pansRaw?.["2"], fallback.pans[2], -1, 1),
+      3: asNumber(pansRaw?.[3] ?? pansRaw?.["3"], fallback.pans[3], -1, 1),
+      4: asNumber(pansRaw?.[4] ?? pansRaw?.["4"], fallback.pans[4], -1, 1),
+      5: asNumber(pansRaw?.[5] ?? pansRaw?.["5"], fallback.pans[5], -1, 1),
+      6: asNumber(pansRaw?.[6] ?? pansRaw?.["6"], fallback.pans[6], -1, 1),
+    },
+    buzzOn: asBoolean(rec.buzzOn, fallback.buzzOn),
+    loudness: asEnum(rec.loudness, ["normal", "loud", "max"] as const, fallback.loudness),
+    hoshoOn: asBoolean(rec.hoshoOn, fallback.hoshoOn),
+    variation: sanitizeVariation(rec.variation, fallback.variation),
+    singingOn: asBoolean(rec.singingOn, fallback.singingOn),
+    huroVol: asNumber(rec.huroVol, fallback.huroVol, 0, 100),
+    mahoneraVol: asNumber(rec.mahoneraVol, fallback.mahoneraVol, 0, 100),
+    singingStyle: asEnum(rec.singingStyle, MBIRA_HURO_STYLES, fallback.singingStyle),
+    singingBrightness: asNumber(rec.singingBrightness, fallback.singingBrightness, 0, 100),
+  };
+}
+
+function sanitizePlayableMbiraState(raw: unknown): PlayableMbiraPersisted {
+  const rec = asRecord(raw);
+  if (!rec) {
+    return {
+      ...MBIRA_FACTORY,
+      mix: cloneMixSongSnapshot(MBIRA_FACTORY.mix),
+    };
+  }
+  const mixRaw = rec.mix ?? rec;
+  const focus = asNumber(rec.focusMbira, MBIRA_FACTORY.focusMbira, 1, 6);
+  const focusMbira = (focus === 2 || focus === 3 || focus === 4 || focus === 5 || focus === 6 ? focus : 1) as MbiraSlot;
+  return {
+    mix: sanitizeMbiraMix(mixRaw),
+    clarity: asNumber(rec.clarity, MBIRA_FACTORY.clarity, 0, 100),
+    showLabels: asBoolean(rec.showLabels, MBIRA_FACTORY.showLabels),
+    octaveColors: asBoolean(rec.octaveColors, MBIRA_FACTORY.octaveColors),
+    hoshoBuzzOn: asBoolean(rec.hoshoBuzzOn, MBIRA_FACTORY.hoshoBuzzOn),
+    hoshoPattern: asEnum(rec.hoshoPattern, MBIRA_HOSHO_PATTERNS, MBIRA_FACTORY.hoshoPattern),
+    focusMbira,
+    variationOpen: asBoolean(rec.variationOpen, MBIRA_FACTORY.variationOpen),
+  };
+}
+
+function loadPlayableMbiraState(): PlayableMbiraPersisted {
+  return loadInstrumentState("mbira", sanitizePlayableMbiraState(null), sanitizePlayableMbiraState);
+}
+
 export default function App() {
   const theme = useGrokTheme();
   const referenceHz = useReferenceHz();
-  const [layout, setLayout] = useState<"9" | "22">("22");
-  const [extraBassPref, setExtraBassPref] = useState<"auto" | "on" | "off">("auto");
-  const [tuningId, setTuningId] = useState<string>("gandanga_mahealani");
-  const [rootPitch, setRootPitch] = useState<string>("A");
-  const [traditionalCents, setTraditionalCents] = useState<boolean>(false);
-  const [buzzOn, setBuzzOn] = useState<boolean>(DEFAULT_MBIRA_BUZZ_ON);
-  const [clarity, setClarity] = useState<number>(DEFAULT_CLARITY);
-  const clarityRef = useRef<number>(DEFAULT_CLARITY);
+  const [boot] = useState<PlayableMbiraPersisted>(() => loadPlayableMbiraState());
+  const bootMix = boot.mix;
+  const [layout, setLayout] = useState<"9" | "22">(bootMix.layout);
+  const [extraBassPref, setExtraBassPref] = useState<"auto" | "on" | "off">(bootMix.extraBassPref);
+  const [tuningId, setTuningId] = useState<string>(bootMix.tuningId);
+  const [rootPitch, setRootPitch] = useState<string>(bootMix.rootPitch);
+  const [traditionalCents, setTraditionalCents] = useState<boolean>(bootMix.traditionalCents);
+  const [buzzOn, setBuzzOn] = useState<boolean>(bootMix.buzzOn);
+  const [clarity, setClarity] = useState<number>(boot.clarity);
+  const clarityRef = useRef<number>(boot.clarity);
   clarityRef.current = clarity;
-  const [showLabels, setShowLabels] = useState<boolean>(true);
+  const [showLabels, setShowLabels] = useState<boolean>(boot.showLabels);
   const [activeKeys, setActiveKeys] = useState<Record<string, number>>({});
   const [lastPlayed, setLastPlayed] = useState<string>("Tap any tine or press keys to play");
   const [sidewaysMode, setSidewaysMode] = useState<boolean>(false);
-  const [songId, setSongId] = useState<SongId>("mbavarira_mahealani");
-  const [partMode, setPartMode] = useState<PartMode>("kushaura");
-  const [phraseFilter, setPhraseFilter] = useState<number>(0); // 0 = All 4 phrases
-  const [octaveColors, setOctaveColors] = useState<boolean>(true);
-  const [lessonStage, setLessonStage] = useState<LessonStage>("chords");
+  const [songId, setSongId] = useState<SongId>(bootMix.songId);
+  const [partMode, setPartMode] = useState<PartMode>(bootMix.partMode);
+  const [phraseFilter, setPhraseFilter] = useState<number>(bootMix.phraseFilter); // 0 = All 4 phrases
+  const [octaveColors, setOctaveColors] = useState<boolean>(boot.octaveColors);
+  const [lessonStage, setLessonStage] = useState<LessonStage>(bootMix.lessonStage);
   const [lessonStepIdx, setLessonStepIdx] = useState<number>(0);
   const [demoPlaying, setDemoPlaying] = useState<boolean>(false);
-  const [hoshoOn, setHoshoOn] = useState<boolean>(false);
-  const [singingOn, setSingingOn] = useState<boolean>(false);
-  const [huroVol, setHuroVol] = useState<number>(DEFAULT_HURO_VOL);
-  const [mahoneraVol, setMahoneraVol] = useState<number>(DEFAULT_MAHONERA_VOL);
-  const [singingStyle, setSingingStyle] = useState<HuroStyleId>(DEFAULT_HURO_STYLE);
-  const [singingBrightness, setSingingBrightness] = useState<number>(DEFAULT_HURO_BRIGHTNESS);
+  const [hoshoOn, setHoshoOn] = useState<boolean>(bootMix.hoshoOn);
+  const [singingOn, setSingingOn] = useState<boolean>(bootMix.singingOn);
+  const [huroVol, setHuroVol] = useState<number>(bootMix.huroVol);
+  const [mahoneraVol, setMahoneraVol] = useState<number>(bootMix.mahoneraVol);
+  const [singingStyle, setSingingStyle] = useState<HuroStyleId>(bootMix.singingStyle);
+  const [singingBrightness, setSingingBrightness] = useState<number>(bootMix.singingBrightness);
   const huroEngineRef = useRef<HuroSingingEngine | null>(null);
-  const singingOnRef = useRef<boolean>(false);
+  const singingOnRef = useRef<boolean>(bootMix.singingOn);
   singingOnRef.current = singingOn;
-  const huroVolRef = useRef<number>(DEFAULT_HURO_VOL);
+  const huroVolRef = useRef<number>(bootMix.huroVol);
   huroVolRef.current = huroVol;
-  const mahoneraVolRef = useRef<number>(DEFAULT_MAHONERA_VOL);
+  const mahoneraVolRef = useRef<number>(bootMix.mahoneraVol);
   mahoneraVolRef.current = mahoneraVol;
-  const singingStyleRef = useRef<HuroStyleId>(DEFAULT_HURO_STYLE);
+  const singingStyleRef = useRef<HuroStyleId>(bootMix.singingStyle);
   singingStyleRef.current = singingStyle;
-  const singingBrightnessRef = useRef<number>(DEFAULT_HURO_BRIGHTNESS);
+  const singingBrightnessRef = useRef<number>(bootMix.singingBrightness);
   singingBrightnessRef.current = singingBrightness;
-  const [hoshoBuzzOn, setHoshoBuzzOn] = useState<boolean>(true);
+  const [hoshoBuzzOn, setHoshoBuzzOn] = useState<boolean>(boot.hoshoBuzzOn);
   const [hoshoPulse, setHoshoPulse] = useState<number>(0); // 0..5 for 6/8 feel
-  const [hoshoPattern, setHoshoPattern] = useState<HoshoPatternId>(DEFAULT_HOSHO_PATTERN);
-  const hoshoPatternRef = useRef<HoshoPatternId>(DEFAULT_HOSHO_PATTERN);
+  const [hoshoPattern, setHoshoPattern] = useState<HoshoPatternId>(boot.hoshoPattern);
+  const hoshoPatternRef = useRef<HoshoPatternId>(boot.hoshoPattern);
   hoshoPatternRef.current = hoshoPattern;
-  const [demoBpm, setDemoBpm] = useState<number>(105);
-  const [loudness, setLoudness] = useState<LoudnessMode>("max");
-  const [soloVol, setSoloVol] = useState<number>(300); // 0..400% volume dial for Solo Player Mode
+  const [demoBpm, setDemoBpm] = useState<number>(bootMix.demoBpm);
+  const [loudness, setLoudness] = useState<LoudnessMode>(bootMix.loudness);
+  const [soloVol, setSoloVol] = useState<number>(bootMix.soloVol); // 0..400% volume dial for Solo Player Mode
   // 2-Mbira Mixing Station channels (Mbira 1 = Kushaura, Mbira 2 = Kutsinhira with independent orchestra/cross-tuning, + Hosho)
-  const [kushauraVol, setKushauraVol] = useState<number>(100);
-  const [kutsinhiraVol, setKutsinhiraVol] = useState<number>(85);
-  const [hoshoVol, setHoshoVol] = useState<number>(70);
-  const [tuning2Id, setTuning2Id] = useState<string>("gandanga_mahealani");
-  const [rootPitch2, setRootPitch2] = useState<string>("A");
-  const [song2Id, setSong2Id] = useState<SongId>("mbavarira_mahealani");
-  const [linkSong2, setLinkSong2] = useState<boolean>(true);
-  const [voice1, setVoice1] = useState<InstrumentVoice>(DEFAULT_MBIRA_VOICE);
-  const [voice2, setVoice2] = useState<InstrumentVoice>(DEFAULT_MBIRA_VOICE);
+  const [kushauraVol, setKushauraVol] = useState<number>(bootMix.kushauraVol);
+  const [kutsinhiraVol, setKutsinhiraVol] = useState<number>(bootMix.kutsinhiraVol);
+  const [hoshoVol, setHoshoVol] = useState<number>(bootMix.hoshoVol);
+  const [tuning2Id, setTuning2Id] = useState<string>(bootMix.tuning2Id);
+  const [rootPitch2, setRootPitch2] = useState<string>(bootMix.rootPitch2);
+  const [song2Id, setSong2Id] = useState<SongId>(bootMix.song2Id);
+  const [linkSong2, setLinkSong2] = useState<boolean>(bootMix.linkSong2);
+  const [voice1, setVoice1] = useState<InstrumentVoice>(bootMix.voice1);
+  const [voice2, setVoice2] = useState<InstrumentVoice>(bootMix.voice2);
   const [realSamplesReady, setRealSamplesReady] = useState<boolean>(
     () => decodedRealMbiraBank.length === REAL_MBIRA_SAMPLES.length
   );
   // Orchestra Mbiras 3 & 4 (added on demand with "+ Add Mbira"): M3 · Duriro (mid), M4 · Dongonda (deep bass)
-  const [m3Added, setM3Added] = useState<boolean>(false);
-  const [m4Added, setM4Added] = useState<boolean>(false);
-  const [m3Vol, setM3Vol] = useState<number>(80);
-  const [m4Vol, setM4Vol] = useState<number>(75);
-  const [tuning3Id, setTuning3Id] = useState<string>("gandanga_mahealani");
-  const [tuning4Id, setTuning4Id] = useState<string>("gandanga_mahealani");
-  const [rootPitch3, setRootPitch3] = useState<string>("A");
-  const [rootPitch4, setRootPitch4] = useState<string>("A");
-  const [reg3, setReg3] = useState<number>(0);
-  const [reg4, setReg4] = useState<number>(0); // Dongonda tuning is already an octave lower
-  const [song3Id, setSong3Id] = useState<SongId>("mbavarira_mahealani");
-  const [song4Id, setSong4Id] = useState<SongId>("mbavarira_mahealani");
-  const [linkSong3, setLinkSong3] = useState<boolean>(true);
-  const [linkSong4, setLinkSong4] = useState<boolean>(true);
-  const [part3, setPart3] = useState<OrchestraPart>("duriro");
-  const [part4, setPart4] = useState<OrchestraPart>("dongonda");
-  const [voice3, setVoice3] = useState<InstrumentVoice>(DEFAULT_MBIRA_VOICE);
-  const [voice4, setVoice4] = useState<InstrumentVoice>(DEFAULT_MBIRA_VOICE);
+  const [m3Added, setM3Added] = useState<boolean>(bootMix.m3Added);
+  const [m4Added, setM4Added] = useState<boolean>(bootMix.m4Added);
+  const [m3Vol, setM3Vol] = useState<number>(bootMix.m3Vol);
+  const [m4Vol, setM4Vol] = useState<number>(bootMix.m4Vol);
+  const [tuning3Id, setTuning3Id] = useState<string>(bootMix.tuning3Id);
+  const [tuning4Id, setTuning4Id] = useState<string>(bootMix.tuning4Id);
+  const [rootPitch3, setRootPitch3] = useState<string>(bootMix.rootPitch3);
+  const [rootPitch4, setRootPitch4] = useState<string>(bootMix.rootPitch4);
+  const [reg3, setReg3] = useState<number>(bootMix.reg3);
+  const [reg4, setReg4] = useState<number>(bootMix.reg4); // Dongonda tuning is already an octave lower
+  const [song3Id, setSong3Id] = useState<SongId>(bootMix.song3Id);
+  const [song4Id, setSong4Id] = useState<SongId>(bootMix.song4Id);
+  const [linkSong3, setLinkSong3] = useState<boolean>(bootMix.linkSong3);
+  const [linkSong4, setLinkSong4] = useState<boolean>(bootMix.linkSong4);
+  const [part3, setPart3] = useState<OrchestraPart>(bootMix.part3);
+  const [part4, setPart4] = useState<OrchestraPart>(bootMix.part4);
+  const [voice3, setVoice3] = useState<InstrumentVoice>(bootMix.voice3);
+  const [voice4, setVoice4] = useState<InstrumentVoice>(bootMix.voice4);
   // Which mbira the interactive board (and keyboard) plays: M1..M4
-  const [focusMbira, setFocusMbira] = useState<MbiraSlot>(1);
+  const [focusMbira, setFocusMbira] = useState<MbiraSlot>(boot.focusMbira);
   // Mbiras 5 & 6 (added with "+ Add Mbira" after M3 and M4) + per-slot stereo pan for M1–M6.
-  const [extras, setExtras] = useState<Record<5 | 6, ExtraMbiraCfg>>({ 5: { ...EXTRA_DEFAULTS[5] }, 6: { ...EXTRA_DEFAULTS[6] } });
-  const extrasRef = useRef<Record<5 | 6, ExtraMbiraCfg>>({ 5: { ...EXTRA_DEFAULTS[5] }, 6: { ...EXTRA_DEFAULTS[6] } });
+  const [extras, setExtras] = useState<Record<5 | 6, ExtraMbiraCfg>>(cloneExtras(bootMix.extras));
+  const extrasRef = useRef<Record<5 | 6, ExtraMbiraCfg>>(cloneExtras(bootMix.extras));
   // Role/part for M1 & M2 (defaults Kushaura / Kutsinhira = unchanged behaviour).
-  const [part1, setPart1] = useState<OrchestraPart>("kushaura");
-  const [part2, setPart2] = useState<OrchestraPart>("kutsinhira");
-  const parts12Ref = useRef<{ p1: OrchestraPart; p2: OrchestraPart }>({ p1: "kushaura", p2: "kutsinhira" });
+  const [part1, setPart1] = useState<OrchestraPart>(bootMix.part1);
+  const [part2, setPart2] = useState<OrchestraPart>(bootMix.part2);
+  const parts12Ref = useRef<{ p1: OrchestraPart; p2: OrchestraPart }>({ p1: bootMix.part1, p2: bootMix.part2 });
   parts12Ref.current = { p1: part1, p2: part2 };
-  const [pans, setPans] = useState<Record<MbiraSlot, number>>({ ...DEFAULT_PANS });
-  const pansRef = useRef<Record<MbiraSlot, number>>({ ...DEFAULT_PANS });
+  const [pans, setPans] = useState<Record<MbiraSlot, number>>(clonePans(bootMix.pans));
+  const pansRef = useRef<Record<MbiraSlot, number>>(clonePans(bootMix.pans));
   const [extraActiveKeys, setExtraActiveKeys] = useState<Record<5 | 6, Record<string, number>>>({ 5: {}, 6: {} });
   // Variation Mixer (defaults = Core / off, so every existing song plays exactly as before)
-  const [variation, setVariation] = useState<VariationConfig>(VARIATION_DEFAULT);
-  const [variationOpen, setVariationOpen] = useState<boolean>(false);
+  const [variation, setVariation] = useState<VariationConfig>({ ...bootMix.variation });
+  const [variationOpen, setVariationOpen] = useState<boolean>(boot.variationOpen);
   const [variationCycleNow, setVariationCycleNow] = useState<number>(0);
   const [m3ActiveKeys, setM3ActiveKeys] = useState<Record<string, number>>({});
   const [m4ActiveKeys, setM4ActiveKeys] = useState<Record<string, number>>({});
-  const [appMode, setAppMode] = useState<"player" | "teacher">("teacher");
-  const [dualBoards, setDualBoards] = useState<boolean>(true);
+  const [appMode, setAppMode] = useState<"player" | "teacher">(bootMix.appMode);
+  const [dualBoards, setDualBoards] = useState<boolean>(bootMix.dualBoards);
   const [kutsinhiraActiveKeys, setKutsinhiraActiveKeys] = useState<Record<string, number>>({});
   const hoshoCacheRef = useRef<{ accent?: string; soft?: string; slap?: string; buzz?: boolean }>({});
-  const hoshoBuzzOnRef = useRef<boolean>(true);
+  const hoshoBuzzOnRef = useRef<boolean>(boot.hoshoBuzzOn);
   hoshoBuzzOnRef.current = hoshoBuzzOn;
   // Mounted preloaded <audio> element (primary) + Web Audio AudioBufferSourceNode (automatic iOS watchdog fallback)
   const songAudioElRef = useRef<HTMLAudioElement | null>(null);
@@ -3033,7 +3283,7 @@ export default function App() {
     v3: voice3,
     v4: voice4,
   };
-  const variationRef = useRef<VariationConfig>(VARIATION_DEFAULT);
+  const variationRef = useRef<VariationConfig>({ ...bootMix.variation });
   variationRef.current = variation;
   const variationSeqRef = useRef<{ cycleLen: number; labels: string[] }>({ cycleLen: 48, labels: ["Core (Standard)"] });
   const variationTargetLenRef = useRef<number>(0);
@@ -3223,6 +3473,7 @@ export default function App() {
 
   const handleFactoryReset = useCallback(() => {
     stopSongAudio();
+    clearInstrumentState("mbira");
     // Suite reference pitch (432/440/fine Hz) is a persisted global preference.
     // Factory Reset restores mix/song/tuning defaults and leaves the user's Hz unchanged.
     setLayout("22");
@@ -4453,6 +4704,17 @@ export default function App() {
     singingStyle,
     singingBrightness,
   };
+
+  useDebouncedInstrumentPersist("mbira", {
+    mix: liveSnapshotRef.current ?? bootMix,
+    clarity,
+    showLabels,
+    octaveColors,
+    hoshoBuzzOn,
+    hoshoPattern,
+    focusMbira,
+    variationOpen,
+  } satisfies PlayableMbiraPersisted);
 
   const syncHistoryCounts = () => {
     setUndoCount(undoStackRef.current.length);

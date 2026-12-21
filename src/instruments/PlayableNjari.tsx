@@ -17,6 +17,16 @@ import {
 import { resumeAudioContext, unlockAudioContext, unlockAudioFromGesture } from "../lib/audioGate";
 import { getReferenceHz, hzToNearestMidi, scaleConcertHz, useReferenceHz } from "../lib/referencePitch";
 import { PercentSlider } from "../components/PercentSlider";
+import {
+  asBoolean,
+  asEnum,
+  asId,
+  asNumber,
+  asRecord,
+  clearInstrumentState,
+  loadInstrumentState,
+  useDebouncedInstrumentPersist,
+} from "../lib/instrumentStorage";
 
 // ============================================================================
 // 1. REAL STUDIO MBIRA SAMPLES (10 verified CC0 Zimbabwean Mbira dzaVadzimu
@@ -785,42 +795,127 @@ function ToggleSwitch({
   );
 }
 
+interface NjariPersisted {
+  appMode: "player" | "teacher";
+  volumePct: number;
+  layoutId: NjariLayoutId;
+  tuningId: string;
+  rootPitch: string;
+  voice: VoiceId;
+  buzzOn: boolean;
+  showLabels: boolean;
+  songId: NjariSongId;
+  bpm: number;
+  m1On: boolean;
+  m1Vol: number;
+  m1Voice: VoiceId;
+  m2On: boolean;
+  m2Vol: number;
+  m2Voice: VoiceId;
+  hoshoOn: boolean;
+  hoshoVol: number;
+  useHtmlAudioBackup: boolean;
+  crossPresetId: string;
+  showBoth: boolean;
+  bothLayout: "auto" | "side" | "stacked";
+}
+
+const NJARI_FACTORY: NjariPersisted = {
+  appMode: "player",
+  volumePct: 300,
+  layoutId: "mashoko29",
+  tuningId: "njari_standard",
+  rootPitch: "D",
+  voice: "real_njari",
+  buzzOn: true,
+  showLabels: true,
+  songId: "chemutengure",
+  bpm: 112,
+  m1On: true,
+  m1Vol: 95,
+  m1Voice: "real_njari",
+  m2On: true,
+  m2Vol: 80,
+  m2Voice: "real_njari",
+  hoshoOn: true,
+  hoshoVol: 65,
+  useHtmlAudioBackup: false,
+  crossPresetId: "same",
+  showBoth: true,
+  bothLayout: "auto",
+};
+
+const NJARI_TUNING_IDS = TUNINGS.map((t) => t.id);
+const NJARI_ROOTS = ROOT_OPTIONS.map((r) => r.value);
+const NJARI_SONG_IDS = Object.keys(NJARI_SONGS);
+const NJARI_VOICES: VoiceId[] = ["real_njari", "timbila", "warm_synth"];
+
+function sanitizeNjariState(raw: unknown): NjariPersisted {
+  const rec = asRecord(raw);
+  if (!rec) return { ...NJARI_FACTORY };
+  return {
+    appMode: asEnum(rec.appMode, ["player", "teacher"] as const, NJARI_FACTORY.appMode),
+    volumePct: asNumber(rec.volumePct, NJARI_FACTORY.volumePct, 0, 400),
+    layoutId: asEnum(rec.layoutId, ["mashoko29", "makonde32"] as const, NJARI_FACTORY.layoutId),
+    tuningId: asId(rec.tuningId, NJARI_TUNING_IDS, NJARI_FACTORY.tuningId),
+    rootPitch: asId(rec.rootPitch, NJARI_ROOTS, NJARI_FACTORY.rootPitch),
+    voice: asEnum(rec.voice, NJARI_VOICES, NJARI_FACTORY.voice),
+    buzzOn: asBoolean(rec.buzzOn, NJARI_FACTORY.buzzOn),
+    showLabels: asBoolean(rec.showLabels, NJARI_FACTORY.showLabels),
+    songId: asId(rec.songId, NJARI_SONG_IDS, NJARI_FACTORY.songId) as NjariSongId,
+    bpm: asNumber(rec.bpm, NJARI_FACTORY.bpm, 40, 200),
+    m1On: asBoolean(rec.m1On, NJARI_FACTORY.m1On),
+    m1Vol: asNumber(rec.m1Vol, NJARI_FACTORY.m1Vol, 0, 400),
+    m1Voice: asEnum(rec.m1Voice, NJARI_VOICES, NJARI_FACTORY.m1Voice),
+    m2On: asBoolean(rec.m2On, NJARI_FACTORY.m2On),
+    m2Vol: asNumber(rec.m2Vol, NJARI_FACTORY.m2Vol, 0, 400),
+    m2Voice: asEnum(rec.m2Voice, NJARI_VOICES, NJARI_FACTORY.m2Voice),
+    hoshoOn: asBoolean(rec.hoshoOn, NJARI_FACTORY.hoshoOn),
+    hoshoVol: asNumber(rec.hoshoVol, NJARI_FACTORY.hoshoVol, 0, 400),
+    useHtmlAudioBackup: asBoolean(rec.useHtmlAudioBackup, NJARI_FACTORY.useHtmlAudioBackup),
+    crossPresetId: typeof rec.crossPresetId === "string" && rec.crossPresetId ? rec.crossPresetId : NJARI_FACTORY.crossPresetId,
+    showBoth: asBoolean(rec.showBoth, NJARI_FACTORY.showBoth),
+    bothLayout: asEnum(rec.bothLayout, ["auto", "side", "stacked"] as const, NJARI_FACTORY.bothLayout),
+  };
+}
+
 export default function App() {
   const theme = useGrokTheme();
   const referenceHz = useReferenceHz();
+  const [boot] = useState<NjariPersisted>(() => loadInstrumentState("njari", { ...NJARI_FACTORY }, sanitizeNjariState));
 
   // --- Core Player State (opens in clean Solo Player Mode, Volume 300%) ---
-  const [appMode, setAppMode] = useState<"player" | "teacher">("player");
+  const [appMode, setAppMode] = useState<"player" | "teacher">(boot.appMode);
   const [sidewaysMode, setSidewaysMode] = useState<boolean>(false);
-  const [volumePct, setVolumePct] = useState<number>(300); // 0–400%, starting at 300%
-  const [layoutId, setLayoutId] = useState<NjariLayoutId>("mashoko29");
-  const [tuningId, setTuningId] = useState<string>("njari_standard");
-  const [rootPitch, setRootPitch] = useState<string>("D");
-  const [voice, setVoice] = useState<VoiceId>("real_njari");
-  const [buzzOn, setBuzzOn] = useState<boolean>(true);
-  const [showLabels, setShowLabels] = useState<boolean>(true);
+  const [volumePct, setVolumePct] = useState<number>(boot.volumePct); // 0–400%, starting at 300%
+  const [layoutId, setLayoutId] = useState<NjariLayoutId>(boot.layoutId);
+  const [tuningId, setTuningId] = useState<string>(boot.tuningId);
+  const [rootPitch, setRootPitch] = useState<string>(boot.rootPitch);
+  const [voice, setVoice] = useState<VoiceId>(boot.voice);
+  const [buzzOn, setBuzzOn] = useState<boolean>(boot.buzzOn);
+  const [showLabels, setShowLabels] = useState<boolean>(boot.showLabels);
   const [lastPlayed, setLastPlayed] = useState<string>("Tap any upper or lower key to play");
   const [activeKeys, setActiveKeys] = useState<Record<string, number>>({});
   const [samplesReadyCount, setSamplesReadyCount] = useState<number>(0);
 
   // --- Teacher & Mixing Station State ---
-  const [songId, setSongId] = useState<NjariSongId>("chemutengure");
-  const [bpm, setBpm] = useState<number>(112);
+  const [songId, setSongId] = useState<NjariSongId>(boot.songId);
+  const [bpm, setBpm] = useState<number>(boot.bpm);
   const [isPlaying, setIsPlaying] = useState<boolean>(false);
   const [currentPulse, setCurrentPulse] = useState<number>(-1);
-  const [m1On, setM1On] = useState<boolean>(true);
-  const [m1Vol, setM1Vol] = useState<number>(95);
-  const [m1Voice, setM1Voice] = useState<VoiceId>("real_njari");
-  const [m2On, setM2On] = useState<boolean>(true);
-  const [m2Vol, setM2Vol] = useState<number>(80);
-  const [m2Voice, setM2Voice] = useState<VoiceId>("real_njari");
-  const [hoshoOn, setHoshoOn] = useState<boolean>(true);
-  const [hoshoVol, setHoshoVol] = useState<number>(65);
-  const [useHtmlAudioBackup, setUseHtmlAudioBackup] = useState<boolean>(false);
-  const [crossPresetId, setCrossPresetId] = useState<string>("same");
+  const [m1On, setM1On] = useState<boolean>(boot.m1On);
+  const [m1Vol, setM1Vol] = useState<number>(boot.m1Vol);
+  const [m1Voice, setM1Voice] = useState<VoiceId>(boot.m1Voice);
+  const [m2On, setM2On] = useState<boolean>(boot.m2On);
+  const [m2Vol, setM2Vol] = useState<number>(boot.m2Vol);
+  const [m2Voice, setM2Voice] = useState<VoiceId>(boot.m2Voice);
+  const [hoshoOn, setHoshoOn] = useState<boolean>(boot.hoshoOn);
+  const [hoshoVol, setHoshoVol] = useState<number>(boot.hoshoVol);
+  const [useHtmlAudioBackup, setUseHtmlAudioBackup] = useState<boolean>(boot.useHtmlAudioBackup);
+  const [crossPresetId, setCrossPresetId] = useState<string>(boot.crossPresetId);
   // Dual-board teaching view: show Njari 1 (Kushaura) and Njari 2 (Kutsinhira) boards together
-  const [showBoth, setShowBoth] = useState<boolean>(true);
-  const [bothLayout, setBothLayout] = useState<"auto" | "side" | "stacked">("auto");
+  const [showBoth, setShowBoth] = useState<boolean>(boot.showBoth);
+  const [bothLayout, setBothLayout] = useState<"auto" | "side" | "stacked">(boot.bothLayout);
   const [activeN1, setActiveN1] = useState<Record<string, number>>({});
   const [activeN2, setActiveN2] = useState<Record<string, number>>({});
 
@@ -1436,9 +1531,35 @@ export default function App() {
     return () => window.removeEventListener("keydown", onKeyDown);
   }, [keys, playKey]);
 
+  useDebouncedInstrumentPersist("njari", {
+    appMode,
+    volumePct,
+    layoutId,
+    tuningId,
+    rootPitch,
+    voice,
+    buzzOn,
+    showLabels,
+    songId,
+    bpm,
+    m1On,
+    m1Vol,
+    m1Voice,
+    m2On,
+    m2Vol,
+    m2Voice,
+    hoshoOn,
+    hoshoVol,
+    useHtmlAudioBackup,
+    crossPresetId,
+    showBoth,
+    bothLayout,
+  } satisfies NjariPersisted);
+
   // --- Factory Reset ---
   const handleFactoryReset = useCallback(() => {
     stopPlayback();
+    clearInstrumentState("njari");
     setAppMode("player");
     setSidewaysMode(false);
     setVolumePct(300);

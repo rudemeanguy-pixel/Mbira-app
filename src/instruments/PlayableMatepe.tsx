@@ -17,6 +17,16 @@ import {
 import { resumeAudioContext, unlockAudioContext, unlockAudioFromGesture } from "../lib/audioGate";
 import { getReferenceHz, scaleConcertHz, useReferenceHz } from "../lib/referencePitch";
 import { PercentSlider } from "../components/PercentSlider";
+import {
+  asBoolean,
+  asEnum,
+  asId,
+  asNumber,
+  asRecord,
+  clearInstrumentState,
+  loadInstrumentState,
+  useDebouncedInstrumentPersist,
+} from "../lib/instrumentStorage";
 
 // ============================================================================
 // AUTHENTIC MATEPE / MADHEBHE / HERA TUNINGS & KEY LAYOUT
@@ -697,34 +707,116 @@ function SlideSwitch(props: {
 // MAIN PLAYABLE MATEPE MBIRA COMPONENT
 // ============================================================================
 
+interface MatepePersisted {
+  appMode: "player" | "teacher";
+  masterVol: number;
+  layoutMode: LayoutMode;
+  tuningId: string;
+  rootPitch: string;
+  voice1: VoiceId;
+  traditionalCents: boolean;
+  buzzOn: boolean;
+  showNoteNames: boolean;
+  songId: SongId;
+  phraseFilter: number;
+  bpm: number;
+  m1On: boolean;
+  m1Vol: number;
+  m2On: boolean;
+  m2Vol: number;
+  hoshoOn: boolean;
+  hoshoVol: number;
+  voice2: VoiceId;
+  tuning2Id: string;
+  rootPitch2: string;
+}
+
+const MATEPE_FACTORY: MatepePersisted = {
+  appMode: "player",
+  masterVol: 300,
+  layoutMode: "matepe26",
+  tuningId: "matepe_tracey",
+  rootPitch: "D",
+  voice1: "matepe_deze",
+  traditionalCents: true,
+  buzzOn: true,
+  showNoteNames: true,
+  songId: "siti",
+  phraseFilter: 0,
+  bpm: 118,
+  m1On: true,
+  m1Vol: 100,
+  m2On: true,
+  m2Vol: 85,
+  hoshoOn: true,
+  hoshoVol: 70,
+  voice2: "matepe_deze",
+  tuning2Id: "matepe_tracey",
+  rootPitch2: "D",
+};
+
+const MATEPE_TUNING_IDS = TUNINGS.map((t) => t.id);
+const MATEPE_ROOTS = ROOT_OPTIONS.map((r) => r.value);
+const MATEPE_SONG_IDS = Object.keys(MATEPE_SONGS);
+const MATEPE_VOICES: VoiceId[] = ["matepe_deze", "timbila", "classic_mbira", "analog_synth"];
+
+function sanitizeMatepeState(raw: unknown): MatepePersisted {
+  const rec = asRecord(raw);
+  if (!rec) return { ...MATEPE_FACTORY };
+  return {
+    appMode: asEnum(rec.appMode, ["player", "teacher"] as const, MATEPE_FACTORY.appMode),
+    masterVol: asNumber(rec.masterVol, MATEPE_FACTORY.masterVol, 0, 400),
+    layoutMode: asEnum(rec.layoutMode, ["matepe26", "hera29"] as const, MATEPE_FACTORY.layoutMode),
+    tuningId: asId(rec.tuningId, MATEPE_TUNING_IDS, MATEPE_FACTORY.tuningId),
+    rootPitch: asId(rec.rootPitch, MATEPE_ROOTS, MATEPE_FACTORY.rootPitch),
+    voice1: asEnum(rec.voice1, MATEPE_VOICES, MATEPE_FACTORY.voice1),
+    traditionalCents: asBoolean(rec.traditionalCents, MATEPE_FACTORY.traditionalCents),
+    buzzOn: asBoolean(rec.buzzOn, MATEPE_FACTORY.buzzOn),
+    showNoteNames: asBoolean(rec.showNoteNames, MATEPE_FACTORY.showNoteNames),
+    songId: asId(rec.songId, MATEPE_SONG_IDS, MATEPE_FACTORY.songId) as SongId,
+    phraseFilter: asNumber(rec.phraseFilter, MATEPE_FACTORY.phraseFilter, 0, 8),
+    bpm: asNumber(rec.bpm, MATEPE_FACTORY.bpm, 40, 200),
+    m1On: asBoolean(rec.m1On, MATEPE_FACTORY.m1On),
+    m1Vol: asNumber(rec.m1Vol, MATEPE_FACTORY.m1Vol, 0, 400),
+    m2On: asBoolean(rec.m2On, MATEPE_FACTORY.m2On),
+    m2Vol: asNumber(rec.m2Vol, MATEPE_FACTORY.m2Vol, 0, 400),
+    hoshoOn: asBoolean(rec.hoshoOn, MATEPE_FACTORY.hoshoOn),
+    hoshoVol: asNumber(rec.hoshoVol, MATEPE_FACTORY.hoshoVol, 0, 400),
+    voice2: asEnum(rec.voice2, MATEPE_VOICES, MATEPE_FACTORY.voice2),
+    tuning2Id: asId(rec.tuning2Id, MATEPE_TUNING_IDS, MATEPE_FACTORY.tuning2Id),
+    rootPitch2: asId(rec.rootPitch2, MATEPE_ROOTS, MATEPE_FACTORY.rootPitch2),
+  };
+}
+
 export default function PlayableMatepeMbira() {
   const theme = useGrokTheme();
   const referenceHz = useReferenceHz();
+  const [boot] = useState<MatepePersisted>(() => loadInstrumentState("matepe", { ...MATEPE_FACTORY }, sanitizeMatepeState));
 
-  const [appMode, setAppMode] = useState<"player" | "teacher">("player");
+  const [appMode, setAppMode] = useState<"player" | "teacher">(boot.appMode);
   const [sidewaysMode, setSidewaysMode] = useState<boolean>(false);
-  const [masterVol, setMasterVol] = useState<number>(300);
+  const [masterVol, setMasterVol] = useState<number>(boot.masterVol);
 
-  const [layoutMode, setLayoutMode] = useState<LayoutMode>("matepe26");
-  const [tuningId, setTuningId] = useState<string>("matepe_tracey");
-  const [rootPitch, setRootPitch] = useState<string>("D");
-  const [voice1, setVoice1] = useState<VoiceId>("matepe_deze");
-  const [traditionalCents, setTraditionalCents] = useState<boolean>(true);
-  const [buzzOn, setBuzzOn] = useState<boolean>(true);
-  const [showNoteNames, setShowNoteNames] = useState<boolean>(true);
+  const [layoutMode, setLayoutMode] = useState<LayoutMode>(boot.layoutMode);
+  const [tuningId, setTuningId] = useState<string>(boot.tuningId);
+  const [rootPitch, setRootPitch] = useState<string>(boot.rootPitch);
+  const [voice1, setVoice1] = useState<VoiceId>(boot.voice1);
+  const [traditionalCents, setTraditionalCents] = useState<boolean>(boot.traditionalCents);
+  const [buzzOn, setBuzzOn] = useState<boolean>(boot.buzzOn);
+  const [showNoteNames, setShowNoteNames] = useState<boolean>(boot.showNoteNames);
 
-  const [songId, setSongId] = useState<SongId>("siti");
-  const [phraseFilter, setPhraseFilter] = useState<number>(0);
-  const [bpm, setBpm] = useState<number>(118);
-  const [m1On, setM1On] = useState<boolean>(true);
-  const [m1Vol, setM1Vol] = useState<number>(100);
-  const [m2On, setM2On] = useState<boolean>(true);
-  const [m2Vol, setM2Vol] = useState<number>(85);
-  const [hoshoOn, setHoshoOn] = useState<boolean>(true);
-  const [hoshoVol, setHoshoVol] = useState<number>(70);
-  const [voice2, setVoice2] = useState<VoiceId>("matepe_deze");
-  const [tuning2Id, setTuning2Id] = useState<string>("matepe_tracey");
-  const [rootPitch2, setRootPitch2] = useState<string>("D");
+  const [songId, setSongId] = useState<SongId>(boot.songId);
+  const [phraseFilter, setPhraseFilter] = useState<number>(boot.phraseFilter);
+  const [bpm, setBpm] = useState<number>(boot.bpm);
+  const [m1On, setM1On] = useState<boolean>(boot.m1On);
+  const [m1Vol, setM1Vol] = useState<number>(boot.m1Vol);
+  const [m2On, setM2On] = useState<boolean>(boot.m2On);
+  const [m2Vol, setM2Vol] = useState<number>(boot.m2Vol);
+  const [hoshoOn, setHoshoOn] = useState<boolean>(boot.hoshoOn);
+  const [hoshoVol, setHoshoVol] = useState<number>(boot.hoshoVol);
+  const [voice2, setVoice2] = useState<VoiceId>(boot.voice2);
+  const [tuning2Id, setTuning2Id] = useState<string>(boot.tuning2Id);
+  const [rootPitch2, setRootPitch2] = useState<string>(boot.rootPitch2);
 
   const [groovePlaying, setGroovePlaying] = useState<boolean>(false);
   const [hoshoSoloOn, setHoshoSoloOn] = useState<boolean>(false);
@@ -1145,8 +1237,33 @@ export default function PlayableMatepeMbira() {
     };
   }, [stopGroove]);
 
+  useDebouncedInstrumentPersist("matepe", {
+    appMode,
+    masterVol,
+    layoutMode,
+    tuningId,
+    rootPitch,
+    voice1,
+    traditionalCents,
+    buzzOn,
+    showNoteNames,
+    songId,
+    phraseFilter,
+    bpm,
+    m1On,
+    m1Vol,
+    m2On,
+    m2Vol,
+    hoshoOn,
+    hoshoVol,
+    voice2,
+    tuning2Id,
+    rootPitch2,
+  } satisfies MatepePersisted);
+
   const handleFactoryReset = useCallback(() => {
     stopGroove();
+    clearInstrumentState("matepe");
     setHoshoSoloOn(false);
     setAppMode("player");
     setSidewaysMode(false);
