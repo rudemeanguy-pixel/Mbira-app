@@ -12,6 +12,7 @@ import {
   type SyntheticEvent,
 } from "grok/canvas";
 import { resumeAudioContext, unlockAudioContext, unlockAudioFromGesture } from "../lib/audioGate";
+import { PercentSlider } from "../components/PercentSlider";
 
 type LoudnessMode = "normal" | "loud" | "max";
 type VoiceId = "kamele" | "donso" | "kora" | "guitar" | "synth";
@@ -128,6 +129,113 @@ const STAGE_OPTIONS: Array<{ value: StageId; label: string }> = [
 ];
 
 const SHORTCUTS = ["1", "2", "3", "4", "5", "6", "7", "8", "9", "0", "-", "="];
+
+interface StudyVideo {
+  title: string;
+  channel: string;
+  url: string;
+  note: string;
+}
+
+interface StudyPiece {
+  id: string;
+  heading: string;
+  intro: string;
+  videos: StudyVideo[];
+}
+
+const STUDY_PIECES: StudyPiece[] = [
+  {
+    id: "yiriba",
+    heading: "Yiriba / Jiriba (Bobo-Dioulasso)",
+    intro:
+      "Pentatonic Jula tradition from Bobo-Dioulasso, Burkina Faso. “Yiriba” / “Jiriba” is commonly glossed as “big tree,” a song celebrating the resilience and wisdom of elders.",
+    videos: [
+      {
+        title: "German woman playing the Ngoni in Burkina Faso (Jiriba Rhythm)",
+        channel: "Belleville Ngoni",
+        url: "https://www.youtube.com/watch?v=2zvxkVW8hlo",
+        note: "10-minute Kamele Ngoni session filmed in Bobo-Dioulasso with ngoni teacher Adama Diabate; great for hearing the core Jiriba bass-and-treble groove pocket, steady cycle, and teacher/student phrasing.",
+      },
+      {
+        title: "Dramane Kone and Rob Usher playing the N'goni Yiriba rhythm from Burkina Faso and improvisation",
+        channel: "djembebalafon",
+        url: "https://www.youtube.com/watch?v=WwkLe6Keo9U",
+        note: "Burkina Faso Kamele Ngoni Yiriba groove with live melodic improvisation over the core pentatonic pattern.",
+      },
+      {
+        title: "Sali Diabate's Afro Faso rehearsing Yiriba",
+        channel: "Yacou Konate",
+        url: "https://music.youtube.com/watch?v=qEFPZ1H71Fc",
+        note: "Bobo-Dioulasso Jula ensemble on balafons, djembes, dundun, and bara; ideal for hearing how the Bobo balafon melody and percussion pocket interlock with Yiriba's ngoni phrasing.",
+      },
+      {
+        title: 'Yiriba, a "Ngoni song" played on the Kora',
+        channel: "Albert Distelbrink",
+        url: "https://www.youtube.com/watch?v=1x9u97yAmPc",
+        note: 'Pentatonic interpretation of Yiriba ("big tree", celebrating the resilience and wisdom of elders) showing the core melody clearly stripped down to plucked harp-lute lines.',
+      },
+      {
+        title: "MORIBAYA - Yiriba live concert, balafon african music",
+        channel: "Moribaya",
+        url: "https://www.youtube.com/watch?v=mgUJXLficPg",
+        note: "Full-length live balafon and percussion arrangement of Yiriba showing song form, dynamics, and breaks.",
+      },
+    ],
+  },
+  {
+    id: "sinte",
+    heading: "Sinte Konofe (Sin Té Kono Fè)",
+    intro:
+      "Foundational pentatonic Bambara/Dioula balafon and Kamele Ngoni piece from Burkina Faso / Mali. The proverb means “Birds have no breasts, yet God/Nature feeds their young.”",
+    videos: [
+      {
+        title: "4 -Ngoni Tutorial Beginners : Sinte Konofe by Alex Wielemans",
+        channel: "Wassolon Groove",
+        url: "https://www.youtube.com/watch?v=gC8ddYRHw8M",
+        note: "12:39 beginner Kamele Ngoni tutorial (Wassolon Groove) with tuning at 2:02, pattern explanations at 2:34, and slow play-along at 10:22.",
+      },
+      {
+        title: "Sinte Konofe - Fina Ahimsa & Dominique Zuniga | Kamele Ngoni + Calabash",
+        channel: "Fina Ahimsa",
+        url: "https://www.youtube.com/watch?v=feijauIcUMY",
+        note: "Clean bass Kamele Ngoni + calabash duet showing the core groove pocket.",
+      },
+      {
+        title: "PaPa GoNi @ TukaTuka 2016 - Sinte Konofe - XXL with guests!",
+        channel: "PaPa GoNi",
+        url: "https://www.youtube.com/watch?v=3WNaQcJoJJY",
+        note: "16-minute live ensemble with dual ngonis, balafon (Paul Nas), and djembe showing full-band phrasing and solos.",
+      },
+      {
+        title: "Sinté Könöfè - Balafon, Djembe & Bass Drums from Burkina Faso",
+        channel: "World Beat 101",
+        url: "https://www.youtube.com/watch?v=c6O2d7hrvaw",
+        note: 'Salif "Malima" Kone playing the traditional Burkina Faso pentatonic balafon, djembe, and bass drum foundation.',
+      },
+      {
+        title: '"Sinte Kono fè", a pentatonic Bala and Ngoni song; interpretation on the heptatonic Kora',
+        channel: "Albert Distelbrink",
+        url: "https://www.youtube.com/watch?v=eC-vTerVdlM",
+        note: "Albert Distelbrink's stripped-down plucked arrangement highlighting the core pentatonic melody.",
+      },
+    ],
+  },
+  {
+    id: "bobo-solo",
+    heading: "Bobo-Dioulasso Solo & Improvisation",
+    intro:
+      "Solo Kamele Ngoni playing from Bobo-Dioulasso, for studying phrasing, touch, and improvisation outside a single named cycle.",
+    videos: [
+      {
+        title: "Salutation de Bobo-Dioulasso ! N'goni fola Aboubakar Traoré",
+        channel: "Balima",
+        url: "https://www.youtube.com/watch?v=dkJOD4VjFeo",
+        note: '2:42 solo Kamele Ngoni improvisation from Bobo-Dioulasso by Aboubakar Traoré ("Petite improvisation juste en passant", aboubakartraore.net); great for studying solo Bobo-Dioulasso ngoni phrasing, touch, and improvisation.',
+      },
+    ],
+  },
+];
 
 function st(lead: number[], accomp: number[], perc: 0 | 1 | 2): GrooveStep {
   return { lead, accomp, perc };
@@ -805,6 +913,7 @@ export default function App() {
   const [audioStatus, setAudioStatus] = useState<string>("");
   const [preparedUrl, setPreparedUrl] = useState<string>("");
   const [viewport, setViewport] = useState<{ w: number; h: number }>({ w: 800, h: 600 });
+  const [studyOpen, setStudyOpen] = useState<boolean>(false);
 
   const audioCtxRef = useRef<AudioContext | null>(null);
   const playSessionRef = useRef(0);
@@ -1595,7 +1704,7 @@ export default function App() {
             >
               <div>
                 <div style={{ fontWeight: 800, color: "#D97706", marginBottom: 6 }}>Ngoni 1 · Lead · {leadVol}%</div>
-                <input type="range" min={0} max={100} value={leadVol} onChange={(e) => setMix(parseInt(e.currentTarget.value, 10), accompVol, percVol)} style={{ width: "100%" }} />
+                <PercentSlider aria-label="Ngoni 1 Lead volume" min={0} max={100} value={leadVol} onChange={(next) => setMix(next, accompVol, percVol)} accentColor="#D97706" />
                 <Select label="String Layout" value={layout} onChange={(v: string) => setLayout(v as LayoutId)} options={LAYOUT_OPTIONS} />
                 <Select label="Ngoni 1 Tuning" value={tuningId} onChange={(v: string) => setTuningId(v)} options={TUNINGS.map((t) => ({ value: t.id, label: t.label }))} />
                 <Select label="Ngoni 1 Root" value={rootPitch} onChange={(v: string) => setRootPitch(v)} options={ROOT_OPTIONS} />
@@ -1603,7 +1712,7 @@ export default function App() {
               </div>
               <div>
                 <div style={{ fontWeight: 800, color: "#A855F7", marginBottom: 6 }}>Ngoni 2 · Accompaniment · {accompVol}%</div>
-                <input type="range" min={0} max={100} value={accompVol} onChange={(e) => setMix(leadVol, parseInt(e.currentTarget.value, 10), percVol)} style={{ width: "100%" }} />
+                <PercentSlider aria-label="Ngoni 2 Accompaniment volume" min={0} max={100} value={accompVol} onChange={(next) => setMix(leadVol, next, percVol)} accentColor="#A855F7" />
                 <Select
                   label="Ngoni 2 Groove (cross-tuning interlock)"
                   value={linkGroove2 ? "__link" : groove2Id}
@@ -1625,7 +1734,7 @@ export default function App() {
               </div>
               <div>
                 <div style={{ fontWeight: 800, color: theme.text.primary, marginBottom: 6 }}>Calabash / Djembe · {percVol}%</div>
-                <input type="range" min={0} max={100} value={percVol} onChange={(e) => setMix(leadVol, accompVol, parseInt(e.currentTarget.value, 10))} style={{ width: "100%" }} />
+                <PercentSlider aria-label="Calabash Djembe volume" min={0} max={100} value={percVol} onChange={(next) => setMix(leadVol, accompVol, next)} accentColor="#10B981" />
                 <div style={{ display: "flex", gap: 6, flexWrap: "wrap", marginTop: 10 }}>
                   <button type="button" onClick={() => setDualBoards(true)} style={btn(dualBoards, "#7C3AED", "#A855F7")}>
                     2 Separate Ngonis
@@ -1646,6 +1755,69 @@ export default function App() {
 
         <div style={{ color: theme.text.secondary, fontSize: 13, marginTop: 10 }}>
           Strings alternate between the left hand (L) and right hand (R), with the lowest bass string in the center. Tap the bars or press keys 1 2 3 4 5 6 7 8 9 0 - = on a keyboard.
+        </div>
+      </Section>
+
+      <Section>
+        <div
+          style={{
+            borderRadius: 12,
+            background: theme.bg.elevated,
+            border: "1px solid " + theme.border.subtle,
+            overflow: "hidden",
+          }}
+        >
+          <button
+            type="button"
+            aria-expanded={studyOpen}
+            onClick={() => setStudyOpen((open) => !open)}
+            style={{
+              width: "100%",
+              display: "flex",
+              alignItems: "center",
+              justifyContent: "space-between",
+              gap: 10,
+              padding: "10px 12px",
+              border: "none",
+              background: "transparent",
+              color: theme.text.primary,
+              fontSize: 14,
+              fontWeight: 800,
+              cursor: "pointer",
+              textAlign: "left",
+            }}
+          >
+            <span>Study References: Yiriba / Jiriba · Sinte Konofe · Bobo-Dioulasso Solo</span>
+            <span style={{ color: theme.text.secondary, fontSize: 12, fontWeight: 700 }}>
+              {studyOpen ? "Hide" : "Show"}
+            </span>
+          </button>
+          {studyOpen && (
+            <div style={{ padding: "0 12px 12px", display: "grid", gap: 14 }}>
+              {STUDY_PIECES.map((piece) => (
+                <div key={piece.id}>
+                  <div style={{ fontSize: 13, fontWeight: 800, color: "#D97706", marginBottom: 4 }}>{piece.heading}</div>
+                  <div style={{ color: theme.text.secondary, fontSize: 12.5, lineHeight: 1.45, marginBottom: 8 }}>{piece.intro}</div>
+                  <ol style={{ margin: 0, paddingLeft: 18, display: "grid", gap: 8 }}>
+                    {piece.videos.map((video) => (
+                      <li key={video.url} style={{ color: theme.text.primary, fontSize: 13, lineHeight: 1.45 }}>
+                        <a
+                          href={video.url}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          style={{ color: "#F59E0B", fontWeight: 800, textDecoration: "underline" }}
+                        >
+                          {video.title}
+                        </a>
+                        <div style={{ color: theme.text.secondary, fontSize: 12, marginTop: 2 }}>Channel: {video.channel}</div>
+                        <div style={{ color: theme.text.secondary, fontSize: 12.5, marginTop: 2 }}>{video.note}</div>
+                      </li>
+                    ))}
+                  </ol>
+                </div>
+              ))}
+            </div>
+          )}
         </div>
       </Section>
     </Page>

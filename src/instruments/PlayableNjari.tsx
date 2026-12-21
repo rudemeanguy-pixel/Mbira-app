@@ -15,6 +15,7 @@ import {
   type ChangeEvent,
 } from "grok/canvas";
 import { resumeAudioContext, unlockAudioContext, unlockAudioFromGesture } from "../lib/audioGate";
+import { PercentSlider } from "../components/PercentSlider";
 
 // ============================================================================
 // 1. REAL STUDIO MBIRA SAMPLES (10 verified CC0 Zimbabwean Mbira dzaVadzimu
@@ -1892,14 +1893,15 @@ export default function App() {
           >
             −
           </button>
-          <input
-            type="range"
+          <PercentSlider
+            aria-label="Volume"
             min={0}
             max={400}
             step={5}
             value={volumePct}
-            onChange={(e: ChangeEvent<HTMLInputElement>) => setVolumePct(Number(e.target.value))}
-            style={{ width: 105, accentColor: "#F59E0B" }}
+            onChange={setVolumePct}
+            accentColor="#F59E0B"
+            height={88}
           />
           <button
             type="button"
@@ -2166,13 +2168,13 @@ export default function App() {
                   <ToggleSwitch checked={m1On} onChange={setM1On} accent="#F59E0B" label="M1 Kushaura" />
                 </div>
                 <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
-                  <input
-                    type="range"
+                  <PercentSlider
+                    aria-label="M1 Kushaura volume"
                     min={0}
                     max={100}
                     value={m1Vol}
-                    onChange={(e: ChangeEvent<HTMLInputElement>) => setM1Vol(Number(e.target.value))}
-                    style={{ flex: 1, accentColor: "#F59E0B" }}
+                    onChange={setM1Vol}
+                    accentColor="#F59E0B"
                   />
                   <span style={{ fontSize: 12, fontWeight: 700, minWidth: 34 }}>{m1Vol}%</span>
                 </div>
@@ -2201,13 +2203,13 @@ export default function App() {
                   <ToggleSwitch checked={m2On} onChange={setM2On} accent="#06B6D4" label="M2 Kutsinhira" />
                 </div>
                 <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
-                  <input
-                    type="range"
+                  <PercentSlider
+                    aria-label="M2 Kutsinhira volume"
                     min={0}
                     max={100}
                     value={m2Vol}
-                    onChange={(e: ChangeEvent<HTMLInputElement>) => setM2Vol(Number(e.target.value))}
-                    style={{ flex: 1, accentColor: "#06B6D4" }}
+                    onChange={setM2Vol}
+                    accentColor="#06B6D4"
                   />
                   <span style={{ fontSize: 12, fontWeight: 700, minWidth: 34 }}>{m2Vol}%</span>
                 </div>
@@ -2236,13 +2238,13 @@ export default function App() {
                   <ToggleSwitch checked={hoshoOn} onChange={setHoshoOn} accent="#10B981" label="Hosho" />
                 </div>
                 <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
-                  <input
-                    type="range"
+                  <PercentSlider
+                    aria-label="Hosho volume"
                     min={0}
                     max={100}
                     value={hoshoVol}
-                    onChange={(e: ChangeEvent<HTMLInputElement>) => setHoshoVol(Number(e.target.value))}
-                    style={{ flex: 1, accentColor: "#10B981" }}
+                    onChange={setHoshoVol}
+                    accentColor="#10B981"
                   />
                   <span style={{ fontSize: 12, fontWeight: 700, minWidth: 34 }}>{hoshoVol}%</span>
                 </div>

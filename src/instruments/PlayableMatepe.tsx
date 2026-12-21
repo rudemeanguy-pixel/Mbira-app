@@ -15,6 +15,7 @@ import {
   type SyntheticEvent,
 } from "grok/canvas";
 import { resumeAudioContext, unlockAudioContext, unlockAudioFromGesture } from "../lib/audioGate";
+import { PercentSlider } from "../components/PercentSlider";
 
 // ============================================================================
 // AUTHENTIC MATEPE / MADHEBHE / HERA TUNINGS & KEY LAYOUT
@@ -1608,14 +1609,15 @@ export default function PlayableMatepeMbira() {
         >
           −
         </button>
-        <input
-          type="range"
+        <PercentSlider
+          aria-label="Volume"
           min={0}
           max={400}
           step={5}
           value={masterVol}
-          onChange={(e: ChangeEvent<HTMLInputElement>) => setMasterVol(Number(e.target.value))}
-          style={{ flex: 1, accentColor: "#D97706", cursor: "pointer" }}
+          onChange={setMasterVol}
+          accentColor="#D97706"
+          height={88}
         />
         <button
           type="button"
@@ -1860,14 +1862,14 @@ export default function PlayableMatepeMbira() {
                   <SlideSwitch checked={m1On} onChange={setM1On} accentColor="#D97706" label="Toggle M1 Kushaura" />
                 </div>
                 <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
-                  <input
-                    type="range"
+                  <PercentSlider
+                    aria-label="M1 Kushaura volume"
                     min={0}
                     max={100}
                     value={m1Vol}
                     disabled={!m1On}
-                    onChange={(e: ChangeEvent<HTMLInputElement>) => setM1Vol(Number(e.target.value))}
-                    style={{ flex: 1, accentColor: "#D97706", cursor: "pointer" }}
+                    onChange={setM1Vol}
+                    accentColor="#D97706"
                   />
                   <span style={{ fontSize: 12, fontWeight: 700, minWidth: 36, textAlign: "right" }}>
                     {m1On ? String(m1Vol) + "%" : "OFF"}
@@ -1899,14 +1901,14 @@ export default function PlayableMatepeMbira() {
                   <SlideSwitch checked={m2On} onChange={setM2On} accentColor="#0891B2" label="Toggle M2 Kutsinhira" />
                 </div>
                 <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
-                  <input
-                    type="range"
+                  <PercentSlider
+                    aria-label="M2 Kutsinhira volume"
                     min={0}
                     max={100}
                     value={m2Vol}
                     disabled={!m2On}
-                    onChange={(e: ChangeEvent<HTMLInputElement>) => setM2Vol(Number(e.target.value))}
-                    style={{ flex: 1, accentColor: "#0891B2", cursor: "pointer" }}
+                    onChange={setM2Vol}
+                    accentColor="#0891B2"
                   />
                   <span style={{ fontSize: 12, fontWeight: 700, minWidth: 36, textAlign: "right" }}>
                     {m2On ? String(m2Vol) + "%" : "OFF"}
@@ -1938,14 +1940,14 @@ export default function PlayableMatepeMbira() {
                   <SlideSwitch checked={hoshoOn} onChange={setHoshoOn} accentColor="#10B981" label="Toggle Hosho Shaker" />
                 </div>
                 <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
-                  <input
-                    type="range"
+                  <PercentSlider
+                    aria-label="Hosho volume"
                     min={0}
                     max={100}
                     value={hoshoVol}
                     disabled={!hoshoOn}
-                    onChange={(e: ChangeEvent<HTMLInputElement>) => setHoshoVol(Number(e.target.value))}
-                    style={{ flex: 1, accentColor: "#10B981", cursor: "pointer" }}
+                    onChange={setHoshoVol}
+                    accentColor="#10B981"
                   />
                   <span style={{ fontSize: 12, fontWeight: 700, minWidth: 36, textAlign: "right" }}>
                     {hoshoOn ? String(hoshoVol) + "%" : "OFF"}

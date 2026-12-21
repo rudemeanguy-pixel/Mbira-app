@@ -1,6 +1,6 @@
 # Playable Mbira Suite
 
-A standalone Vite + React + TypeScript app with six playable instruments, an installable PWA, GitHub Pages hosting, and an automatic Android APK build.
+A standalone Vite + React + TypeScript app with six playable instruments, an installable PWA, GitHub Pages hosting, and versioned Android APK releases.
 
 ## Instruments
 
@@ -26,7 +26,7 @@ GitHub requires a one-time Pages enablement on a new repository. Open **Settings
 - **Source: GitHub Actions** (preferred; matches `.github/workflows/pages.yml`), or
 - **Source: Deploy from a branch**, branch `gh-pages`, folder `/ (root)`
 
-The workflow already publishes the built site to the `gh-pages` branch on every push to `main`. After Pages is enabled, the live URL is https://rudemeanguy-pixel.github.io/Mbira-app/
+Merges and pushes to `main` run the CI build check only. They do not replace the live site. Publish Pages with the manual **Deploy GitHub Pages** workflow described in [Releasing & Versioned Builds](#releasing--versioned-builds). After Pages is enabled, the live URL is https://rudemeanguy-pixel.github.io/Mbira-app/
 
 Local development:
 
@@ -66,14 +66,42 @@ Once installed, the service worker caches the app shell so the suite can open of
 
 ## Android APK
 
-Every push to `main` (and manual **Actions → Build Android APK → Run workflow**) builds a debug APK with Capacitor.
+Android APKs are published only when you run a versioned release. Each build is stored on its own GitHub Release as `Mbira-app-<version_tag>.apk`, so earlier APKs stay downloadable.
 
-Download **Mbira-app-debug.apk** from either:
+Download a versioned APK from:
 
-- The rolling GitHub Release: https://github.com/rudemeanguy-pixel/Mbira-app/releases/tag/latest-apk
-- The latest **Build Android APK** workflow run artifacts: https://github.com/rudemeanguy-pixel/Mbira-app/actions/workflows/android-apk.yml
+- GitHub Releases: https://github.com/rudemeanguy-pixel/Mbira-app/releases
+- The matching **Build Android APK** workflow run artifacts: https://github.com/rudemeanguy-pixel/Mbira-app/actions/workflows/android-apk.yml
 
 On the phone, allow installs from the browser or Files app if Android asks, then open the APK.
+
+## Releasing & Versioned Builds
+
+Pushes and pull requests to `main` run **CI** (`npm ci && npm run build`) and leave the live Pages site and existing APK releases unchanged.
+
+**Publish a versioned Android APK**
+
+1. Open **Actions → Build Android APK → Run workflow**.
+2. Set `version_tag` (for example `v1.1.0`), leave `git_ref` as `main` or enter a branch, tag, or commit SHA, and optionally add `release_notes`.
+3. Run the workflow. It creates a permanent GitHub Release for that tag and uploads `Mbira-app-<version_tag>.apk`. Reusing an existing tag fails so prior builds are kept.
+
+You can also push a `v*` tag (for example `git tag v1.1.0 && git push origin v1.1.0`) to publish that commit as a versioned APK release.
+
+**Publish the live GitHub Pages site**
+
+1. Open **Actions → Deploy GitHub Pages → Run workflow**.
+2. Leave `git_ref` as `main`, or enter an older tag or commit SHA to redeploy that build.
+3. Run the workflow. This is the only step that updates https://rudemeanguy-pixel.github.io/Mbira-app/.
+
+**Preserve the original Dec 19, 2026 build**
+
+The Playable Mbira update from PR #1 is commit `44d9a390cc7ead95e9234ca706c169e6023c7036`, tagged `v0.1.0-dec19`. Pushing that tag does not rebuild the APK, because the workflow file on that older commit does not listen for tags. To keep that APK downloadable:
+
+1. Open **Actions → Build Android APK → Run workflow** from `main`.
+2. Set `version_tag` to `v0.1.0-dec19`, `git_ref` to `44d9a390cc7ead95e9234ca706c169e6023c7036`, and `release_notes` to `Mbira-app v0.1.0 (Dec 19, 2026 — PR #1 baseline: 6-board M1–M6 orchestra, Teacher mode default)`.
+3. Download `Mbira-app-v0.1.0-dec19.apk` from the new GitHub Release.
+
+To put that same commit on the live site, run **Deploy GitHub Pages** with `git_ref` `44d9a390cc7ead95e9234ca706c169e6023c7036` or `v0.1.0-dec19`.
 
 ## Samples and attribution
 
@@ -89,5 +117,6 @@ These recordings come from the **Versilian Community Sample Library (VCSL)**, in
 - `resources/` — 1024×1024 master icon and Android launcher assets generated from the mbira photograph (`resources/android-launcher/`)
 - `scripts/make-icons.py` — regenerates web, favicon, and Android icons from `resources/mbira-icon-source.jpg`
 - `scripts/apply-android-icons.py` — copies the committed launcher icons into the Capacitor `android/` project created in CI
-- `.github/workflows/pages.yml` — GitHub Pages deploy
-- `.github/workflows/android-apk.yml` — Capacitor Android APK build
+- `.github/workflows/ci.yml` — build check on pushes and pull requests to `main`
+- `.github/workflows/pages.yml` — manual GitHub Pages deploy
+- `.github/workflows/android-apk.yml` — versioned Capacitor Android APK release

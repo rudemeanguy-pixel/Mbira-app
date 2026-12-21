@@ -1,9 +1,13 @@
 name: Deploy GitHub Pages
 
 on:
-  push:
-    branches: [main]
   workflow_dispatch:
+    inputs:
+      git_ref:
+        description: "Branch, tag, or commit SHA to publish"
+        required: false
+        default: main
+        type: string
 
 permissions:
   contents: write
@@ -18,7 +22,20 @@ jobs:
   build:
     runs-on: ubuntu-latest
     steps:
+      - name: Resolve git ref
+        id: target
+        env:
+          INPUT_GIT_REF: ${{ github.event.inputs.git_ref }}
+        run: |
+          set -euo pipefail
+          GIT_REF="${INPUT_GIT_REF:-main}"
+          echo "git_ref=${GIT_REF}" >> "$GITHUB_OUTPUT"
+          echo "Publishing GitHub Pages from ${GIT_REF}"
+
       - uses: actions/checkout@v4
+        with:
+          ref: ${{ steps.target.outputs.git_ref }}
+          fetch-depth: 0
       - uses: actions/setup-node@v4
         with:
           node-version: 22
