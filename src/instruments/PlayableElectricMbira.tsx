@@ -9,6 +9,7 @@ import {
   PointerEvent as CanvasPointerEvent,
   ChangeEvent,
 } from "grok/canvas";
+import { PercentSlider } from "../components/PercentSlider";
 
 // ============================================================================
 // CHRIS BERRY 37-KEY SPLIT-BODY ELECTRIC MBIRA
@@ -1701,13 +1702,14 @@ export default function Playable37KeyElectricMbira() {
               ].map((ctrl) => (
                 <div key={ctrl.label} style={{ display: "flex", alignItems: "center", gap: "10px", marginBottom: "8px" }}>
                   <span style={{ fontSize: "11px", color: "#b5a699", width: "86px", fontWeight: 600 }}>{ctrl.label}</span>
-                  <input
-                    type="range"
+                  <PercentSlider
+                    aria-label={ctrl.label}
                     min={0}
                     max={100}
                     value={Math.round(ctrl.val * 100)}
-                    onChange={(e: ChangeEvent<HTMLInputElement>) => ctrl.set(Number(e.target.value) / 100)}
-                    style={{ flex: 1, accentColor: "#6ca5b8" }}
+                    onChange={(next) => ctrl.set(next / 100)}
+                    accentColor="#6ca5b8"
+                    height={88}
                   />
                   <span style={{ fontSize: "11px", color: "#8f8175", width: "32px", textAlign: "right" }}>
                     {Math.round(ctrl.val * 100)}
@@ -1742,13 +1744,14 @@ export default function Playable37KeyElectricMbira() {
               ].map((ctrl) => (
                 <div key={ctrl.label} style={{ display: "flex", alignItems: "center", gap: "10px", marginBottom: "7px" }}>
                   <span style={{ fontSize: "11px", color: "#b5a699", width: "86px", fontWeight: 600 }}>{ctrl.label}</span>
-                  <input
-                    type="range"
+                  <PercentSlider
+                    aria-label={ctrl.label}
                     min={0}
                     max={100}
                     value={Math.round(ctrl.val * 100)}
-                    onChange={(e: ChangeEvent<HTMLInputElement>) => ctrl.set(Number(e.target.value) / 100)}
-                    style={{ flex: 1, accentColor: "#d4914a" }}
+                    onChange={(next) => ctrl.set(next / 100)}
+                    accentColor="#d4914a"
+                    height={88}
                   />
                   <span style={{ fontSize: "11px", color: "#8f8175", width: "32px", textAlign: "right" }}>
                     {Math.round(ctrl.val * 100)}
@@ -1790,13 +1793,14 @@ export default function Playable37KeyElectricMbira() {
               ].map((ctrl) => (
                 <div key={ctrl.label} style={{ display: "flex", alignItems: "center", gap: "10px", marginBottom: "8px" }}>
                   <span style={{ fontSize: "11px", color: "#b5a699", width: "96px", fontWeight: 600 }}>{ctrl.label}</span>
-                  <input
-                    type="range"
+                  <PercentSlider
+                    aria-label={ctrl.label}
                     min={0}
                     max={100}
                     value={Math.round(ctrl.val * 100)}
-                    onChange={(e: ChangeEvent<HTMLInputElement>) => ctrl.set(Number(e.target.value) / 100)}
-                    style={{ flex: 1, accentColor: "#b89572" }}
+                    onChange={(next) => ctrl.set(next / 100)}
+                    accentColor="#b89572"
+                    height={88}
                   />
                   <span style={{ fontSize: "11px", color: "#8f8175", width: "32px", textAlign: "right" }}>
                     {Math.round(ctrl.val * 100)}

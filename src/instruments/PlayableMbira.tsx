@@ -14,6 +14,7 @@ import {
   type CSSProperties,
   type PointerEvent,
 } from "grok/canvas";
+import { PercentSlider } from "../components/PercentSlider";
 
 interface TuningDef {
   id: string;
@@ -5106,15 +5107,15 @@ export default function App() {
               >
                 −
               </button>
-              <input
-                type="range"
+              <PercentSlider
                 aria-label="Solo Volume"
                 min={0}
                 max={400}
                 step={20}
                 value={soloVol}
-                onChange={(e) => setSoloVol(Number(e.target.value))}
-                style={{ flex: "1 1 120px", minWidth: 100 }}
+                onChange={setSoloVol}
+                accentColor="#F59E0B"
+                height={88}
               />
               <button
                 type="button"
@@ -5418,15 +5419,14 @@ export default function App() {
                 </button>
               </div>
             </div>
-            <input
-              type="range"
+            <PercentSlider
+              aria-label="M1 Kushaura volume"
               min={0}
               max={100}
               step={5}
               value={kushauraVol}
-              onChange={(e) =>
-                applyMixerUpdate(Number(e.target.value), kutsinhiraVol, hoshoVol)
-              }
+              onChange={(next) => applyMixerUpdate(next, kutsinhiraVol, hoshoVol)}
+              accentColor="#F59E0B"
             />
             <div
               style={{
@@ -5536,15 +5536,14 @@ export default function App() {
                 </button>
               </div>
             </div>
-            <input
-              type="range"
+            <PercentSlider
+              aria-label="M2 Kutsinhira volume"
               min={0}
               max={100}
               step={5}
               value={kutsinhiraVol}
-              onChange={(e) =>
-                applyMixerUpdate(kushauraVol, Number(e.target.value), hoshoVol)
-              }
+              onChange={(next) => applyMixerUpdate(kushauraVol, next, hoshoVol)}
+              accentColor="#A855F7"
             />
             <div style={{ display: "flex", gap: 4, marginTop: 2 }}>
               <select
@@ -5719,13 +5718,14 @@ export default function App() {
                 </button>
               </div>
             </div>
-            <input
-              type="range"
+            <PercentSlider
+              aria-label="M3 volume"
               min={0}
               max={100}
               step={5}
               value={m3Vol}
-              onChange={(e) => updateOrchVol(3, Number(e.target.value))}
+              onChange={(next) => updateOrchVol(3, next)}
+              accentColor="#0EA5E9"
             />
             <div style={{ display: "flex", gap: 4, marginTop: 2 }}>
               <select
@@ -5964,13 +5964,14 @@ export default function App() {
                 </button>
               </div>
             </div>
-            <input
-              type="range"
+            <PercentSlider
+              aria-label="M4 volume"
               min={0}
               max={100}
               step={5}
               value={m4Vol}
-              onChange={(e) => updateOrchVol(4, Number(e.target.value))}
+              onChange={(next) => updateOrchVol(4, next)}
+              accentColor="#F43F5E"
             />
             <div style={{ display: "flex", gap: 4, marginTop: 2 }}>
               <select
@@ -6212,17 +6213,17 @@ export default function App() {
                     </button>
                   </div>
                 </div>
-                <input
-                  type="range"
+                <PercentSlider
+                  aria-label={`M${n} volume`}
                   min={0}
                   max={100}
                   step={5}
-                  aria-label={`M${n} volume`}
                   value={c.vol}
-                  onChange={(e) => {
-                    updateExtra(n, { vol: Math.max(0, Math.min(100, Number(e.target.value))) });
+                  onChange={(next) => {
+                    updateExtra(n, { vol: Math.max(0, Math.min(100, next)) });
                     refreshMixIfPlaying();
                   }}
+                  accentColor={col}
                 />
                 <div style={{ display: "flex", gap: 4, marginTop: 2 }}>
                   <select
@@ -6432,15 +6433,14 @@ export default function App() {
                 </button>
               </div>
             </div>
-            <input
-              type="range"
+            <PercentSlider
+              aria-label="Hosho volume"
               min={0}
               max={100}
               step={5}
               value={hoshoVol}
-              onChange={(e) =>
-                applyMixerUpdate(kushauraVol, kutsinhiraVol, Number(e.target.value))
-              }
+              onChange={(next) => applyMixerUpdate(kushauraVol, kutsinhiraVol, next)}
+              accentColor="#10B981"
             />
           </div>
           {/* Variation Mixer: flavors of the selected song, locked to its 48-pulse chord core */}
@@ -6546,17 +6546,17 @@ export default function App() {
                         <span>{sl.label}</span>
                         <span>{sl.value}%{sl.key === "density" ? (sl.value === 50 ? " (as written)" : sl.value < 50 ? " (sparser)" : " (denser)") : ""}</span>
                       </span>
-                      <input
-                        type="range"
+                      <PercentSlider
                         min={0}
                         max={100}
                         step={5}
                         value={sl.value}
                         aria-label={sl.label}
-                        onChange={(e: { target: { value: string } }) => {
-                          const val = Number(e.target.value);
+                        onChange={(val) => {
                           setVariation((v) => ({ ...v, [sl.key]: val }));
                         }}
+                        accentColor="#0891B2"
+                        height={96}
                       />
                     </label>
                   ))}
