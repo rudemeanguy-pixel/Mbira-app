@@ -14,6 +14,7 @@ import {
   type CSSProperties,
   type PointerEvent,
 } from "grok/canvas";
+import { PercentSlider } from "../components/PercentSlider";
 import {
   DEFAULT_CLARITY,
   applyMixBusClarity,
@@ -1009,7 +1010,22 @@ function HoshoPatternSelector({
   );
 }
 
-function buildHoshoWavUrl(hit: Exclude<HoshoHit, "rest">): string {
+// Hosho noise shaping: buzz=true keeps the current harsh high-passed chick;
+// buzz=false low-passes the same burst so the rhythmic gourd body remains.
+function shapeHoshoNoise(
+  n: number,
+  prev: number,
+  buzz: boolean,
+  hp = 0.72
+): { sample: number; prev: number } {
+  if (buzz) {
+    return { sample: n - hp * prev, prev: n };
+  }
+  const lp = prev + 0.34 * (n - prev);
+  return { sample: lp * 1.7, prev: lp };
+}
+
+function buildHoshoWavUrl(hit: Exclude<HoshoHit, "rest">, buzz = true): string {
   const sampleRate = 22050;
   const accent = hit === "accent";
   const slap = hit === "slap";
@@ -1041,10 +1057,10 @@ function buildHoshoWavUrl(hit: Exclude<HoshoHit, "rest">): string {
     const attack = t < (slap ? 0.004 : 0.008) ? t / (slap ? 0.004 : 0.008) : 1;
     const env = Math.exp(-t * (accent ? 22 : slap ? 52 : 36));
     const n = Math.random() * 2 - 1;
-    const hp = n - (slap ? 0.84 : 0.72) * prev;
-    prev = n;
+    const shaped = shapeHoshoNoise(n, prev, buzz, slap ? 0.84 : 0.72);
+    prev = shaped.prev;
     const gain = accent ? 0.42 : slap ? 0.34 : 0.2;
-    const s = Math.max(-1, Math.min(1, hp * attack * env * gain));
+    const s = Math.max(-1, Math.min(1, shaped.sample * attack * env * gain));
     view.setInt16(44 + i * 2, Math.round(s * 32767), true);
   }
   return URL.createObjectURL(new Blob([buffer], { type: "audio/wav" }));
@@ -1757,7 +1773,8 @@ function buildSongLoopWavUrl(
   extraTracks: ExtraLoopTrack[] = [],
   kutsinhiraOffsetSteps: number = 0.5,
   pans: { p1: number; p2: number } = { p1: DEFAULT_PANS[1], p2: DEFAULT_PANS[2] },
-  clarity: number = DEFAULT_CLARITY
+  clarity: number = DEFAULT_CLARITY,
+  hoshoBuzz: boolean = true
 ): { url: string; pcm: Float32Array; sampleRate: number; stepSec: number; totalSec: number } {
   const sampleRate = 22050;
   const stepSec = (60 / baseBpm) * (stage === "chords" ? 1.4 : 0.5);
@@ -1898,10 +1915,10 @@ function buildSongLoopWavUrl(
       for (let i = 0; i < hSamples; i++) {
         const env = Math.exp(-i / (isAccent ? 600 : isSlap ? 220 : 340));
         const n = Math.random() * 2 - 1;
-        const hp = n - (isSlap ? 0.84 : 0.72) * prev;
-        prev = n;
+        const shaped = shapeHoshoNoise(n, prev, hoshoBuzz, isSlap ? 0.84 : 0.72);
+        prev = shaped.prev;
         const pos = (startSample + i) % totalSamples;
-        const hv = hp * env * (isAccent ? 0.28 : isSlap ? 0.2 : 0.13) * mixLevels.hosho;
+        const hv = shaped.sample * env * (isAccent ? 0.28 : isSlap ? 0.2 : 0.13) * mixLevels.hosho;
         mixL[pos] += hv;
         mixR[pos] += hv;
       }
@@ -2043,7 +2060,8 @@ function triggerWebAudioHosho(
   noiseBuf: AudioBuffer | null,
   accent: boolean,
   level: number,
-  loudness: LoudnessMode
+  loudness: LoudnessMode,
+  buzz = true
 ) {
   if (!noiseBuf || level <= 0.01) return;
   const now = ctx.currentTime;
@@ -2051,11 +2069,17 @@ function triggerWebAudioHosho(
   const src = ctx.createBufferSource();
   src.buffer = noiseBuf;
   const hp = ctx.createBiquadFilter();
-  hp.type = "highpass";
-  hp.frequency.setValueAtTime(accent ? 3600 : 4800, now);
+  if (buzz) {
+    hp.type = "highpass";
+    hp.frequency.setValueAtTime(accent ? 3600 : 4800, now);
+  } else {
+    hp.type = "lowpass";
+    hp.frequency.setValueAtTime(accent ? 1400 : 1100, now);
+    hp.Q.setValueAtTime(0.7, now);
+  }
   const g = ctx.createGain();
   g.gain.setValueAtTime(0.001, now);
-  g.gain.linearRampToValueAtTime((accent ? 0.28 : 0.13) * level * boost, now + 0.005);
+  g.gain.linearRampToValueAtTime((accent ? 0.28 : 0.13) * level * boost * (buzz ? 1 : 1.35), now + 0.005);
   g.gain.exponentialRampToValueAtTime(0.001, now + (accent ? 0.1 : 0.055));
   src.connect(hp);
   hp.connect(g);
@@ -2421,6 +2445,7 @@ export default function App() {
   const [lessonStepIdx, setLessonStepIdx] = useState<number>(0);
   const [demoPlaying, setDemoPlaying] = useState<boolean>(false);
   const [hoshoOn, setHoshoOn] = useState<boolean>(false);
+  const [hoshoBuzzOn, setHoshoBuzzOn] = useState<boolean>(true);
   const [hoshoPulse, setHoshoPulse] = useState<number>(0); // 0..5 for 6/8 feel
   const [hoshoPattern, setHoshoPattern] = useState<HoshoPatternId>(DEFAULT_HOSHO_PATTERN);
   const hoshoPatternRef = useRef<HoshoPatternId>(DEFAULT_HOSHO_PATTERN);
@@ -2482,7 +2507,9 @@ export default function App() {
   const [appMode, setAppMode] = useState<"player" | "teacher">("teacher");
   const [dualBoards, setDualBoards] = useState<boolean>(true);
   const [kutsinhiraActiveKeys, setKutsinhiraActiveKeys] = useState<Record<string, number>>({});
-  const hoshoCacheRef = useRef<{ accent?: string; soft?: string; slap?: string }>({});
+  const hoshoCacheRef = useRef<{ accent?: string; soft?: string; slap?: string; buzz?: boolean }>({});
+  const hoshoBuzzOnRef = useRef<boolean>(true);
+  hoshoBuzzOnRef.current = hoshoBuzzOn;
   // Mounted preloaded <audio> element (primary) + Web Audio AudioBufferSourceNode (automatic iOS watchdog fallback)
   const songAudioElRef = useRef<HTMLAudioElement | null>(null);
   // True while a seamless in-place swap (variation / song / tuning / phrase change) reloads the <audio>
@@ -2924,6 +2951,9 @@ export default function App() {
     setHoshoVol(70);
     setHoshoPattern(DEFAULT_HOSHO_PATTERN);
     hoshoPatternRef.current = DEFAULT_HOSHO_PATTERN;
+    setHoshoBuzzOn(true);
+    hoshoBuzzOnRef.current = true;
+    hoshoCacheRef.current = {};
     setM3Added(false);
     setM4Added(false);
     setM3Vol(80);
@@ -3054,10 +3084,13 @@ export default function App() {
       setHoshoPulse(p % 6);
       if (hit !== "rest") {
         try {
+          if (hoshoCacheRef.current.buzz !== hoshoBuzzOn) {
+            hoshoCacheRef.current = { buzz: hoshoBuzzOn };
+          }
           if (!hoshoCacheRef.current.accent) {
-            hoshoCacheRef.current.accent = buildHoshoWavUrl("accent");
-            hoshoCacheRef.current.soft = buildHoshoWavUrl("shake");
-            hoshoCacheRef.current.slap = buildHoshoWavUrl("slap");
+            hoshoCacheRef.current.accent = buildHoshoWavUrl("accent", hoshoBuzzOn);
+            hoshoCacheRef.current.soft = buildHoshoWavUrl("shake", hoshoBuzzOn);
+            hoshoCacheRef.current.slap = buildHoshoWavUrl("slap", hoshoBuzzOn);
           }
           const url =
             hit === "accent"
@@ -3077,7 +3110,7 @@ export default function App() {
       p = (p + 1) % 12;
     }, pulseMs);
     return () => window.clearInterval(id);
-  }, [hoshoOn, demoPlaying, demoBpm]);
+  }, [hoshoOn, demoPlaying, demoBpm, hoshoBuzzOn]);
 
   const handleTuningChange = useCallback((nextId: string) => {
     setTuningId(nextId);
@@ -3506,7 +3539,7 @@ export default function App() {
     const stageForPlay: LessonStage =
       lessonStage === "off" || lessonStage === "chords" ? "both" : lessonStage;
     const effSong2 = linkSong2 ? songId : song2Id;
-    const key = `${songId}|${effSong2}|${stageForPlay}|${phraseFilter}|${tuning.id}|${rootPitch}|${tuning2.id}|${rootPitch2}|${voice1}|${voice2}|${traditionalCents ? 1 : 0}|${buzzOn ? 1 : 0}|${loudness}|${kushauraVol}|${kutsinhiraVol}|${hoshoVol}|hp:${hoshoPattern}|${orchKey(songId, orchRef.current)}|${realSamplesReady ? 1 : 0}|vm:${variationKey(variation)}|p12:${parts12Ref.current.p1},${parts12Ref.current.p2}|c:${Math.round(clarity)}`;
+    const key = `${songId}|${effSong2}|${stageForPlay}|${phraseFilter}|${tuning.id}|${rootPitch}|${tuning2.id}|${rootPitch2}|${voice1}|${voice2}|${traditionalCents ? 1 : 0}|${buzzOn ? 1 : 0}|${loudness}|${kushauraVol}|${kutsinhiraVol}|${hoshoVol}|hp:${hoshoPattern}|${orchKey(songId, orchRef.current)}|${realSamplesReady ? 1 : 0}|vm:${variationKey(variation)}|p12:${parts12Ref.current.p1},${parts12Ref.current.p2}|c:${Math.round(clarity)}|hb:${hoshoBuzzOn ? 1 : 0}`;
     if (preparedSongRef.current?.key === key) return;
     if (demoPlayingRef.current) {
       seamlessSwapRef.current = true;
@@ -3561,7 +3594,8 @@ export default function App() {
         buildExtraTracks(songId, stageForPlay, orchRef.current),
         isExactSong(effSong2) ? 0 : 0.5,
         { p1: pansRef.current[1], p2: pansRef.current[2] },
-        clarityRef.current
+        clarityRef.current,
+        hoshoBuzzOn
       );
       if (
         preparedSongRef.current?.url &&
@@ -3602,6 +3636,7 @@ export default function App() {
     kutsinhiraVol,
     hoshoVol,
     hoshoPattern,
+    hoshoBuzzOn,
     m3Added,
     m4Added,
     m3Vol,
@@ -3647,7 +3682,7 @@ export default function App() {
       const v1 = overrideV1 ?? voice1;
       const v2 = overrideV2 ?? voice2;
       const s2 = overrideSong2 ?? (linkSong2 ? songId : song2Id);
-      const key = `${songId}|${s2}|${nextStage}|${phraseFilter}|${tuning.id}|${rootPitch}|${t2.id}|${r2}|${v1}|${v2}|${traditionalCents ? 1 : 0}|${buzzOn ? 1 : 0}|${nextLoudness}|${nextKush}|${nextKuts}|${nextHosho}|hp:${hoshoPatternRef.current}|${orchKey(songId, orchRef.current)}|${realSamplesReady ? 1 : 0}|vm:${variationKey(variationRef.current)}|p12:${parts12Ref.current.p1},${parts12Ref.current.p2}|c:${Math.round(clarityRef.current)}`;
+      const key = `${songId}|${s2}|${nextStage}|${phraseFilter}|${tuning.id}|${rootPitch}|${t2.id}|${r2}|${v1}|${v2}|${traditionalCents ? 1 : 0}|${buzzOn ? 1 : 0}|${nextLoudness}|${nextKush}|${nextKuts}|${nextHosho}|hp:${hoshoPatternRef.current}|${orchKey(songId, orchRef.current)}|${realSamplesReady ? 1 : 0}|vm:${variationKey(variationRef.current)}|p12:${parts12Ref.current.p1},${parts12Ref.current.p2}|c:${Math.round(clarityRef.current)}|hb:${hoshoBuzzOnRef.current ? 1 : 0}`;
 
       // Unlock iOS AudioSession + AudioContext synchronously inside the user tap gesture
       const ctx = ensureAudio();
@@ -3711,7 +3746,8 @@ export default function App() {
           buildExtraTracks(songId, nextStage, orchRef.current),
           isExactSong(s2) ? 0 : 0.5,
           { p1: pansRef.current[1], p2: pansRef.current[2] },
-          clarityRef.current
+          clarityRef.current,
+          hoshoBuzzOnRef.current
         );
         url = built.url;
         pcm = built.pcm;
@@ -3922,6 +3958,16 @@ export default function App() {
     kutsinhiraVol,
     startSongWav,
   ]);
+
+  const toggleHoshoBuzz = useCallback(() => {
+    const next = !hoshoBuzzOnRef.current;
+    hoshoBuzzOnRef.current = next;
+    setHoshoBuzzOn(next);
+    hoshoCacheRef.current = {};
+    if (demoPlayingRef.current) {
+      startSongWav(lessonStage, loudness, kushauraVol, kutsinhiraVol, hoshoVol);
+    }
+  }, [startSongWav, lessonStage, loudness, kushauraVol, kutsinhiraVol, hoshoVol]);
 
   const applyMixerUpdate = useCallback(
     (nextKush: number, nextKuts: number, nextHosho: number) => {
@@ -5170,6 +5216,27 @@ export default function App() {
                   onChange={selectHoshoPattern}
                   compact
                 />
+                <button
+                  type="button"
+                  role="switch"
+                  aria-checked={hoshoBuzzOn}
+                  aria-label={hoshoBuzzOn ? "Turn shaker buzzer off" : "Turn shaker buzzer on"}
+                  onClick={toggleHoshoBuzz}
+                  style={{
+                    padding: "5px 10px",
+                    borderRadius: 999,
+                    border: "1px solid rgba(251,191,36,0.7)",
+                    background: hoshoBuzzOn
+                      ? "rgba(180, 83, 9, 0.92)"
+                      : "rgba(15, 23, 42, 0.85)",
+                    color: "#FFFFFF",
+                    fontSize: 11,
+                    fontWeight: 600,
+                    cursor: "pointer",
+                  }}
+                >
+                  {hoshoBuzzOn ? "Shaker Buzz: On" : "Shaker Buzz: Off"}
+                </button>
                 <span
                   style={{
                     padding: "4px 9px",
@@ -5416,15 +5483,15 @@ export default function App() {
               >
                 −
               </button>
-              <input
-                type="range"
+              <PercentSlider
                 aria-label="Solo Volume"
                 min={0}
                 max={400}
                 step={20}
                 value={soloVol}
-                onChange={(e) => setSoloVol(Number(e.target.value))}
-                style={{ flex: "1 1 120px", minWidth: 100 }}
+                onChange={setSoloVol}
+                accentColor="#F59E0B"
+                height={88}
               />
               <button
                 type="button"
@@ -5462,6 +5529,26 @@ export default function App() {
               >
                 {buzzOn ? "Buzz: On" : "Buzz: Off"}
               </button>
+              <button
+                type="button"
+                role="switch"
+                aria-checked={hoshoBuzzOn}
+                aria-label={hoshoBuzzOn ? "Turn shaker buzzer off" : "Turn shaker buzzer on"}
+                onClick={toggleHoshoBuzz}
+                style={{
+                  minHeight: 38,
+                  padding: "8px 12px",
+                  borderRadius: 8,
+                  border: `1px solid ${theme.border.strong}`,
+                  background: hoshoBuzzOn ? "#B45309" : theme.bg.elevated,
+                  color: hoshoBuzzOn ? "#FFFFFF" : theme.text.primary,
+                  fontSize: 13,
+                  fontWeight: 700,
+                  cursor: "pointer",
+                }}
+              >
+                {hoshoBuzzOn ? "Shaker Buzz: On" : "Shaker Buzz: Off"}
+              </button>
               <label
                 style={{
                   display: "inline-flex",
@@ -5478,15 +5565,15 @@ export default function App() {
                 }}
               >
                 Clarity {Math.round(clarity)}
-                <input
-                  type="range"
+                <PercentSlider
                   min={0}
                   max={100}
                   step={1}
                   value={Math.round(clarity)}
                   aria-label="Tine clarity and mix crispness"
-                  onChange={(e) => applyClarity(Number(e.target.value))}
-                  style={{ width: 110 }}
+                  onChange={applyClarity}
+                  accentColor="#0891B2"
+                  height={88}
                 />
               </label>
             </div>
@@ -5605,6 +5692,26 @@ export default function App() {
                 ? "Vol: Loud"
                 : "Vol: Normal"}
           </button>
+          <button
+            type="button"
+            role="switch"
+            aria-checked={hoshoBuzzOn}
+            aria-label={hoshoBuzzOn ? "Turn shaker buzzer off" : "Turn shaker buzzer on"}
+            onClick={toggleHoshoBuzz}
+            style={{
+              minHeight: 40,
+              padding: "8px 14px",
+              borderRadius: 10,
+              border: "1px solid #F59E0B",
+              background: hoshoBuzzOn ? "#B45309" : theme.bg.elevated,
+              color: hoshoBuzzOn ? "#FFFFFF" : theme.text.primary,
+              fontSize: 13,
+              fontWeight: 800,
+              cursor: "pointer",
+            }}
+          >
+            {hoshoBuzzOn ? "Shaker Buzz: On" : "Shaker Buzz: Off"}
+          </button>
           <label
             style={{
               display: "inline-flex",
@@ -5621,15 +5728,15 @@ export default function App() {
             }}
           >
             Clarity {Math.round(clarity)}
-            <input
-              type="range"
+            <PercentSlider
               min={0}
               max={100}
               step={1}
               value={Math.round(clarity)}
               aria-label="Teacher mix clarity and crispness"
-              onChange={(e) => applyClarity(Number(e.target.value))}
-              style={{ width: 108 }}
+              onChange={applyClarity}
+              accentColor="#0891B2"
+              height={88}
             />
           </label>
           <audio
@@ -5782,15 +5889,14 @@ export default function App() {
                 </button>
               </div>
             </div>
-            <input
-              type="range"
+            <PercentSlider
+              aria-label="M1 Kushaura volume"
               min={0}
               max={100}
               step={5}
               value={kushauraVol}
-              onChange={(e) =>
-                applyMixerUpdate(Number(e.target.value), kutsinhiraVol, hoshoVol)
-              }
+              onChange={(next) => applyMixerUpdate(next, kutsinhiraVol, hoshoVol)}
+              accentColor="#F59E0B"
             />
             <div
               style={{
@@ -5900,15 +6006,14 @@ export default function App() {
                 </button>
               </div>
             </div>
-            <input
-              type="range"
+            <PercentSlider
+              aria-label="M2 Kutsinhira volume"
               min={0}
               max={100}
               step={5}
               value={kutsinhiraVol}
-              onChange={(e) =>
-                applyMixerUpdate(kushauraVol, Number(e.target.value), hoshoVol)
-              }
+              onChange={(next) => applyMixerUpdate(kushauraVol, next, hoshoVol)}
+              accentColor="#A855F7"
             />
             <div style={{ display: "flex", gap: 4, marginTop: 2 }}>
               <select
@@ -6083,13 +6188,14 @@ export default function App() {
                 </button>
               </div>
             </div>
-            <input
-              type="range"
+            <PercentSlider
+              aria-label="M3 volume"
               min={0}
               max={100}
               step={5}
               value={m3Vol}
-              onChange={(e) => updateOrchVol(3, Number(e.target.value))}
+              onChange={(next) => updateOrchVol(3, next)}
+              accentColor="#0EA5E9"
             />
             <div style={{ display: "flex", gap: 4, marginTop: 2 }}>
               <select
@@ -6328,13 +6434,14 @@ export default function App() {
                 </button>
               </div>
             </div>
-            <input
-              type="range"
+            <PercentSlider
+              aria-label="M4 volume"
               min={0}
               max={100}
               step={5}
               value={m4Vol}
-              onChange={(e) => updateOrchVol(4, Number(e.target.value))}
+              onChange={(next) => updateOrchVol(4, next)}
+              accentColor="#F43F5E"
             />
             <div style={{ display: "flex", gap: 4, marginTop: 2 }}>
               <select
@@ -6576,17 +6683,17 @@ export default function App() {
                     </button>
                   </div>
                 </div>
-                <input
-                  type="range"
+                <PercentSlider
+                  aria-label={`M${n} volume`}
                   min={0}
                   max={100}
                   step={5}
-                  aria-label={`M${n} volume`}
                   value={c.vol}
-                  onChange={(e) => {
-                    updateExtra(n, { vol: Math.max(0, Math.min(100, Number(e.target.value))) });
+                  onChange={(next) => {
+                    updateExtra(n, { vol: Math.max(0, Math.min(100, next)) });
                     refreshMixIfPlaying();
                   }}
+                  accentColor={col}
                 />
                 <div style={{ display: "flex", gap: 4, marginTop: 2 }}>
                   <select
@@ -6749,15 +6856,15 @@ export default function App() {
               }}
             >
               Clarity · crisp tines &amp; orchestra mix
-              <input
-                type="range"
+              <PercentSlider
                 min={0}
                 max={100}
                 step={1}
                 value={Math.round(clarity)}
                 aria-label="Orchestra clarity and crispness"
-                onChange={(e) => applyClarity(Number(e.target.value))}
-                style={{ flex: 1, minWidth: 80 }}
+                onChange={applyClarity}
+                accentColor="#0891B2"
+                height={88}
               />
               <span style={{ minWidth: 28, textAlign: "right", color: theme.text.secondary }}>{Math.round(clarity)}</span>
             </label>
@@ -6821,17 +6928,51 @@ export default function App() {
                 </button>
               </div>
             </div>
-            <input
-              type="range"
+            <PercentSlider
+              aria-label="Hosho volume"
               min={0}
               max={100}
               step={5}
               value={hoshoVol}
-              onChange={(e) =>
-                applyMixerUpdate(kushauraVol, kutsinhiraVol, Number(e.target.value))
-              }
+              onChange={(next) => applyMixerUpdate(kushauraVol, kutsinhiraVol, next)}
+              accentColor="#10B981"
             />
             <HoshoPatternSelector value={hoshoPattern} onChange={selectHoshoPattern} />
+            <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", fontSize: 12, fontWeight: 700, gap: 6, marginTop: 4 }}>
+              <span style={{ color: "#F59E0B" }}>Shaker Buzz</span>
+              <button
+                type="button"
+                role="switch"
+                aria-checked={hoshoBuzzOn}
+                aria-label="Toggle Shaker Buzzer"
+                onClick={toggleHoshoBuzz}
+                style={{
+                  position: "relative",
+                  width: 42,
+                  height: 22,
+                  borderRadius: 999,
+                  border: "1px solid #F59E0B",
+                  background: hoshoBuzzOn ? "#B45309" : theme.bg.subtle,
+                  cursor: "pointer",
+                  padding: 0,
+                  transition: "background 0.15s ease",
+                }}
+              >
+                <span
+                  style={{
+                    position: "absolute",
+                    top: 2,
+                    left: hoshoBuzzOn ? 22 : 2,
+                    width: 16,
+                    height: 16,
+                    borderRadius: "50%",
+                    background: "#FFFFFF",
+                    boxShadow: "0 1px 3px rgba(0,0,0,0.35)",
+                    transition: "left 0.15s ease",
+                  }}
+                />
+              </button>
+            </div>
           </div>
           {/* Variation Mixer: flavors of the selected song, locked to its 48-pulse chord core */}
           <div
@@ -6936,17 +7077,17 @@ export default function App() {
                         <span>{sl.label}</span>
                         <span>{sl.value}%{sl.key === "density" ? (sl.value === 50 ? " (as written)" : sl.value < 50 ? " (sparser)" : " (denser)") : ""}</span>
                       </span>
-                      <input
-                        type="range"
+                      <PercentSlider
                         min={0}
                         max={100}
                         step={5}
                         value={sl.value}
                         aria-label={sl.label}
-                        onChange={(e: { target: { value: string } }) => {
-                          const val = Number(e.target.value);
+                        onChange={(val) => {
                           setVariation((v) => ({ ...v, [sl.key]: val }));
                         }}
+                        accentColor="#0891B2"
+                        height={96}
                       />
                     </label>
                   ))}
@@ -7596,6 +7737,25 @@ export default function App() {
               onChange={selectHoshoPattern}
               compact
             />
+            <button
+              type="button"
+              role="switch"
+              aria-checked={hoshoBuzzOn}
+              aria-label={hoshoBuzzOn ? "Turn shaker buzzer off" : "Turn shaker buzzer on"}
+              onClick={toggleHoshoBuzz}
+              style={{
+                padding: "5px 10px",
+                borderRadius: 8,
+                border: "1px solid #F59E0B",
+                background: hoshoBuzzOn ? "#B45309" : theme.bg.subtle,
+                color: hoshoBuzzOn ? "#FFFFFF" : theme.text.primary,
+                fontSize: 12,
+                fontWeight: 600,
+                cursor: "pointer",
+              }}
+            >
+              {hoshoBuzzOn ? "Shaker Buzz: On" : "Shaker Buzz: Off"}
+            </button>
             <div
               style={{
                 display: "inline-flex",
@@ -7969,14 +8129,15 @@ export default function App() {
           />
           <label style={{ display: "flex", flexDirection: "column", gap: 6, minWidth: 180, fontSize: 13, fontWeight: 700 }}>
             Clarity · {Math.round(clarity)}
-            <input
-              type="range"
+            <PercentSlider
               min={0}
               max={100}
               step={1}
               value={Math.round(clarity)}
               aria-label="Clarity and crispness"
-              onChange={(e) => applyClarity(Number(e.target.value))}
+              onChange={applyClarity}
+              accentColor="#0891B2"
+              height={88}
             />
           </label>
           <Toggle
