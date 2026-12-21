@@ -2196,9 +2196,20 @@ interface VariationConfig {
   density: number; // 0..100 interlock density (50 = song as written)
   every: 1 | 2 | 4; // cycles per variation before evolving
   evolve: boolean; // cycle-evolution toggle for a fixed flavor
+  highLines: boolean; // latched High Lines button in the Variations tab
 }
 
-const VARIATION_DEFAULT: VariationConfig = { style: "core", bass: 0, high: 0, density: 50, every: 2, evolve: false };
+const VARIATION_DEFAULT: VariationConfig = {
+  style: "core",
+  bass: 0,
+  high: 0,
+  density: 50,
+  every: 2,
+  evolve: false,
+  highLines: false,
+};
+
+const HIGH_LINES_LAYER = 90;
 
 const VARIATION_STYLE_OPTIONS: Array<{ value: VariationStyle; label: string }> = [
   { value: "core", label: "Core (Standard)" },
@@ -2222,7 +2233,17 @@ const VARIATION_FLAVOR_LABEL: Record<VariationFlavor, string> = {
 const AUTO_MIX_ORDER: VariationFlavor[] = ["core", "bass", "high", "sync", "dense", "sparse", "high", "bass", "dense", "sync", "sparse", "core"];
 
 function variationIsNeutral(v: VariationConfig): boolean {
-  return v.style === "core" && v.bass === 0 && v.high === 0 && v.density === 50 && !v.evolve;
+  return v.style === "core" && v.bass === 0 && v.high === 0 && v.density === 50 && !v.evolve && !v.highLines;
+}
+
+/** High Lines keeps the current mixer flavor, but forces the singing high-line layer on. */
+function effectiveVariation(v: VariationConfig): VariationConfig {
+  if (!v.highLines) return v;
+  return {
+    ...v,
+    style: v.style === "core" ? "high" : v.style,
+    high: Math.max(v.high, HIGH_LINES_LAYER),
+  };
 }
 
 function variationHash(a: number, b: number, c: number): number {
@@ -2258,22 +2279,24 @@ interface VariationPlanEntry {
 }
 
 function variationPlan(v: VariationConfig): VariationPlanEntry[] {
+  const cfg = effectiveVariation(v);
+  const tag = (label: string): string => (v.highLines ? label + " · High Lines" : label);
   const out: VariationPlanEntry[] = [];
-  if (v.style === "auto") {
+  if (cfg.style === "auto") {
     AUTO_MIX_ORDER.forEach((f, i) => {
-      for (let r = 0; r < v.every; r++) out.push({ flavor: f, seed: i + 1, label: VARIATION_FLAVOR_LABEL[f] });
+      for (let r = 0; r < cfg.every; r++) out.push({ flavor: f, seed: i + 1, label: tag(VARIATION_FLAVOR_LABEL[f]) });
     });
     return out;
   }
-  const f = v.style as VariationFlavor;
-  if (v.evolve) {
+  const f = cfg.style as VariationFlavor;
+  if (cfg.evolve) {
     for (let i = 0; i < 4; i++) {
-      for (let r = 0; r < v.every; r++)
-        out.push({ flavor: f, seed: i + 1, label: VARIATION_FLAVOR_LABEL[f] + " · evolution " + (i + 1) });
+      for (let r = 0; r < cfg.every; r++)
+        out.push({ flavor: f, seed: i + 1, label: tag(VARIATION_FLAVOR_LABEL[f] + " · evolution " + (i + 1)) });
     }
     return out;
   }
-  out.push({ flavor: f, seed: 0, label: VARIATION_FLAVOR_LABEL[f] });
+  out.push({ flavor: f, seed: 0, label: tag(VARIATION_FLAVOR_LABEL[f]) });
   return out;
 }
 
@@ -2465,6 +2488,66 @@ interface VariedSequence {
  * Build the (possibly multi-cycle) varied sequence for one part.
  * pool = other cycles/parts of the same song that supply idiomatic substitution keys.
  */
+/** Transcribed upper-manual / high-line part when the song has one (e.g. Nhemamusasa Kushaura 3). */
+function exactHighLineSteps(songId: SongId, phraseFilter: number): LessonStep[] | null {
+  const exact = EXACT_SONGS[songId];
+  if (!exact) return null;
+  if (exact.middle && /kushaura 3|upper-manual/i.test(exact.middle.label)) {
+    return exactSteps(exact.middle, "both", phraseFilter);
+  }
+  if (/kushaura 3|upper-manual/i.test(exact.kushaura.label)) {
+    return exactSteps(exact.kushaura, "both", phraseFilter);
+  }
+  return null;
+}
+
+function vmIsUpperManual(id: string): boolean {
+  const manual = VM_MANUAL[id];
+  return manual === "right" || manual === "left-upper";
+}
+
+/**
+ * Overlay singing high-register keys so High Lines always changes the sounding pattern.
+ * Exact upper-manual parts are preferred; otherwise chord-locked rightHi / upper-manual tones.
+ */
+function overlayHighLines(
+  steps: LessonStep[],
+  songId: SongId,
+  phraseFilter: number,
+  pool: LessonStep[][]
+): LessonStep[] {
+  if (steps.length === 0 || steps.every((st) => st.keyIds.length === 0)) return steps;
+  const chords = SONG_CHORDS[songId];
+  const highSrc = exactHighLineSteps(songId, phraseFilter);
+  return steps.map((st, i) => {
+    if (st.keyIds.length === 0) return st;
+    const keys = [...st.keyIds];
+    if (highSrc && highSrc.length > 0) {
+      const src = highSrc[i % highSrc.length];
+      for (const k of src.keyIds) {
+        if (vmIsUpperManual(k) && !keys.includes(k)) keys.push(k);
+      }
+    } else {
+      let best: string | null = null;
+      for (const cyc of pool) {
+        const pst = cyc[i % cyc.length];
+        if (!pst) continue;
+        for (const k of pst.keyIds) {
+          if (!vmIsUpperManual(k)) continue;
+          if (!best || vmPitch(k) > vmPitch(best)) best = k;
+        }
+      }
+      if (best && !keys.includes(best)) keys.push(best);
+    }
+    const c = chords[Math.min(chords.length - 1, vmChordIndex(i, steps.length, phraseFilter))];
+    if (c && !keys.some(vmIsUpperManual)) keys.push(c.rightHi);
+    else if (c && !keys.includes(c.rightHi) && i % 2 === 0) keys.push(c.rightHi);
+    const next = [...new Set(keys)];
+    if (next.join("+") === st.keyIds.join("+")) return st;
+    return { ...st, keyIds: next, hint: st.hint + " · high lines" };
+  });
+}
+
 function buildVariedSequence(
   steps: LessonStep[],
   songId: SongId,
@@ -2475,11 +2558,14 @@ function buildVariedSequence(
   if (steps.length === 0 || variationIsNeutral(v)) {
     return { steps, cycleLen: Math.max(1, steps.length), labels: ["Core (Standard)"] };
   }
+  const cfg = effectiveVariation(v);
   const plan = variationPlan(v);
   const all: LessonStep[] = [];
   const labels: string[] = [];
   for (const p of plan) {
-    all.push(...applyVariationCycle(steps, songId, phraseFilter, p.flavor, v, p.seed, pool));
+    let cycle = applyVariationCycle(steps, songId, phraseFilter, p.flavor, cfg, p.seed, pool);
+    if (v.highLines) cycle = overlayHighLines(cycle, songId, phraseFilter, pool);
+    all.push(...cycle);
     labels.push(p.label);
   }
   return { steps: all, cycleLen: steps.length, labels };
@@ -2493,6 +2579,8 @@ function variationPool(songId: SongId, own: LessonStep[], phraseFilter: number):
     for (const part of [exact.kushaura, exact.kutsinhira, exact.middle, exact.bass]) {
       if (part) pool.push(exactSteps(part, "both", phraseFilter));
     }
+    const highLine = exactHighLineSteps(songId, phraseFilter);
+    if (highLine) pool.push(highLine);
   }
   if (own.length > 0) {
     const shift = phraseFilter > 0 ? 3 : 12;
@@ -2850,7 +2938,14 @@ export default function App() {
   const variationSeqRef = useRef<{ cycleLen: number; labels: string[] }>({ cycleLen: 48, labels: ["Core (Standard)"] });
   const variationTargetLenRef = useRef<number>(0);
   const variationKey = (v: VariationConfig): string =>
-    variationIsNeutral(v) ? "core" : [v.style, v.bass, v.high, v.density, v.every, v.evolve ? 1 : 0].join(",");
+    variationIsNeutral(v)
+      ? "core"
+      : [v.style, v.bass, v.high, v.density, v.every, v.evolve ? 1 : 0, v.highLines ? 1 : 0].join(",");
+  const varySteps = (steps: LessonStep[], song: SongId): LessonStep[] => {
+    const v = variationRef.current;
+    if (steps.length === 0 || variationIsNeutral(v)) return steps;
+    return buildVariedSequence(steps, song, phraseFilter, v, variationPool(song, steps, phraseFilter)).steps;
+  };
   // Apply the Variation Mixer to Mbira 1 (Kushaura) and Mbira 2 (Kutsinhira) parts.
   const varyPair = (
     kush: LessonStep[],
@@ -2877,13 +2972,14 @@ export default function App() {
   ): ExtraLoopTrack[] => {
     const tracks: ExtraLoopTrack[] = [];
     if (o.m3Added) {
+      const s3 = o.link3 ? song : o.s3;
       tracks.push({
         steps: resolvePartnerSteps(
-          buildOrchestraSteps(o.link3 ? song : o.s3, stage, phraseFilter, o.p3),
+          varySteps(buildOrchestraSteps(s3, stage, phraseFilter, o.p3), s3),
           song,
           tuning,
           rootPitch,
-          o.link3 ? song : o.s3,
+          s3,
           o.t3,
           o.r3,
           o.reg3
@@ -2899,13 +2995,14 @@ export default function App() {
       });
     }
     if (o.m4Added) {
+      const s4 = o.link4 ? song : o.s4;
       tracks.push({
         steps: resolvePartnerSteps(
-          buildOrchestraSteps(o.link4 ? song : o.s4, stage, phraseFilter, o.p4),
+          varySteps(buildOrchestraSteps(s4, stage, phraseFilter, o.p4), s4),
           song,
           tuning,
           rootPitch,
-          o.link4 ? song : o.s4,
+          s4,
           o.t4,
           o.r4,
           o.reg4
@@ -2927,7 +3024,7 @@ export default function App() {
       const sN = c.linked ? song : c.song;
       tracks.push({
         steps: resolvePartnerSteps(
-          buildOrchestraSteps(sN, stage, phraseFilter, c.part),
+          varySteps(buildOrchestraSteps(sN, stage, phraseFilter, c.part), sN),
           song,
           tuning,
           rootPitch,
@@ -3104,6 +3201,12 @@ export default function App() {
     setAppMode("teacher");
     setLastPlayed("Reset to factory defaults — tap any tine to play");
   }, [stopSongAudio]);
+
+  const toggleHighLines = () => {
+    setVariationOpen(true);
+    setVariationCycleNow(0);
+    setVariation((v) => ({ ...v, highLines: !v.highLines }));
+  };
 
   const variationRestartRef = useRef<string>(variationKey(VARIATION_DEFAULT));
   useEffect(() => {
@@ -3669,12 +3772,12 @@ export default function App() {
       const kushSteps =
         parts12Ref.current.p1 === "kushaura"
           ? variedPrep.kush
-          : buildOrchestraSteps(songId, stageForPlay, phraseFilter, parts12Ref.current.p1);
+          : varySteps(buildOrchestraSteps(songId, stageForPlay, phraseFilter, parts12Ref.current.p1), songId);
       variationTargetLenRef.current = variationIsNeutral(variationRef.current) ? 0 : kushSteps.length;
       const kutsSteps = resolvePartnerSteps(
         parts12Ref.current.p2 === "kutsinhira"
           ? variedPrep.kuts
-          : buildOrchestraSteps(effSong2, stageForPlay, phraseFilter, parts12Ref.current.p2),
+          : varySteps(buildOrchestraSteps(effSong2, stageForPlay, phraseFilter, parts12Ref.current.p2), effSong2),
         songId,
         tuning,
         rootPitch,
@@ -3823,12 +3926,12 @@ export default function App() {
         kushSteps =
           parts12Ref.current.p1 === "kushaura"
             ? variedStart.kush
-            : buildOrchestraSteps(songId, nextStage, phraseFilter, parts12Ref.current.p1);
+            : varySteps(buildOrchestraSteps(songId, nextStage, phraseFilter, parts12Ref.current.p1), songId);
         variationTargetLenRef.current = variationIsNeutral(variationRef.current) ? 0 : kushSteps.length;
         kutsSteps = resolvePartnerSteps(
           parts12Ref.current.p2 === "kutsinhira"
             ? variedStart.kuts
-            : buildOrchestraSteps(s2, nextStage, phraseFilter, parts12Ref.current.p2),
+            : varySteps(buildOrchestraSteps(s2, nextStage, phraseFilter, parts12Ref.current.p2), s2),
           songId,
           tuning,
           rootPitch,
@@ -4143,7 +4246,7 @@ export default function App() {
     const pansClone = clonePans(snap.pans);
     pansRef.current = pansClone;
     parts12Ref.current = { p1: snap.part1, p2: snap.part2 };
-    variationRef.current = { ...snap.variation };
+    variationRef.current = { ...VARIATION_DEFAULT, ...snap.variation };
     orchRef.current = {
       ...orchRef.current,
       m3Added: snap.m3Added,
@@ -4211,7 +4314,7 @@ export default function App() {
     setBuzzOn(snap.buzzOn);
     setLoudness(snap.loudness);
     setHoshoOn(snap.hoshoOn);
-    setVariation({ ...snap.variation });
+    setVariation({ ...VARIATION_DEFAULT, ...snap.variation });
 
     committedSnapshotRef.current = cloneMixSongSnapshot(snap);
     restoreAudioRef.current = demoPlayingRef.current;
@@ -7492,8 +7595,10 @@ export default function App() {
               </button>
             </div>
           </div>
-          {/* Variation Mixer: flavors of the selected song, locked to its 48-pulse chord core */}
+          {/* Variations tab: flavors of the selected song, locked to its 48-pulse chord core */}
           <div
+            role="tabpanel"
+            aria-label="Variations"
             style={{
               gridColumn: "1 / -1",
               display: "flex",
@@ -7503,27 +7608,61 @@ export default function App() {
               marginTop: 4,
               borderRadius: 10,
               background: theme.bg.subtle,
-              border: `1px solid ${theme.border.subtle}`,
+              border: `1px solid ${variation.highLines ? "#F59E0B" : theme.border.subtle}`,
             }}
           >
-            <div style={{ display: "flex", flexWrap: "wrap", alignItems: "center", justifyContent: "space-between", gap: 6 }}>
+            <div style={{ display: "flex", flexWrap: "wrap", alignItems: "center", justifyContent: "space-between", gap: 8 }}>
               <button
                 type="button"
+                role="tab"
+                aria-selected={variationOpen}
                 onClick={() => setVariationOpen((o) => !o)}
                 aria-expanded={variationOpen}
                 style={{
-                  padding: "5px 10px",
+                  padding: "8px 12px",
+                  minHeight: 44,
+                  minWidth: 168,
                   borderRadius: 8,
                   border: `1px solid ${theme.border.strong}`,
                   background: theme.bg.elevated,
                   color: theme.text.primary,
-                  fontSize: 12,
+                  fontSize: 13,
                   fontWeight: 800,
                   cursor: "pointer",
                 }}
               >
-                {variationOpen ? "▾" : "▸"} Variation Mixer
-                {variationIsNeutral(variation) ? " · Core" : " · " + (VARIATION_STYLE_OPTIONS.find((o) => o.value === variation.style)?.label ?? "")}
+                {variationOpen ? "▾" : "▸"} Variations
+                {variationIsNeutral(variation)
+                  ? " · Core"
+                  : variation.highLines
+                    ? " · High Lines"
+                    : " · " + (VARIATION_STYLE_OPTIONS.find((o) => o.value === variation.style)?.label ?? "")}
+              </button>
+              <button
+                type="button"
+                onClick={toggleHighLines}
+                aria-pressed={variation.highLines}
+                aria-label={variation.highLines ? "High Lines on. Tap to turn High Lines off" : "Activate High Lines"}
+                style={{
+                  flex: "0 0 160px",
+                  width: 160,
+                  minHeight: 44,
+                  minWidth: 160,
+                  maxWidth: 160,
+                  padding: "10px 16px",
+                  boxSizing: "border-box",
+                  borderRadius: 10,
+                  border: variation.highLines ? "2px solid #F59E0B" : `1px solid ${theme.border.strong}`,
+                  background: variation.highLines ? "#B45309" : theme.bg.elevated,
+                  color: variation.highLines ? "#FFFFFF" : theme.text.primary,
+                  fontSize: 15,
+                  fontWeight: 800,
+                  letterSpacing: "0.01em",
+                  cursor: "pointer",
+                  boxShadow: variation.highLines ? "0 2px 8px rgba(180, 83, 9, 0.35)" : "none",
+                }}
+              >
+                High Lines
               </button>
               <span
                 style={{
@@ -7553,7 +7692,7 @@ export default function App() {
             {variationOpen && (
               <div style={{ display: "flex", flexDirection: "column", gap: 8 }}>
                 <div style={{ fontSize: 11, color: theme.text.secondary }}>
-                  Every variation stays on {SONG_LIST.find((x) => x.id === songId)?.label ?? "the song"}&apos;s 48-pulse chord core: substitutions only use notes the song plays on the same pulse or tones of the chord sounding there.
+                  Every variation stays on {SONG_LIST.find((x) => x.id === songId)?.label ?? "the song"}&apos;s 48-pulse chord core: substitutions only use notes the song plays on the same pulse or tones of the chord sounding there. High Lines latches the song&apos;s upper-register / singing line across the active boards.
                 </div>
                 <div style={{ display: "flex", flexWrap: "wrap", gap: 6 }}>
                   {VARIATION_STYLE_OPTIONS.map((o) => {
