@@ -7,6 +7,7 @@ import PlayableNgoni from "./instruments/PlayableNgoni";
 import PlayableElectricMbira from "./instruments/PlayableElectricMbira";
 import { stopAllInstrumentAudio } from "./lib/audioGate";
 import { useGrokTheme } from "./lib/canvasShim";
+import { ReferencePitchControl } from "./components/ReferencePitchControl";
 
 const INSTRUMENTS = [
   { id: "mbira", hash: "#mbira", label: "Mbira", title: "Playable Mbira" },
@@ -128,6 +129,7 @@ export default function App() {
             );
           })}
         </nav>
+        <ReferencePitchControl />
         {installEvent && !installed ? (
           <button
             type="button"

@@ -15,6 +15,7 @@ import {
   type ChangeEvent,
 } from "grok/canvas";
 import { resumeAudioContext, unlockAudioContext, unlockAudioFromGesture } from "../lib/audioGate";
+import { getReferenceHz, hzToNearestMidi, scaleConcertHz, useReferenceHz } from "../lib/referencePitch";
 import { PercentSlider } from "../components/PercentSlider";
 
 // ============================================================================
@@ -279,7 +280,7 @@ function computeKeyFreq(key: NjariKeySpec, tuning: TuningDef, rootPitch: string)
   const baseMidi = ROOT_MIDI[rootPitch] ?? 50; // D3 default (146.8 Hz)
   const rootHz = 440 * Math.pow(2, (baseMidi - 69) / 12);
   const cents = tuning.cents[key.degree] ?? 0;
-  return rootHz * Math.pow(2, key.octave + cents / 1200);
+  return scaleConcertHz(rootHz * Math.pow(2, key.octave + cents / 1200));
 }
 
 
@@ -437,7 +438,7 @@ function crossPresetsFor(m1: TuningDef, m1Root: string): CrossPreset[] {
 }
 
 function freqToNoteLabel(hz: number): string {
-  const midi = Math.round(69 + 12 * Math.log2(hz / 440));
+  const midi = hzToNearestMidi(hz);
   const name = NOTE_NAMES[((midi % 12) + 12) % 12];
   const oct = Math.floor(midi / 12) - 1;
   return `${name}${oct}`;
@@ -786,6 +787,7 @@ function ToggleSwitch({
 
 export default function App() {
   const theme = useGrokTheme();
+  const referenceHz = useReferenceHz();
 
   // --- Core Player State (opens in clean Solo Player Mode, Volume 300%) ---
   const [appMode, setAppMode] = useState<"player" | "teacher">("player");
@@ -987,7 +989,7 @@ export default function App() {
 
       if (!ctx || !masterGainRef.current || ctx.state !== "running") {
         // Backup HTML5 <audio> WAV fallback for locked iOS / browsers without Web Audio
-        const cacheKey = `${selectedVoice}_${Math.round(targetHz * 10)}_${bUse ? 1 : 0}`;
+        const cacheKey = `r${getReferenceHz().toFixed(1)}_${selectedVoice}_${Math.round(targetHz * 10)}_${bUse ? 1 : 0}`;
         let url = wavCacheRef.current[cacheKey];
         if (!url) {
           url = buildPluckWavUrl(selectedVoice, targetHz, bUse, 1.35);
@@ -1368,6 +1370,54 @@ export default function App() {
       if (loopUrlRef.current) URL.revokeObjectURL(loopUrlRef.current);
     };
   }, []);
+
+  useEffect(() => {
+    wavCacheRef.current = {};
+    // Scheduler notes call computeKeyFreq live, so Teacher loops retune on the next pulse.
+    // HTML WAV backup loops are rebuilt in place so playback continues at the new Hz.
+    if (loopAudioRef.current && !loopAudioRef.current.paused) {
+      const resumeAt = loopAudioRef.current.currentTime;
+      const st = mixStateRef.current;
+      if (loopUrlRef.current) URL.revokeObjectURL(loopUrlRef.current);
+      const url = buildLoopWavUrl(
+        st.song,
+        st.keysById,
+        st.tuning,
+        st.rootPitch,
+        st.bpm,
+        st.m1On,
+        st.m1Vol / 100,
+        st.m1Voice,
+        st.m2On,
+        st.m2Vol / 100,
+        st.m2Voice,
+        st.hoshoOn,
+        st.hoshoVol / 100,
+        st.buzzOn,
+        (st.volumePct / 100) * 0.85,
+        st.m2Kutsinhira,
+        st.m2Tuning,
+        st.m2Root,
+        st.m2Octave
+      );
+      loopUrlRef.current = url;
+      const audio = new Audio(url);
+      audio.loop = true;
+      audio.volume = Math.min(1, st.volumePct / 300);
+      loopAudioRef.current.pause();
+      loopAudioRef.current = audio;
+      const seekAndPlay = () => {
+        try {
+          audio.currentTime = resumeAt % Math.max(0.01, audio.duration || resumeAt || 0.01);
+        } catch {
+          // ignore
+        }
+        void audio.play().catch(() => {});
+      };
+      if (audio.readyState >= 1) seekAndPlay();
+      else audio.addEventListener("loadedmetadata", seekAndPlay, { once: true });
+    }
+  }, [referenceHz]);
 
   // Keyboard shortcuts on desktop
   useEffect(() => {

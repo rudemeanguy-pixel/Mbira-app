@@ -15,6 +15,7 @@ import {
   type PointerEvent,
 } from "grok/canvas";
 import { resumeAudioContext, unlockAudioContext, unlockAudioFromGesture } from "../lib/audioGate";
+import { getReferenceHz, hzToNearestMidi, scaleConcertHz, useReferenceHz } from "../lib/referencePitch";
 import { PercentSlider } from "../components/PercentSlider";
 import {
   DEFAULT_CLARITY,
@@ -327,7 +328,7 @@ function keyMidi(t: TuningDef, root: string, keyId: string, reg: number): number
   const spec = KEYS_22.find((k) => k.id === keyId);
   if (!spec) return null;
   const { freq } = computeFrequency(t, root, spec.degree, spec.octave + reg, false);
-  return Math.round(69 + 12 * Math.log2(freq / 440));
+  return hzToNearestMidi(freq);
 }
 
 /**
@@ -1081,8 +1082,9 @@ function computeFrequency(
     (useTraditionalCents || measured ? tuning.cents[degree] : tuning.etSemitones[degree] * 100) +
     (measured ? 3.1 : 0); // +3.1 cents puts A3 at the measured 220.4 Hz
   const totalCents = centsVal + octave * 1200;
-  const freq = rootFreq * Math.pow(2, totalCents / 1200);
-  const nearestMidi = Math.round(69 + 12 * Math.log2(freq / 440));
+  const concertFreq = rootFreq * Math.pow(2, totalCents / 1200);
+  const freq = scaleConcertHz(concertFreq);
+  const nearestMidi = Math.round(69 + 12 * Math.log2(concertFreq / 440));
   const pc = ((nearestMidi % 12) + 12) % 12;
   const oct = Math.floor(nearestMidi / 12) - 1;
   return { freq, noteName: `${NOTE_NAMES[pc]}${oct}` };
@@ -2511,6 +2513,7 @@ function tileSteps(steps: LessonStep[], total: number): LessonStep[] {
 
 export default function App() {
   const theme = useGrokTheme();
+  const referenceHz = useReferenceHz();
   const [layout, setLayout] = useState<"9" | "22">("22");
   const [extraBassPref, setExtraBassPref] = useState<"auto" | "on" | "off">("auto");
   const [tuningId, setTuningId] = useState<string>("gandanga_mahealani");
@@ -3026,6 +3029,8 @@ export default function App() {
 
   const handleFactoryReset = useCallback(() => {
     stopSongAudio();
+    // Suite reference pitch (432/440/fine Hz) is a persisted global preference.
+    // Factory Reset restores mix/song/tuning defaults and leaves the user's Hz unchanged.
     setLayout("22");
     setTuningId("gandanga_mahealani");
     setRootPitch("A");
@@ -3353,7 +3358,7 @@ export default function App() {
       const ctx = ensureAudio();
       const volBucket = Math.round(soloVol / 50) * 50;
       const realReadyFlag = realSamplesReady ? 1 : 0;
-      const cacheKey = `${freq.toFixed(2)}-${buzzOn ? 1 : 0}-${loudness}-${boardVoice}-${volBucket}-${realReadyFlag}-c${Math.round(clarityRef.current)}`;
+      const cacheKey = `r${getReferenceHz().toFixed(1)}-${freq.toFixed(2)}-${buzzOn ? 1 : 0}-${loudness}-${boardVoice}-${volBucket}-${realReadyFlag}-c${Math.round(clarityRef.current)}`;
 
       const playWebAudioFallback = () => {
         if (!ctx) return;
@@ -3587,6 +3592,7 @@ export default function App() {
       currentStep,
       lessonSteps.length,
       clarity,
+      referenceHz,
     ]
   );
 
@@ -3604,7 +3610,7 @@ export default function App() {
           traditionalCents
         );
         try {
-          const cacheKey = `${freq.toFixed(2)}-${buzzOn ? 1 : 0}-${loudness}-${voice1}-${realSamplesReady ? 1 : 0}-c${Math.round(clarityRef.current)}`;
+          const cacheKey = `r${getReferenceHz().toFixed(1)}-${freq.toFixed(2)}-${buzzOn ? 1 : 0}-${loudness}-${voice1}-${realSamplesReady ? 1 : 0}-c${Math.round(clarityRef.current)}`;
           let wavUrl = wavCacheRef.current[cacheKey];
           if (!wavUrl) {
             wavUrl = buildMbiraWavUrl(freq, buzzOn, loudness, voice1, Math.max(100, soloVol), clarityRef.current);
@@ -3643,7 +3649,7 @@ export default function App() {
         }, 220);
       }
     },
-    [ensureAudio, tuning, rootPitch, traditionalCents, buzzOn, loudness, voice1, soloVol, realSamplesReady, clarity]
+    [ensureAudio, tuning, rootPitch, traditionalCents, buzzOn, loudness, voice1, soloVol, realSamplesReady, clarity, referenceHz]
   );
 
   // Pre-build the 22050 Hz song WAV in the background BEFORE tap so Play calls new Audio(url).play() in 0.0ms!
@@ -3651,7 +3657,7 @@ export default function App() {
     const stageForPlay: LessonStage =
       lessonStage === "off" || lessonStage === "chords" ? "both" : lessonStage;
     const effSong2 = linkSong2 ? songId : song2Id;
-    const key = `${songId}|${effSong2}|${stageForPlay}|${phraseFilter}|${tuning.id}|${rootPitch}|${tuning2.id}|${rootPitch2}|${voice1}|${voice2}|${traditionalCents ? 1 : 0}|${buzzOn ? 1 : 0}|${loudness}|${kushauraVol}|${kutsinhiraVol}|${hoshoVol}|hp:${hoshoPattern}|${orchKey(songId, orchRef.current)}|${realSamplesReady ? 1 : 0}|vm:${variationKey(variation)}|p12:${parts12Ref.current.p1},${parts12Ref.current.p2}|c:${Math.round(clarity)}|hb:${hoshoBuzzOn ? 1 : 0}`;
+    const key = `${songId}|${effSong2}|${stageForPlay}|${phraseFilter}|${tuning.id}|${rootPitch}|${tuning2.id}|${rootPitch2}|${voice1}|${voice2}|${traditionalCents ? 1 : 0}|${buzzOn ? 1 : 0}|${loudness}|${kushauraVol}|${kutsinhiraVol}|${hoshoVol}|hp:${hoshoPattern}|${orchKey(songId, orchRef.current)}|${realSamplesReady ? 1 : 0}|vm:${variationKey(variation)}|p12:${parts12Ref.current.p1},${parts12Ref.current.p2}|c:${Math.round(clarity)}|hb:${hoshoBuzzOn ? 1 : 0}|r:${referenceHz.toFixed(1)}`;
     if (preparedSongRef.current?.key === key) return;
     if (demoPlayingRef.current) {
       seamlessSwapRef.current = true;
@@ -3774,6 +3780,7 @@ export default function App() {
     realSamplesReady,
     variation,
     clarity,
+    referenceHz,
   ]);
 
   const startSongWav = useCallback(
@@ -3794,7 +3801,7 @@ export default function App() {
       const v1 = overrideV1 ?? voice1;
       const v2 = overrideV2 ?? voice2;
       const s2 = overrideSong2 ?? (linkSong2 ? songId : song2Id);
-      const key = `${songId}|${s2}|${nextStage}|${phraseFilter}|${tuning.id}|${rootPitch}|${t2.id}|${r2}|${v1}|${v2}|${traditionalCents ? 1 : 0}|${buzzOn ? 1 : 0}|${nextLoudness}|${nextKush}|${nextKuts}|${nextHosho}|hp:${hoshoPatternRef.current}|${orchKey(songId, orchRef.current)}|${realSamplesReady ? 1 : 0}|vm:${variationKey(variationRef.current)}|p12:${parts12Ref.current.p1},${parts12Ref.current.p2}|c:${Math.round(clarityRef.current)}|hb:${hoshoBuzzOnRef.current ? 1 : 0}`;
+      const key = `${songId}|${s2}|${nextStage}|${phraseFilter}|${tuning.id}|${rootPitch}|${t2.id}|${r2}|${v1}|${v2}|${traditionalCents ? 1 : 0}|${buzzOn ? 1 : 0}|${nextLoudness}|${nextKush}|${nextKuts}|${nextHosho}|hp:${hoshoPatternRef.current}|${orchKey(songId, orchRef.current)}|${realSamplesReady ? 1 : 0}|vm:${variationKey(variationRef.current)}|p12:${parts12Ref.current.p1},${parts12Ref.current.p2}|c:${Math.round(clarityRef.current)}|hb:${hoshoBuzzOnRef.current ? 1 : 0}|r:${getReferenceHz().toFixed(1)}`;
 
       // Unlock iOS AudioSession + AudioContext synchronously inside the user tap gesture
       const ctx = ensureAudio();
@@ -4053,6 +4060,7 @@ export default function App() {
       traditionalCents,
       buzzOn,
       clarity,
+      referenceHz,
     ]
   );
 
@@ -4434,6 +4442,17 @@ export default function App() {
       startSongWav(lessonStage, loudness, kushauraVol, kutsinhiraVol, hoshoVol);
     }
   };
+
+  useEffect(() => {
+    wavCacheRef.current = {};
+    audioBufCacheRef.current = {};
+    if (!demoPlayingRef.current) return;
+    const st: LessonStage = lessonStage === "off" || lessonStage === "chords" ? "both" : lessonStage;
+    startSongWav(st, loudness, kushauraVol, kutsinhiraVol, hoshoVol);
+    // Live-retune Teacher/Mixing Station loops without stopping playback.
+    // Mix Undo/Redo snapshots intentionally omit reference pitch.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [referenceHz]);
 
   const updateExtra = (n: 5 | 6, patch: Partial<ExtraMbiraCfg>) => {
     const next = { ...extrasRef.current, [n]: { ...extrasRef.current[n], ...patch } };

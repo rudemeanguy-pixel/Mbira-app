@@ -15,6 +15,8 @@ A standalone Vite + React + TypeScript app with six playable instruments, an ins
 
 The app opens on Playable Mbira. Use the top switcher to jump between instruments. Switching unmounts the previous instrument so its audio stops.
 
+The top bar also has a persistent **Pitch** control: **432** / **440** presets plus a fine slider from 428–448 Hz. The suite starts at A = 440 Hz so existing startup sound stays put until you retune. The chosen Hz is stored in `localStorage` and applies live to every instrument, including Playable Mbira Teacher/Mixing Station loops. Playable Mbira Factory Reset restores mix and song defaults and leaves the user's reference pitch unchanged; Mix Undo/Redo likewise leaves pitch alone.
+
 ## Live web app
 
 The suite is published at:

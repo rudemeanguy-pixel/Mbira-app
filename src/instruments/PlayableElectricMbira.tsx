@@ -10,6 +10,7 @@ import {
   ChangeEvent,
 } from "grok/canvas";
 import { resumeAudioContext, unlockAudioContext, unlockAudioFromGesture } from "../lib/audioGate";
+import { midiToHz, useReferenceHz } from "../lib/referencePitch";
 import { PercentSlider } from "../components/PercentSlider";
 
 // ============================================================================
@@ -81,7 +82,7 @@ function midiToNoteName(midiFloat: number): string {
 }
 
 function midiToFreq(midiFloat: number, transposeSemis: number): number {
-  return 440 * Math.pow(2, (midiFloat + transposeSemis - 69) / 12);
+  return midiToHz(midiFloat + transposeSemis);
 }
 
 // ============================================================================
@@ -739,6 +740,7 @@ class SplitElectricMbiraAudio {
 export default function Playable37KeyElectricMbira() {
   const theme = useGrokTheme();
   void theme;
+  const referenceHz = useReferenceHz();
 
   const audioRef = useRef<SplitElectricMbiraAudio | null>(null);
   if (!audioRef.current) audioRef.current = new SplitElectricMbiraAudio();
@@ -823,7 +825,7 @@ export default function Playable37KeyElectricMbira() {
         amp: ampLabel,
       });
     },
-    [tuning, transpose, amp]
+    [tuning, transpose, amp, referenceHz]
   );
 
   useEffect(() => {

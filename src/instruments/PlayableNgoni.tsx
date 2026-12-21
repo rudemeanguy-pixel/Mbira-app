@@ -12,6 +12,7 @@ import {
   type SyntheticEvent,
 } from "grok/canvas";
 import { resumeAudioContext, unlockAudioContext, unlockAudioFromGesture } from "../lib/audioGate";
+import { getReferenceHz, midiToHz, useReferenceHz } from "../lib/referencePitch";
 import { PercentSlider } from "../components/PercentSlider";
 
 type LoudnessMode = "normal" | "loud" | "max";
@@ -360,7 +361,7 @@ function stringFreq(tuning: TuningDef, root: string, spec: StringSpec): { freq: 
   const rootMidi = ROOT_MIDI[root] ?? 52;
   const semis = tuning.semis[spec.degree] + spec.octave * 12;
   const midi = rootMidi + semis;
-  const freq = 440 * Math.pow(2, (midi - 69) / 12);
+  const freq = midiToHz(midi);
   const pc = ((midi % 12) + 12) % 12;
   const oct = Math.floor(midi / 12) - 1;
   return { freq, noteName: NOTE_NAMES[pc] + oct };
@@ -884,6 +885,7 @@ function NgoniBoard(p: BoardProps) {
 
 export default function App() {
   const theme = useGrokTheme();
+  const referenceHz = useReferenceHz();
   const [appMode, setAppMode] = useState<"player" | "teacher">("player");
   const [view, setView] = useState<ViewId>("triangle");
   const [layout, setLayout] = useState<LayoutId>("10");
@@ -968,7 +970,7 @@ export default function App() {
       const { freq, noteName } = stringFreq(t, r, spec);
       const ctx = ensureAudio();
       try {
-        const ck = freq.toFixed(2) + "-" + (seseOn ? 1 : 0) + "-" + loudness + "-" + v;
+        const ck = "r" + getReferenceHz().toFixed(1) + "-" + freq.toFixed(2) + "-" + (seseOn ? 1 : 0) + "-" + loudness + "-" + v;
         let url = wavCacheRef.current[ck];
         if (!url) {
           url = buildPluckWavUrl(freq, seseOn, loudness, v);
@@ -1037,7 +1039,7 @@ export default function App() {
 
   const loopKey = [
     grooveId, effGroove2, playStage, layout, tuning.id, rootPitch, voice1, tuning2.id, rootPitch2, voice2,
-    seseOn ? 1 : 0, loudness, leadVol, accompVol, percVol,
+    seseOn ? 1 : 0, loudness, leadVol, accompVol, percVol, "r" + referenceHz.toFixed(1),
   ].join("|");
 
   const buildNow = useCallback(
@@ -1046,7 +1048,7 @@ export default function App() {
         groove, groove2, playStage, strings1, tuning, rootPitch, voice1,
         strings2, tuning2, rootPitch2, voice2, seseOn, loud, lv / 100, av / 100, pv / 100
       ),
-    [groove, groove2, playStage, strings1, tuning, rootPitch, voice1, strings2, tuning2, rootPitch2, voice2, seseOn]
+    [groove, groove2, playStage, strings1, tuning, rootPitch, voice1, strings2, tuning2, rootPitch2, voice2, seseOn, referenceHz]
   );
 
   // Pre-render the groove loop in the background so Play starts instantly
@@ -1071,7 +1073,7 @@ export default function App() {
       let built: LoopBuild;
       const key = [
         grooveId, effGroove2, playStage, layout, tuning.id, rootPitch, voice1, tuning2.id, rootPitch2, voice2,
-        seseOn ? 1 : 0, loud, lv, av, pv,
+        seseOn ? 1 : 0, loud, lv, av, pv, "r" + getReferenceHz().toFixed(1),
       ].join("|");
       if (preparedRef.current && preparedRef.current.key === key) {
         built = preparedRef.current.built;
@@ -1176,7 +1178,7 @@ export default function App() {
         fallback();
       }
     },
-    [ensureAudio, grooveId, effGroove2, playStage, layout, tuning, rootPitch, voice1, tuning2, rootPitch2, voice2, seseOn, buildNow]
+    [ensureAudio, grooveId, effGroove2, playStage, layout, tuning, rootPitch, voice1, tuning2, rootPitch2, voice2, seseOn, buildNow, referenceHz]
   );
 
   const togglePlay = useCallback(() => {
@@ -1192,6 +1194,13 @@ export default function App() {
   const restartIfPlaying = (loud: LoudnessMode, lv: number, av: number, pv: number) => {
     if (playing) startLoop(loud, lv, av, pv);
   };
+
+  useEffect(() => {
+    wavCacheRef.current = {};
+    if (playing) startLoop(loudness, leadVol, accompVol, percVol);
+    // Live-retune a running groove without requiring Stop/Play.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [referenceHz]);
 
   const cycleLoudness = () => {
     const next: LoudnessMode = loudness === "normal" ? "loud" : loudness === "loud" ? "max" : "normal";
