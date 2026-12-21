@@ -15,6 +15,7 @@ import {
   type SyntheticEvent,
 } from "grok/canvas";
 import { resumeAudioContext, unlockAudioContext, unlockAudioFromGesture } from "../lib/audioGate";
+import { getReferenceHz, scaleConcertHz, useReferenceHz } from "../lib/referencePitch";
 import { PercentSlider } from "../components/PercentSlider";
 
 // ============================================================================
@@ -186,8 +187,9 @@ function computeFrequency(
     ? tuning.cents[degree]
     : tuning.etSemitones[degree] * 100;
   const totalCents = centsVal + octave * 1200;
-  const freq = rootFreq * Math.pow(2, totalCents / 1200);
-  const nearestMidi = Math.round(69 + 12 * Math.log2(freq / 440));
+  const concertFreq = rootFreq * Math.pow(2, totalCents / 1200);
+  const freq = scaleConcertHz(concertFreq);
+  const nearestMidi = Math.round(69 + 12 * Math.log2(concertFreq / 440));
   const pc = ((nearestMidi % 12) + 12) % 12;
   const oct = Math.floor(nearestMidi / 12) - 1;
   return { freq, noteName: NOTE_NAMES[pc] + String(oct) };
@@ -697,6 +699,7 @@ function SlideSwitch(props: {
 
 export default function PlayableMatepeMbira() {
   const theme = useGrokTheme();
+  const referenceHz = useReferenceHz();
 
   const [appMode, setAppMode] = useState<"player" | "teacher">("player");
   const [sidewaysMode, setSidewaysMode] = useState<boolean>(false);
@@ -779,7 +782,7 @@ export default function PlayableMatepeMbira() {
       map[k.id] = computeFrequency(tuning1, rootPitch, k.degree, k.octave, traditionalCents);
     }
     return map;
-  }, [tuning1, rootPitch, traditionalCents]);
+  }, [tuning1, rootPitch, traditionalCents, referenceHz]);
 
   const ensureAudioCtx = useCallback((): AudioContext | null => {
     if (typeof window === "undefined") return null;
@@ -804,7 +807,7 @@ export default function PlayableMatepeMbira() {
 
       const volBucket = Math.round(masterVol / 10) * 10;
       const cacheKey =
-        voice1 + "-" + pitch.freq.toFixed(2) + "-" + (buzzOn ? "1" : "0") + "-" + String(volBucket);
+        "r" + getReferenceHz().toFixed(1) + "-" + voice1 + "-" + pitch.freq.toFixed(2) + "-" + (buzzOn ? "1" : "0") + "-" + String(volBucket);
       let cached = keyCacheRef.current.get(cacheKey);
       if (!cached) {
         if (keyCacheRef.current.size > 160) {
@@ -858,8 +861,15 @@ export default function PlayableMatepeMbira() {
         });
       }, 240);
     },
-    [masterVol, keyPitchMap, voice1, buzzOn, ensureAudioCtx]
+    [masterVol, keyPitchMap, voice1, buzzOn, ensureAudioCtx, referenceHz]
   );
+
+  useEffect(() => {
+    for (const entry of keyCacheRef.current.values()) {
+      URL.revokeObjectURL(entry.url);
+    }
+    keyCacheRef.current.clear();
+  }, [referenceHz]);
 
   const stopGroove = useCallback(() => {
     playSessionRef.current += 1;
@@ -1064,6 +1074,7 @@ export default function PlayableMatepeMbira() {
     traditionalCents,
     masterVol,
     startGroove,
+    referenceHz,
   ]);
 
   useEffect(() => {

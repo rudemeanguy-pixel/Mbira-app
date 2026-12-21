@@ -6,7 +6,7 @@ A standalone Vite + React + TypeScript app with six playable instruments, an ins
 
 | Hash | Instrument |
 | --- | --- |
-| `#mbira` | Playable Mbira dzaVadzimu — 23 songs, Māhealani Uchiyama Mbavarira + B2x key, Cross-Tuning Mixer Station, latched Variation Mixer, optional Huro / Mahon'era singing layer |
+| `#mbira` | Playable Mbira dzaVadzimu — 23 songs, Māhealani Uchiyama Mbavarira + B2x key, Cross-Tuning Mixer Station, latched Variations tab with High Lines, optional Huro / Mahon'era singing layer |
 | `#njari` | Playable Njari Mbira — two-board Kushaura + Kutsinhira view, bottom-right bass row |
 | `#matepe` | Playable Matepe Mbira |
 | `#nyunga-nyunga` | Playable Nyunga Nyunga Mbira |
@@ -14,6 +14,8 @@ A standalone Vite + React + TypeScript app with six playable instruments, an ins
 | `#electric-mbira` | Playable 37-key Electric Mbira — split-body Chris Berry model |
 
 The app opens on Playable Mbira. Use the top switcher to jump between instruments. Switching unmounts the previous instrument so its audio stops.
+
+The top bar also has a persistent **Pitch** control: **432** / **440** presets plus a fine slider from 428–448 Hz. The suite starts at A = 440 Hz so existing startup sound stays put until you retune. The chosen Hz is stored in `localStorage` and applies live to every instrument, including Playable Mbira Teacher/Mixing Station loops. Playable Mbira Factory Reset restores mix and song defaults and leaves the user's reference pitch unchanged; Mix Undo/Redo likewise leaves pitch alone.
 
 ## Live web app
 
