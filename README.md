@@ -85,6 +85,9 @@ These recordings come from the **Versilian Community Sample Library (VCSL)**, in
 
 - `src/instruments/` — the six playable instrument modules
 - `src/lib/canvasShim.tsx` — lightweight `grok/canvas` compatibility layer
-- `public/` — PWA manifest, service worker, icons, and CC0 samples
+- `public/` — PWA manifest, service worker, real-photo icons, and CC0 samples
+- `resources/` — 1024×1024 master icon and Android launcher assets generated from the mbira photograph (`resources/android-launcher/`)
+- `scripts/make-icons.py` — regenerates web, favicon, and Android icons from `resources/mbira-icon-source.jpg`
+- `scripts/apply-android-icons.py` — copies the committed launcher icons into the Capacitor `android/` project created in CI
 - `.github/workflows/pages.yml` — GitHub Pages deploy
 - `.github/workflows/android-apk.yml` — Capacitor Android APK build
