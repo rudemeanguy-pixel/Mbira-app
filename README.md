@@ -119,6 +119,14 @@ The optional guitar accompaniment (Karigamombe, off by default) uses FreePats **
 
 Playable Mbira also has a separate studied-song box. **Marehwarehwa style** is an original mbira, hosho and guitar part in that style, not a transcription of the recording. Mbira and hosho play first; both guitars stay off until switched on. **Mawungira Enharira (2007 video, title unknown)** is a best-effort reconstruction by ear of an unidentified song, with two mbira parts and hosho and no guitars. Credits and the recording links are shown in the box.
 
+## Research notes
+
+- [`docs/research/thomas-mapfumo-guitar-study.md`](docs/research/thomas-mapfumo-guitar-study.md) — Thomas Mapfumo and Blacks Unlimited guitar study
+- [`docs/research/oliver-mtukudzi-guitar-study.md`](docs/research/oliver-mtukudzi-guitar-study.md) — Oliver Mtukudzi guitar study
+- [`docs/research/mtukudzi-top-five-fit.md`](docs/research/mtukudzi-top-five-fit.md) — whether Mtukudzi's top songs fit the app's mbira pieces
+- [`docs/research/mawungira-enharira.md`](docs/research/mawungira-enharira.md) — Mawungira Enharira mbira playing at the end of the 2007 video
+- [`docs/ngoni-study-references.md`](docs/ngoni-study-references.md) — Playable Ngoni listening and practice companion
+
 ## Project layout
 
 - `src/instruments/` — the six playable instrument modules
