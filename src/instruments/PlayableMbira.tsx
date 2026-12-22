@@ -8821,7 +8821,7 @@ export default function App({ sharedPayload }: { sharedPayload?: string | null }
               </div>
             )}
             <div style={{ gridColumn: "1 / -1", fontSize: 10, color: theme.text.secondary }}>
-              Chimurenga electric: two original guitars (right palm-muted ostinato, left answering line) after the Marehwarehwa guitar roles, written for Karigamombe. Acoustic: Tuku style. Guitar sounds: FreePats (CC0). Guitar sounds: FreePats (CC0).
+              Chimurenga electric: two original guitars (right palm-muted ostinato, left answering line) after the Marehwarehwa guitar roles, written for Karigamombe. Acoustic: Tuku style. Guitar sounds: FreePats (CC0).
             </div>
           </div>
           {/* Variations tab: flavors of the selected song, locked to its 48-pulse chord core */}
