@@ -17,6 +17,8 @@ The app opens on Playable Mbira with **Mbavarira**, a single classic **Mbira (No
 
 The top bar also has a persistent **Pitch** control: **432** / **440** presets plus a fine slider from 428–448 Hz. The suite starts at A = 440 Hz so existing startup sound stays put until you retune. The chosen Hz is stored in `localStorage` and applies live to every instrument, including Playable Mbira Teacher/Mixing Station loops. Playable Mbira Factory Reset restores mix and song defaults and leaves the user's reference pitch unchanged; Mix Undo/Redo likewise leaves pitch alone.
 
+Playable Mbira has a **MIDI** button in the main controls. It opens a **MIDI Keyboard** panel: Connect MIDI, input and output selectors, **Pitch Match** (closest tine for the current tuning and root) or **22-Key Compact MIDI** (22 or 23 keys from C3 across the lower-left, upper-left, and right manuals), MIDI Out, a live note readout, and an on-screen C3–C5 keyboard. Web MIDI is requested only from that Connect button. Browsers without it, including iOS Safari, keep the on-screen keyboard and do not crash. MIDI settings are session-only, so a reload still restores the saved song and mix.
+
 ## Live web app
 
 The suite is published at:
