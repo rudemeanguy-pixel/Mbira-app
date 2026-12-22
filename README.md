@@ -9,8 +9,8 @@ A standalone Vite + React + TypeScript app with six playable instruments, an ins
 | Hash | Instrument |
 | --- | --- |
 | `#mbira` | Playable Mbira dzaVadzimu — 23 songs, Mbavarira, Cross-Tuning Mixer Station, latched Variations tab with High Lines. Fresh startup and Factory Reset open **Mbavarira** on a single classic **Mbira (No Buzzer)**; **Mbira (With Buzzer)**, extra boards, and the other songs stay selectable. |
-| `#njari` | Playable Njari Mbira — two-board Kushaura + Kutsinhira view, bottom-right bass row |
-| `#matepe` | Playable Matepe Mbira |
+| `#njari` | Playable Njari — Grinnell College gallery #2, 27 keys. Pitches and songs are marked unverified. |
+| `#matepe` | Playable Matepe — Kadori’s madebe, numbered by Andrew Tracey (1970). Matepe layouts vary. |
 | `#nyunga-nyunga` | Playable Nyunga Nyunga Mbira |
 | `#ngoni` | Playable Ngoni |
 | `#electric-mbira` | Playable 37-key Electric Mbira — split-body Chris Berry model |
@@ -123,6 +123,9 @@ The optional guitar accompaniment (v5.3 candidate, Karigamombe, off by default) 
 - [`docs/research/oliver-mtukudzi-guitar-study.md`](docs/research/oliver-mtukudzi-guitar-study.md) — Oliver Mtukudzi guitar study
 - [`docs/research/mtukudzi-top-five-fit.md`](docs/research/mtukudzi-top-five-fit.md) — whether Mtukudzi's top songs fit the app's mbira pieces
 - [`docs/research/mawungira-enharira.md`](docs/research/mawungira-enharira.md) — Mawungira Enharira mbira playing at the end of the 2007 video
+- [`docs/research/matepe-instrument.md`](docs/research/matepe-instrument.md) — Kadori’s madebe and what remains unverified
+- [`docs/research/njari-instrument.md`](docs/research/njari-instrument.md) — Grinnell njari gallery #2 and what remains unverified
+- [`docs/research/instrument-photo-sources.md`](docs/research/instrument-photo-sources.md) — photo references used for Matepe, Njari, and the other mbira-family checks
 - [`docs/ngoni-study-references.md`](docs/ngoni-study-references.md) — Playable Ngoni listening and practice companion
 
 ## Project layout
