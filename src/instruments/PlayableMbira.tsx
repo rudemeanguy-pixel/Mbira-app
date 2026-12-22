@@ -30,6 +30,19 @@ import {
   useDebouncedInstrumentPersist,
 } from "../lib/instrumentStorage";
 import { decodeMixShare, readMixPayloadFromLocation, type MixShareState } from "../lib/mixShare";
+import {
+  clearGuitarSettings,
+  guitarAvailability,
+  guitarBankReady,
+  guitarStateKey,
+  guitarsActive,
+  loadGuitarBank,
+  loadGuitarSettings,
+  mixGuitarsIntoLoop,
+  saveGuitarSettings,
+  GUITAR_DEFAULT_VOLUME,
+  type GuitarSettings,
+} from "../audio/guitarParts";
 import { MidiKeyboardPanel } from "../components/MidiKeyboardPanel";
 import { concertNearestMidi } from "../lib/midiEngine";
 import { useMbiraMidi } from "../lib/useMbiraMidi";
@@ -3145,6 +3158,27 @@ export default function App({ sharedPayload }: { sharedPayload?: string | null }
     steps: LessonStep[];
     kutsinhiraSteps: LessonStep[];
   } | null>(null);
+  // Chimurenga guitar accompaniment (v5.3 candidate). Off by default; stored under its own key so the
+  // v5.2 saved state and shared mixes are untouched.
+  const [guitarBoot] = useState<GuitarSettings>(() => loadGuitarSettings());
+  const [guitarElectricOn, setGuitarElectricOn] = useState<boolean>(guitarBoot.electricOn);
+  const [guitarElectricVol, setGuitarElectricVol] = useState<number>(guitarBoot.electricVol);
+  const [guitarAcousticOn, setGuitarAcousticOn] = useState<boolean>(guitarBoot.acousticOn);
+  const [guitarAcousticVol, setGuitarAcousticVol] = useState<number>(guitarBoot.acousticVol);
+  const [guitarBankTick, setGuitarBankTick] = useState<number>(0);
+  const [guitarLoadError, setGuitarLoadError] = useState<boolean>(false);
+  const guitarRef = useRef<GuitarSettings>(guitarBoot);
+  guitarRef.current = {
+    electricOn: guitarElectricOn,
+    electricVol: guitarElectricVol,
+    acousticOn: guitarAcousticOn,
+    acousticVol: guitarAcousticVol,
+  };
+  const guitarAvailRef = useRef<boolean>(false);
+  const guitarPitchRef = useRef<(degree: number, octave: number) => number>(() => 0);
+  const guitarUrlRef = useRef<string | null>(null);
+  const guitarRestartRef = useRef<(() => void) | null>(null);
+
   const activeSongMetaRef = useRef<{
     url: string | null;
     pcm: Float32Array | null;
@@ -3595,6 +3629,12 @@ export default function App({ sharedPayload }: { sharedPayload?: string | null }
     setHoshoVol(70);
     setHoshoPattern(DEFAULT_HOSHO_PATTERN);
     hoshoPatternRef.current = DEFAULT_HOSHO_PATTERN;
+    clearGuitarSettings();
+    setGuitarElectricOn(false);
+    setGuitarElectricVol(GUITAR_DEFAULT_VOLUME);
+    setGuitarAcousticOn(false);
+    setGuitarAcousticVol(GUITAR_DEFAULT_VOLUME);
+    guitarRef.current = { electricOn: false, electricVol: GUITAR_DEFAULT_VOLUME, acousticOn: false, acousticVol: GUITAR_DEFAULT_VOLUME };
     setHoshoBuzzOn(true);
     hoshoBuzzOnRef.current = true;
     hoshoCacheRef.current = {};
@@ -4210,12 +4250,108 @@ export default function App({ sharedPayload }: { sharedPayload?: string | null }
     [ensureAudio, tuning, rootPitch, traditionalCents, buzzOn, loudness, voice1, soloVol, realSamplesReady, clarity, referenceHz]
   );
 
+  const guitarAvailabilityNow = guitarAvailability({
+    songId,
+    song2Id,
+    linkSong2,
+    phraseFilter,
+    chordsStage: false,
+    mbira2Vol: kutsinhiraVol,
+  });
+  guitarAvailRef.current = guitarAvailabilityNow.available;
+  guitarPitchRef.current = (degree: number, octave: number) =>
+    computeFrequency(tuning, rootPitch, degree, octave, traditionalCents).freq;
+  const guitarSettingsNow: GuitarSettings = {
+    electricOn: guitarElectricOn,
+    electricVol: guitarElectricVol,
+    acousticOn: guitarAcousticOn,
+    acousticVol: guitarAcousticVol,
+  };
+  const guitarKeyNow =
+    guitarStateKey(guitarSettingsNow, guitarAvailabilityNow.available) + (guitarBankTick && guitarsActive(guitarSettingsNow, guitarAvailabilityNow.available) ? "|gb" + guitarBankTick : "");
+
+  /** Add the guitars on top of a finished v5.2 loop. Returns the loop unchanged when no guitar sounds. */
+  const applyGuitars = (
+    built: { url: string; pcm: Float32Array; sampleRate: number; stepSec: number },
+    stepsLen: number
+  ): { url: string; pcm: Float32Array } => {
+    const g = guitarRef.current;
+    if (!guitarsActive(g, guitarAvailRef.current)) return built;
+    if (stepsLen % 48 !== 0) return built;
+    const wantE = g.electricOn && g.electricVol > 0;
+    const wantA = g.acousticOn && g.acousticVol > 0;
+    if ((wantE && !guitarBankReady("electric")) || (wantA && !guitarBankReady("acoustic"))) return built;
+    try {
+      const mixed = mixGuitarsIntoLoop(built.pcm, {
+        settings: g,
+        pitchHz: guitarPitchRef.current,
+        sampleRate: built.sampleRate,
+        stepSec: built.stepSec,
+      });
+      if (guitarUrlRef.current && guitarUrlRef.current !== activeSongMetaRef.current.url) {
+        URL.revokeObjectURL(guitarUrlRef.current);
+      }
+      guitarUrlRef.current = mixed.url;
+      return { url: mixed.url, pcm: mixed.pcm };
+    } catch {
+      return built;
+    }
+  };
+
+  // Lazy-load guitar samples only once a guitar is switched on.
+  useEffect(() => {
+    const jobs: Promise<void>[] = [];
+    if (!guitarAvailRef.current) return;
+    if (guitarElectricOn && !guitarBankReady("electric")) jobs.push(loadGuitarBank("electric"));
+    if (guitarAcousticOn && !guitarBankReady("acoustic")) jobs.push(loadGuitarBank("acoustic"));
+    if (jobs.length === 0) return;
+    let cancelled = false;
+    Promise.all(jobs)
+      .then(() => {
+        if (cancelled) return;
+        setGuitarBankTick((t) => t + 1);
+        if (demoPlayingRef.current) {
+          window.setTimeout(() => guitarRestartRef.current?.(), 0);
+        }
+      })
+      .catch(() => {
+        if (!cancelled) setGuitarLoadError(true);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [guitarElectricOn, guitarAcousticOn, guitarAvailabilityNow.available]);
+
+  // Remember guitar switches and volumes across reloads (separate key).
+  useEffect(() => {
+    saveGuitarSettings({
+      electricOn: guitarElectricOn,
+      electricVol: guitarElectricVol,
+      acousticOn: guitarAcousticOn,
+      acousticVol: guitarAcousticVol,
+    });
+  }, [guitarElectricOn, guitarElectricVol, guitarAcousticOn, guitarAcousticVol]);
+
+  const updateGuitars = (next: Partial<GuitarSettings>) => {
+    if (next.electricOn !== undefined) setGuitarElectricOn(next.electricOn);
+    if (next.electricVol !== undefined) setGuitarElectricVol(next.electricVol);
+    if (next.acousticOn !== undefined) setGuitarAcousticOn(next.acousticOn);
+    if (next.acousticVol !== undefined) setGuitarAcousticVol(next.acousticVol);
+    guitarRef.current = { ...guitarRef.current, ...next };
+    if (demoPlayingRef.current) {
+      const st: LessonStage = lessonStage === "off" || lessonStage === "chords" ? "both" : lessonStage;
+      window.setTimeout(() => {
+        startSongWav(st, loudness, kushauraVol, kutsinhiraVol, hoshoVol);
+      }, 0);
+    }
+  };
+
   // Pre-build the 22050 Hz song WAV in the background BEFORE tap so Play calls new Audio(url).play() in 0.0ms!
   useEffect(() => {
     const stageForPlay: LessonStage =
       lessonStage === "off" || lessonStage === "chords" ? "both" : lessonStage;
     const effSong2 = linkSong2 ? songId : song2Id;
-    const key = `${songId}|${effSong2}|${stageForPlay}|${phraseFilter}|${tuning.id}|${rootPitch}|${tuning2.id}|${rootPitch2}|${voice1}|${voice2}|${traditionalCents ? 1 : 0}|${buzzOn ? 1 : 0}|${loudness}|${kushauraVol}|${kutsinhiraVol}|${hoshoVol}|hp:${hoshoPattern}|${orchKey(songId, orchRef.current)}|${realSamplesReady ? 1 : 0}|vm:${variationKey(variation)}|p12:${parts12Ref.current.p1},${parts12Ref.current.p2}|c:${Math.round(clarity)}|hb:${hoshoBuzzOn ? 1 : 0}|r:${referenceHz.toFixed(1)}`;
+    const key = `${songId}|${effSong2}|${stageForPlay}|${phraseFilter}|${tuning.id}|${rootPitch}|${tuning2.id}|${rootPitch2}|${voice1}|${voice2}|${traditionalCents ? 1 : 0}|${buzzOn ? 1 : 0}|${loudness}|${kushauraVol}|${kutsinhiraVol}|${hoshoVol}|hp:${hoshoPattern}|${orchKey(songId, orchRef.current)}|${realSamplesReady ? 1 : 0}|vm:${variationKey(variation)}|p12:${parts12Ref.current.p1},${parts12Ref.current.p2}|c:${Math.round(clarity)}|hb:${hoshoBuzzOn ? 1 : 0}|r:${referenceHz.toFixed(1)}${guitarKeyNow}`;
     if (preparedSongRef.current?.key === key) return;
     if (demoPlayingRef.current) {
       seamlessSwapRef.current = true;
@@ -4279,10 +4415,11 @@ export default function App({ sharedPayload }: { sharedPayload?: string | null }
       ) {
         URL.revokeObjectURL(preparedSongRef.current.url);
       }
+      const withGuitars = applyGuitars(built, kushSteps.length);
       preparedSongRef.current = {
         key,
-        url: built.url,
-        pcm: built.pcm,
+        url: withGuitars.url,
+        pcm: withGuitars.pcm,
         sampleRate: built.sampleRate,
         totalSec: built.totalSec,
         stepSec: built.stepSec,
@@ -4290,10 +4427,11 @@ export default function App({ sharedPayload }: { sharedPayload?: string | null }
         steps: kushSteps,
         kutsinhiraSteps: kutsSteps,
       };
-      setPreparedSongUrl(built.url);
+      setPreparedSongUrl(withGuitars.url);
     }, 10);
     return () => window.clearTimeout(timer);
   }, [
+    guitarKeyNow,
     songId,
     song2Id,
     linkSong2,
@@ -4359,7 +4497,7 @@ export default function App({ sharedPayload }: { sharedPayload?: string | null }
       const v1 = overrideV1 ?? voice1;
       const v2 = overrideV2 ?? voice2;
       const s2 = overrideSong2 ?? (linkSong2 ? songId : song2Id);
-      const key = `${songId}|${s2}|${nextStage}|${phraseFilter}|${tuning.id}|${rootPitch}|${t2.id}|${r2}|${v1}|${v2}|${traditionalCents ? 1 : 0}|${buzzOn ? 1 : 0}|${nextLoudness}|${nextKush}|${nextKuts}|${nextHosho}|hp:${hoshoPatternRef.current}|${orchKey(songId, orchRef.current)}|${realSamplesReady ? 1 : 0}|vm:${variationKey(variationRef.current)}|p12:${parts12Ref.current.p1},${parts12Ref.current.p2}|c:${Math.round(clarityRef.current)}|hb:${hoshoBuzzOnRef.current ? 1 : 0}|r:${getReferenceHz().toFixed(1)}`;
+      const key = `${songId}|${s2}|${nextStage}|${phraseFilter}|${tuning.id}|${rootPitch}|${t2.id}|${r2}|${v1}|${v2}|${traditionalCents ? 1 : 0}|${buzzOn ? 1 : 0}|${nextLoudness}|${nextKush}|${nextKuts}|${nextHosho}|hp:${hoshoPatternRef.current}|${orchKey(songId, orchRef.current)}|${realSamplesReady ? 1 : 0}|vm:${variationKey(variationRef.current)}|p12:${parts12Ref.current.p1},${parts12Ref.current.p2}|c:${Math.round(clarityRef.current)}|hb:${hoshoBuzzOnRef.current ? 1 : 0}|r:${getReferenceHz().toFixed(1)}${guitarStateKey(guitarRef.current, guitarAvailRef.current)}${guitarBankTick && guitarStateKey(guitarRef.current, guitarAvailRef.current) ? "|gb" + guitarBankTick : ""}`;
 
       // Unlock iOS AudioSession + AudioContext synchronously inside the user tap gesture
       const ctx = ensureAudio();
@@ -4433,6 +4571,9 @@ export default function App({ sharedPayload }: { sharedPayload?: string | null }
         sampleRate = built.sampleRate;
         totalSec = built.totalSec;
         stepSec = built.stepSec;
+        const withGuitarsStart = applyGuitars({ url, pcm, sampleRate, stepSec }, kushSteps.length);
+        url = withGuitarsStart.url;
+        pcm = withGuitarsStart.pcm;
         preparedSongRef.current = {
           key,
           url,
@@ -4621,6 +4762,12 @@ export default function App({ sharedPayload }: { sharedPayload?: string | null }
       referenceHz,
     ]
   );
+  // When guitar samples finish loading mid-playback, rebuild the running loop in place.
+  guitarRestartRef.current = () => {
+    if (!demoPlayingRef.current) return;
+    const st: LessonStage = lessonStage === "off" || lessonStage === "chords" ? "both" : lessonStage;
+    startSongWav(st, loudness, kushauraVol, kutsinhiraVol, hoshoVol);
+  };
 
   liveSnapshotRef.current = {
     songId,
@@ -8430,6 +8577,150 @@ export default function App({ sharedPayload }: { sharedPayload?: string | null }
                   }}
                 />
               </button>
+            </div>
+          </div>
+          {/* Chimurenga guitars (v5.3 candidate): original parts for Karigamombe, off by default */}
+          <div
+            data-guitar-station="true"
+            style={{
+              gridColumn: "1 / -1",
+              display: "grid",
+              gridTemplateColumns: "repeat(auto-fit, minmax(175px, 1fr))",
+              gap: 8,
+              marginTop: 4,
+              padding: "8px 10px",
+              borderRadius: 8,
+              background: theme.bg.subtle,
+              border: "1px solid " + theme.border.subtle,
+            }}
+          >
+            <div style={{ gridColumn: "1 / -1", fontSize: 11, fontWeight: 800, color: theme.text.primary }}>
+              Guitars · chimurenga electric and Tuku-style acoustic (Karigamombe)
+            </div>
+          <div
+            data-guitar-part="electric"
+            data-guitar-available={guitarAvailabilityNow.available ? "1" : "0"}
+            style={{ display: "flex", flexDirection: "column", gap: 4, opacity: guitarAvailabilityNow.available ? 1 : 0.62 }}
+          >
+            <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", fontSize: 12, fontWeight: 700, gap: 6 }}>
+              <span style={{ color: "#F472B6" }}>Electric Guitar · chimurenga</span>
+              <div style={{ display: "flex", alignItems: "center", gap: 6 }}>
+                <span style={{ fontSize: 11, color: theme.text.secondary, minWidth: 32, textAlign: "right" }}>
+                  {!guitarAvailabilityNow.available ? "—" : guitarElectricOn && guitarElectricVol > 0 ? guitarElectricVol + "%" : "Off"}
+                </span>
+                <button
+                  type="button"
+                  role="switch"
+                  aria-checked={guitarElectricOn && guitarAvailabilityNow.available}
+                  aria-label="Toggle Electric Guitar · chimurenga"
+                  disabled={!guitarAvailabilityNow.available}
+                  onClick={() => updateGuitars({ electricOn: !guitarElectricOn, ...(!guitarElectricOn && guitarElectricVol === 0 ? { electricVol: GUITAR_DEFAULT_VOLUME } : {}) })}
+                  style={{
+                    position: "relative",
+                    width: 42,
+                    height: 22,
+                    borderRadius: 999,
+                    border: "1px solid #F472B6",
+                    background: guitarElectricOn && guitarAvailabilityNow.available ? "#BE185D" : theme.bg.subtle,
+                    cursor: guitarAvailabilityNow.available ? "pointer" : "not-allowed",
+                    padding: 0,
+                    transition: "background 0.15s ease",
+                  }}
+                >
+                  <span
+                    style={{
+                      position: "absolute",
+                      top: 2,
+                      left: guitarElectricOn && guitarAvailabilityNow.available ? 22 : 2,
+                      width: 16,
+                      height: 16,
+                      borderRadius: "50%",
+                      background: "#FFFFFF",
+                      boxShadow: "0 1px 3px rgba(0,0,0,0.35)",
+                      transition: "left 0.15s ease",
+                    }}
+                  />
+                </button>
+              </div>
+            </div>
+            <PercentSlider
+              aria-label="Electric Guitar · chimurenga volume"
+              min={0}
+              max={100}
+              step={5}
+              value={guitarElectricVol}
+              onChange={(next) => updateGuitars({ electricVol: next })}
+              accentColor="#F472B6"
+            />
+          </div>
+          <div
+            data-guitar-part="acoustic"
+            data-guitar-available={guitarAvailabilityNow.available ? "1" : "0"}
+            style={{ display: "flex", flexDirection: "column", gap: 4, opacity: guitarAvailabilityNow.available ? 1 : 0.62 }}
+          >
+            <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", fontSize: 12, fontWeight: 700, gap: 6 }}>
+              <span style={{ color: "#FBBF24" }}>Acoustic Guitar · Tuku style</span>
+              <div style={{ display: "flex", alignItems: "center", gap: 6 }}>
+                <span style={{ fontSize: 11, color: theme.text.secondary, minWidth: 32, textAlign: "right" }}>
+                  {!guitarAvailabilityNow.available ? "—" : guitarAcousticOn && guitarAcousticVol > 0 ? guitarAcousticVol + "%" : "Off"}
+                </span>
+                <button
+                  type="button"
+                  role="switch"
+                  aria-checked={guitarAcousticOn && guitarAvailabilityNow.available}
+                  aria-label="Toggle Acoustic Guitar · Tuku style"
+                  disabled={!guitarAvailabilityNow.available}
+                  onClick={() => updateGuitars({ acousticOn: !guitarAcousticOn, ...(!guitarAcousticOn && guitarAcousticVol === 0 ? { acousticVol: GUITAR_DEFAULT_VOLUME } : {}) })}
+                  style={{
+                    position: "relative",
+                    width: 42,
+                    height: 22,
+                    borderRadius: 999,
+                    border: "1px solid #FBBF24",
+                    background: guitarAcousticOn && guitarAvailabilityNow.available ? "#B45309" : theme.bg.subtle,
+                    cursor: guitarAvailabilityNow.available ? "pointer" : "not-allowed",
+                    padding: 0,
+                    transition: "background 0.15s ease",
+                  }}
+                >
+                  <span
+                    style={{
+                      position: "absolute",
+                      top: 2,
+                      left: guitarAcousticOn && guitarAvailabilityNow.available ? 22 : 2,
+                      width: 16,
+                      height: 16,
+                      borderRadius: "50%",
+                      background: "#FFFFFF",
+                      boxShadow: "0 1px 3px rgba(0,0,0,0.35)",
+                      transition: "left 0.15s ease",
+                    }}
+                  />
+                </button>
+              </div>
+            </div>
+            <PercentSlider
+              aria-label="Acoustic Guitar · Tuku style volume"
+              min={0}
+              max={100}
+              step={5}
+              value={guitarAcousticVol}
+              onChange={(next) => updateGuitars({ acousticVol: next })}
+              accentColor="#FBBF24"
+            />
+          </div>
+            {!guitarAvailabilityNow.available && (
+              <div data-guitar-unavailable="true" style={{ gridColumn: "1 / -1", fontSize: 11, color: theme.text.secondary }}>
+                {guitarAvailabilityNow.reason}
+              </div>
+            )}
+            {guitarLoadError && (
+              <div style={{ gridColumn: "1 / -1", fontSize: 11, color: theme.text.secondary }}>
+                Guitar sounds could not be loaded. The mbira plays without them.
+              </div>
+            )}
+            <div style={{ gridColumn: "1 / -1", fontSize: 10, color: theme.text.secondary }}>
+              Original guitar parts in the style of Thomas Mapfumo and Oliver Mtukudzi. Guitar sounds: FreePats (CC0).
             </div>
           </div>
           {/* Variations tab: flavors of the selected song, locked to its 48-pulse chord core */}

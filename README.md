@@ -113,6 +113,8 @@ Playable Mbira, Njari, and Nyunga Nyunga embed ten CC0 studio Mbira dzaVadzimu r
 
 These recordings come from the **Versilian Community Sample Library (VCSL)**, instrument set *Mbira dzaVadzimu Nyamaropa, Zimbabwe, Low B* — real single-key studio plucks, released as **CC0**. See `public/samples/manifest.json` for per-sample source URLs.
 
+The optional guitar accompaniment (v5.3 candidate, Karigamombe, off by default) uses FreePats **Electric Guitar FSBS (clean)** and **Spanish classical guitar** samples, released as **CC0**. See `public/samples/guitar/CREDITS.txt`. The guitar parts are original parts written in the style of Thomas Mapfumo and Oliver Mtukudzi, not transcriptions. Guitar samples load only when a guitar is switched on.
+
 ## Project layout
 
 - `src/instruments/` — the six playable instrument modules
