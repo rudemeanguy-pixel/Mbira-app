@@ -17,6 +17,14 @@ import {
 import { resumeAudioContext, unlockAudioContext, unlockAudioFromGesture } from "../lib/audioGate";
 import { getReferenceHz, hzToNearestMidi, scaleConcertHz, setReferenceHz, useReferenceHz } from "../lib/referencePitch";
 import { PercentSlider } from "../components/PercentSlider";
+import {
+  buildHighLine,
+  planRoles,
+  rolesForCycle,
+  type HighLineSetting,
+  type OrchestraRole,
+  type RolePlan,
+} from "../audio/orchestraRoles";
 import { ShareMixPanel } from "../components/ShareMixPanel";
 import {
   asBoolean,
@@ -29,7 +37,20 @@ import {
   saveInstrumentState,
   useDebouncedInstrumentPersist,
 } from "../lib/instrumentStorage";
-import { decodeMixShare, readMixPayloadFromLocation, type MixShareState } from "../lib/mixShare";
+import { decodeMixShare, readMixPayloadFromLocation, type MixShareState, type MixSlotShare } from "../lib/mixShare";
+import {
+  clearGuitarSettings,
+  guitarAvailability,
+  guitarBankReady,
+  guitarStateKey,
+  guitarsActive,
+  loadGuitarBank,
+  loadGuitarSettings,
+  mixGuitarsIntoLoop,
+  saveGuitarSettings,
+  GUITAR_DEFAULT_VOLUME,
+  type GuitarSettings,
+} from "../audio/guitarParts";
 import { MidiKeyboardPanel } from "../components/MidiKeyboardPanel";
 import { concertNearestMidi } from "../lib/midiEngine";
 import { useMbiraMidi } from "../lib/useMbiraMidi";
@@ -1670,7 +1691,13 @@ const PART_SHORT: Record<OrchestraPart, string> = {
   solo: "Solo/Lead",
 };
 
-type MbiraSlot = 1 | 2 | 3 | 4 | 5 | 6;
+type MbiraSlot = 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8 | 9 | 10;
+/** Added orchestra mbiras M5-M10 (M7-M10 joined in v5.3; off by default). */
+type ExtraSlot = 5 | 6 | 7 | 8 | 9 | 10;
+const ALL_SLOTS: readonly MbiraSlot[] = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10];
+const EXTRA_SLOTS: readonly ExtraSlot[] = [5, 6, 7, 8, 9, 10];
+const isExtraSlot = (n: number): n is ExtraSlot => n >= 5 && n <= 10;
+const isMbiraSlot = (n: number): n is MbiraSlot => Number.isInteger(n) && n >= 1 && n <= 10;
 
 const SLOT_COLORS: Record<MbiraSlot, string> = {
   1: "#F59E0B",
@@ -1679,6 +1706,10 @@ const SLOT_COLORS: Record<MbiraSlot, string> = {
   4: "#F43F5E",
   5: "#22C55E",
   6: "#F97316",
+  7: "#14B8A6",
+  8: "#EAB308",
+  9: "#6366F1",
+  10: "#EC4899",
 };
 const SLOT_COLORS_DARK: Record<MbiraSlot, string> = {
   1: "#D97706",
@@ -1687,10 +1718,14 @@ const SLOT_COLORS_DARK: Record<MbiraSlot, string> = {
   4: "#E11D48",
   5: "#16A34A",
   6: "#EA580C",
+  7: "#0F766E",
+  8: "#A16207",
+  9: "#4F46E5",
+  10: "#BE185D",
 };
 // Default stereo placement keeps the core/bass near centre and spreads interlocking parts.
 // Width stays moderate so the mix still collapses cleanly on mono phone speakers.
-const DEFAULT_PANS: Record<MbiraSlot, number> = { 1: 0.0, 2: 0.3, 3: -0.38, 4: -0.08, 5: 0.5, 6: 0.12 };
+const DEFAULT_PANS: Record<MbiraSlot, number> = { 1: 0.0, 2: 0.3, 3: -0.38, 4: -0.08, 5: 0.5, 6: 0.12, 7: -0.5, 8: 0.4, 9: -0.24, 10: 0.22 };
 
 // Added Mbiras 5 & 6 (orchestra expansion beyond the 4-mbira Nharira core).
 interface ExtraMbiraCfg {
@@ -1704,10 +1739,21 @@ interface ExtraMbiraCfg {
   part: OrchestraPart;
   voice: InstrumentVoice;
 }
-const EXTRA_DEFAULTS: Record<5 | 6, ExtraMbiraCfg> = {
+const EXTRA_DEFAULTS: Record<ExtraSlot, ExtraMbiraCfg> = {
   5: { added: false, vol: 75, tuningId: "nyamaropa", root: "G", reg: 1, song: DEFAULT_MBIRA_SONG, linked: true, part: "high_counter", voice: DEFAULT_MBIRA_VOICE },
   6: { added: false, vol: 72, tuningId: "dongonda", root: "G", reg: -1, song: DEFAULT_MBIRA_SONG, linked: true, part: "bass_interlock", voice: DEFAULT_MBIRA_VOICE },
+  // M7-M10: off by default. They double existing core parts (kushaura, kutsinhira, duriro, dongonda)
+  // in Mbira 1's own tuning, so adding them keeps the core instead of adding more high or bass lines.
+  7: { added: false, vol: 70, tuningId: "gandanga", root: "A", reg: 0, song: DEFAULT_MBIRA_SONG, linked: true, part: "kushaura", voice: DEFAULT_MBIRA_VOICE },
+  8: { added: false, vol: 70, tuningId: "gandanga", root: "A", reg: 0, song: DEFAULT_MBIRA_SONG, linked: true, part: "kutsinhira", voice: DEFAULT_MBIRA_VOICE },
+  9: { added: false, vol: 68, tuningId: "gandanga", root: "A", reg: 0, song: DEFAULT_MBIRA_SONG, linked: true, part: "duriro", voice: DEFAULT_MBIRA_VOICE },
+  10: { added: false, vol: 66, tuningId: "gandanga", root: "A", reg: 0, song: DEFAULT_MBIRA_SONG, linked: true, part: "dongonda", voice: DEFAULT_MBIRA_VOICE },
 };
+/** Timing offset / detune of an extra board. M5/M6 keep their previous values; M7-M10 follow the part they double. */
+const extraOffsetSteps = (n: ExtraSlot, song: SongId, part: OrchestraPart): number =>
+  isExactSong(song) ? 0 : n === 5 ? 0.75 : n === 6 ? 0.5 : part === "kutsinhira" ? 0.5 : part === "duriro" ? 0.25 : 0;
+const extraDetuneCents = (n: ExtraSlot): number => (n === 5 ? 3 : n === 6 ? -5 : 0);
+const emptyExtraKeys = (): Record<ExtraSlot, Record<string, number>> => ({ 5: {}, 6: {}, 7: {}, 8: {}, 9: {}, 10: {} });
 
 const MIX_HISTORY_LIMIT = 30;
 const MIX_HISTORY_DEBOUNCE_MS = 400;
@@ -1755,7 +1801,7 @@ interface MixSongSnapshot {
   voice2: InstrumentVoice;
   voice3: InstrumentVoice;
   voice4: InstrumentVoice;
-  extras: Record<5 | 6, ExtraMbiraCfg>;
+  extras: Record<ExtraSlot, ExtraMbiraCfg>;
   pans: Record<MbiraSlot, number>;
   buzzOn: boolean;
   loudness: LoudnessMode;
@@ -1767,12 +1813,16 @@ function cloneExtraCfg(cfg: ExtraMbiraCfg): ExtraMbiraCfg {
   return { ...cfg };
 }
 
-function cloneExtras(src: Record<5 | 6, ExtraMbiraCfg>): Record<5 | 6, ExtraMbiraCfg> {
-  return { 5: cloneExtraCfg(src[5]), 6: cloneExtraCfg(src[6]) };
+function cloneExtras(src: Record<ExtraSlot, ExtraMbiraCfg>): Record<ExtraSlot, ExtraMbiraCfg> {
+  const out = {} as Record<ExtraSlot, ExtraMbiraCfg>;
+  for (const n of EXTRA_SLOTS) out[n] = cloneExtraCfg(src[n] ?? EXTRA_DEFAULTS[n]);
+  return out;
 }
 
 function clonePans(src: Record<MbiraSlot, number>): Record<MbiraSlot, number> {
-  return { 1: src[1], 2: src[2], 3: src[3], 4: src[4], 5: src[5], 6: src[6] };
+  const out = {} as Record<MbiraSlot, number>;
+  for (const n of ALL_SLOTS) out[n] = typeof src[n] === "number" ? src[n] : DEFAULT_PANS[n];
+  return out;
 }
 
 function cloneMixSongSnapshot(src: MixSongSnapshot): MixSongSnapshot {
@@ -2282,6 +2332,7 @@ interface VariationConfig {
   every: 1 | 2 | 4; // cycles per variation before evolving
   evolve: boolean; // cycle-evolution toggle for a fixed flavor
   highLines: boolean; // latched High Lines button in the Variations tab
+  highPlayers?: HighLineSetting; // "High line players" stepper: auto | 1..4
 }
 
 const VARIATION_DEFAULT: VariationConfig = {
@@ -2292,6 +2343,7 @@ const VARIATION_DEFAULT: VariationConfig = {
   every: 2,
   evolve: false,
   highLines: false,
+  highPlayers: "auto",
 };
 
 const HIGH_LINES_LAYER = 90;
@@ -2319,6 +2371,10 @@ const AUTO_MIX_ORDER: VariationFlavor[] = ["core", "bass", "high", "sync", "dens
 
 function variationIsNeutral(v: VariationConfig): boolean {
   return v.style === "core" && v.bass === 0 && v.high === 0 && v.density === 50 && !v.evolve && !v.highLines;
+}
+
+function sanitizeHighPlayers(raw: unknown): HighLineSetting {
+  return raw === 1 || raw === 2 || raw === 3 || raw === 4 ? raw : "auto";
 }
 
 /** High Lines keeps the current mixer flavor, but forces the singing high-line layer on. */
@@ -2753,7 +2809,7 @@ const MBIRA_FACTORY: PlayableMbiraPersisted = {
     voice2: DEFAULT_MBIRA_VOICE,
     voice3: DEFAULT_MBIRA_VOICE,
     voice4: DEFAULT_MBIRA_VOICE,
-    extras: { 5: { ...EXTRA_DEFAULTS[5] }, 6: { ...EXTRA_DEFAULTS[6] } },
+    extras: cloneExtras(EXTRA_DEFAULTS),
     pans: { ...DEFAULT_PANS },
     buzzOn: DEFAULT_MBIRA_BUZZ_ON,
     loudness: "max",
@@ -2810,6 +2866,7 @@ function sanitizeVariation(raw: unknown, fallback: VariationConfig): VariationCo
     every,
     evolve: asBoolean(rec.evolve, fallback.evolve),
     highLines: asBoolean(rec.highLines, fallback.highLines),
+    highPlayers: sanitizeHighPlayers(rec.highPlayers ?? fallback.highPlayers),
   };
 }
 
@@ -2862,18 +2919,16 @@ function sanitizeMbiraMix(raw: unknown): MixSongSnapshot {
     voice2: sanitizeMbiraVoice(rec.voice2, fallback.voice2),
     voice3: sanitizeMbiraVoice(rec.voice3, fallback.voice3),
     voice4: sanitizeMbiraVoice(rec.voice4, fallback.voice4),
-    extras: {
-      5: sanitizeExtraCfg(extrasRaw?.[5] ?? extrasRaw?.["5"], fallback.extras[5]),
-      6: sanitizeExtraCfg(extrasRaw?.[6] ?? extrasRaw?.["6"], fallback.extras[6]),
-    },
-    pans: {
-      1: asNumber(pansRaw?.[1] ?? pansRaw?.["1"], fallback.pans[1], -1, 1),
-      2: asNumber(pansRaw?.[2] ?? pansRaw?.["2"], fallback.pans[2], -1, 1),
-      3: asNumber(pansRaw?.[3] ?? pansRaw?.["3"], fallback.pans[3], -1, 1),
-      4: asNumber(pansRaw?.[4] ?? pansRaw?.["4"], fallback.pans[4], -1, 1),
-      5: asNumber(pansRaw?.[5] ?? pansRaw?.["5"], fallback.pans[5], -1, 1),
-      6: asNumber(pansRaw?.[6] ?? pansRaw?.["6"], fallback.pans[6], -1, 1),
-    },
+    extras: (() => {
+      const out = {} as Record<ExtraSlot, ExtraMbiraCfg>;
+      for (const n of EXTRA_SLOTS) out[n] = sanitizeExtraCfg(extrasRaw?.[n] ?? extrasRaw?.[String(n)], fallback.extras[n]);
+      return out;
+    })(),
+    pans: (() => {
+      const out = {} as Record<MbiraSlot, number>;
+      for (const n of ALL_SLOTS) out[n] = asNumber(pansRaw?.[n] ?? pansRaw?.[String(n)], fallback.pans[n], -1, 1);
+      return out;
+    })(),
     buzzOn: asBoolean(rec.buzzOn, fallback.buzzOn),
     loudness: asEnum(rec.loudness, ["normal", "loud", "max"] as const, fallback.loudness),
     hoshoOn: asBoolean(rec.hoshoOn, fallback.hoshoOn),
@@ -2890,8 +2945,8 @@ function sanitizePlayableMbiraState(raw: unknown): PlayableMbiraPersisted {
     };
   }
   const mixRaw = rec.mix ?? rec;
-  const focus = asNumber(rec.focusMbira, MBIRA_FACTORY.focusMbira, 1, 6);
-  const focusMbira = (focus === 2 || focus === 3 || focus === 4 || focus === 5 || focus === 6 ? focus : 1) as MbiraSlot;
+  const focus = asNumber(rec.focusMbira, MBIRA_FACTORY.focusMbira, 1, 10);
+  const focusMbira = (isMbiraSlot(focus) ? focus : 1) as MbiraSlot;
   return {
     mix: sanitizeMbiraMix(mixRaw),
     clarity: asNumber(rec.clarity, MBIRA_FACTORY.clarity, 0, 100),
@@ -2954,31 +3009,32 @@ function persistedFromShare(state: MixShareState): PlayableMbiraPersisted {
       voice2: m2.voice as InstrumentVoice,
       voice3: m3.voice as InstrumentVoice,
       voice4: m4.voice as InstrumentVoice,
-      extras: {
-        5: {
-          added: m5.enabled,
-          vol: m5.volume,
-          tuningId: m5.tuning,
-          root: m5.root,
-          reg: m5.offset,
-          song: m5.song as SongId,
-          linked: m5.linked,
-          part: m5.part as OrchestraPart,
-          voice: m5.voice as InstrumentVoice,
-        },
-        6: {
-          added: m6.enabled,
-          vol: m6.volume,
-          tuningId: m6.tuning,
-          root: m6.root,
-          reg: m6.offset,
-          song: m6.song as SongId,
-          linked: m6.linked,
-          part: m6.part as OrchestraPart,
-          voice: m6.voice as InstrumentVoice,
-        },
-      },
-      pans: { 1: m1.pan, 2: m2.pan, 3: m3.pan, 4: m4.pan, 5: m5.pan, 6: m6.pan },
+      extras: (() => {
+        const out = cloneExtras(EXTRA_DEFAULTS);
+        const fromSlot = (sl: MixSlotShare): ExtraMbiraCfg => ({
+          added: sl.enabled,
+          vol: sl.volume,
+          tuningId: sl.tuning,
+          root: sl.root,
+          reg: sl.offset,
+          song: sl.song as SongId,
+          linked: sl.linked,
+          part: sl.part as OrchestraPart,
+          voice: sl.voice as InstrumentVoice,
+        });
+        EXTRA_SLOTS.forEach((n) => {
+          const sl = state.slots[n - 1];
+          if (sl) out[n] = fromSlot(sl);
+        });
+        return out;
+      })(),
+      pans: (() => {
+        const out = { ...DEFAULT_PANS };
+        state.slots.forEach((sl, i) => {
+          out[(i + 1) as MbiraSlot] = sl.pan;
+        });
+        return out;
+      })(),
       buzzOn: state.buzz,
       loudness: state.loudness,
       hoshoOn: state.hosho.on,
@@ -3098,16 +3154,18 @@ export default function App({ sharedPayload }: { sharedPayload?: string | null }
   // Which mbira the interactive board (and keyboard) plays: M1..M4
   const [focusMbira, setFocusMbira] = useState<MbiraSlot>(boot.focusMbira);
   // Mbiras 5 & 6 (added with "+ Add Mbira" after M3 and M4) + per-slot stereo pan for M1–M6.
-  const [extras, setExtras] = useState<Record<5 | 6, ExtraMbiraCfg>>(cloneExtras(bootMix.extras));
-  const extrasRef = useRef<Record<5 | 6, ExtraMbiraCfg>>(cloneExtras(bootMix.extras));
+  const [extras, setExtras] = useState<Record<ExtraSlot, ExtraMbiraCfg>>(cloneExtras(bootMix.extras));
+  const extrasRef = useRef<Record<ExtraSlot, ExtraMbiraCfg>>(cloneExtras(bootMix.extras));
   // Role/part for M1 & M2 (defaults Kushaura / Kutsinhira = unchanged behaviour).
   const [part1, setPart1] = useState<OrchestraPart>(bootMix.part1);
   const [part2, setPart2] = useState<OrchestraPart>(bootMix.part2);
   const parts12Ref = useRef<{ p1: OrchestraPart; p2: OrchestraPart }>({ p1: bootMix.part1, p2: bootMix.part2 });
   parts12Ref.current = { p1: part1, p2: part2 };
+  const m12VolRef = useRef<{ m1: number; m2: number }>({ m1: bootMix.kushauraVol, m2: bootMix.kutsinhiraVol });
+  m12VolRef.current = { m1: kushauraVol, m2: kutsinhiraVol };
   const [pans, setPans] = useState<Record<MbiraSlot, number>>(clonePans(bootMix.pans));
   const pansRef = useRef<Record<MbiraSlot, number>>(clonePans(bootMix.pans));
-  const [extraActiveKeys, setExtraActiveKeys] = useState<Record<5 | 6, Record<string, number>>>({ 5: {}, 6: {} });
+  const [extraActiveKeys, setExtraActiveKeys] = useState<Record<ExtraSlot, Record<string, number>>>(emptyExtraKeys());
   // Variation Mixer (defaults = Core / off, so every existing song plays exactly as before)
   const [variation, setVariation] = useState<VariationConfig>({ ...bootMix.variation });
   const [variationOpen, setVariationOpen] = useState<boolean>(boot.variationOpen);
@@ -3145,6 +3203,27 @@ export default function App({ sharedPayload }: { sharedPayload?: string | null }
     steps: LessonStep[];
     kutsinhiraSteps: LessonStep[];
   } | null>(null);
+  // Chimurenga guitar accompaniment (v5.3 candidate). Off by default; stored under its own key so the
+  // v5.2 saved state and shared mixes are untouched.
+  const [guitarBoot] = useState<GuitarSettings>(() => loadGuitarSettings());
+  const [guitarElectricOn, setGuitarElectricOn] = useState<boolean>(guitarBoot.electricOn);
+  const [guitarElectricVol, setGuitarElectricVol] = useState<number>(guitarBoot.electricVol);
+  const [guitarAcousticOn, setGuitarAcousticOn] = useState<boolean>(guitarBoot.acousticOn);
+  const [guitarAcousticVol, setGuitarAcousticVol] = useState<number>(guitarBoot.acousticVol);
+  const [guitarBankTick, setGuitarBankTick] = useState<number>(0);
+  const [guitarLoadError, setGuitarLoadError] = useState<boolean>(false);
+  const guitarRef = useRef<GuitarSettings>(guitarBoot);
+  guitarRef.current = {
+    electricOn: guitarElectricOn,
+    electricVol: guitarElectricVol,
+    acousticOn: guitarAcousticOn,
+    acousticVol: guitarAcousticVol,
+  };
+  const guitarAvailRef = useRef<boolean>(false);
+  const guitarPitchRef = useRef<(degree: number, octave: number) => number>(() => 0);
+  const guitarUrlRef = useRef<string | null>(null);
+  const guitarRestartRef = useRef<(() => void) | null>(null);
+
   const activeSongMetaRef = useRef<{
     url: string | null;
     pcm: Float32Array | null;
@@ -3288,8 +3367,8 @@ export default function App({ sharedPayload }: { sharedPayload?: string | null }
   // Same harmonic-lock rules for added Mbiras 5 & 6.
   useEffect(() => {
     let changed = false;
-    const next: Record<5 | 6, ExtraMbiraCfg> = { 5: { ...extrasRef.current[5] }, 6: { ...extrasRef.current[6] } };
-    ([5, 6] as Array<5 | 6>).forEach((n) => {
+    const next: Record<ExtraSlot, ExtraMbiraCfg> = cloneExtras(extrasRef.current);
+    EXTRA_SLOTS.forEach((n) => {
       const c = next[n];
       if (!c.added) return;
       let t = TUNINGS.find((x) => x.id === c.tuningId) ?? TUNINGS[0];
@@ -3380,12 +3459,86 @@ export default function App({ sharedPayload }: { sharedPayload?: string | null }
   const variationKey = (v: VariationConfig): string =>
     variationIsNeutral(v)
       ? "core"
-      : [v.style, v.bass, v.high, v.density, v.every, v.evolve ? 1 : 0, v.highLines ? 1 : 0].join(",");
+      : [v.style, v.bass, v.high, v.density, v.every, v.evolve ? 1 : 0, v.highLines ? 1 : 0, v.highPlayers ?? "auto"].join(",");
   const varySteps = (steps: LessonStep[], song: SongId): LessonStep[] => {
     const v = variationRef.current;
     if (steps.length === 0 || variationIsNeutral(v)) return steps;
     return buildVariedSequence(steps, song, phraseFilter, v, variationPool(song, steps, phraseFilter)).steps;
   };
+  const rolePlanRef = useRef<RolePlan | null>(null);
+  const audibleMbiras = (): Array<{ slot: number; part: string }> => {
+    const o = orchRef.current;
+    const list: Array<{ slot: number; part: string }> = [];
+    if (m12VolRef.current.m1 > 0) list.push({ slot: 1, part: parts12Ref.current.p1 });
+    if (m12VolRef.current.m2 > 0) list.push({ slot: 2, part: parts12Ref.current.p2 });
+    if (o.m3Added && o.m3Vol > 0) list.push({ slot: 3, part: o.p3 });
+    if (o.m4Added && o.m4Vol > 0) list.push({ slot: 4, part: o.p4 });
+    EXTRA_SLOTS.forEach((n) => {
+      const c = extrasRef.current[n];
+      if (c.added && c.vol > 0) list.push({ slot: n, part: c.part });
+    });
+    return list;
+  };
+  const currentRolePlan = (): RolePlan => {
+    const v = variationRef.current;
+    const plan = planRoles(audibleMbiras(), v.highPlayers ?? "auto", v.bass > 0 || v.style === "bass", v.highLines);
+    rolePlanRef.current = plan;
+    return plan;
+  };
+  /**
+   * Role-aware variation for one orchestra slot. Returns the part unchanged (same array)
+   * when the mixer is neutral. Solo (one audible mbira) keeps the previous behaviour.
+   */
+  const varySlot = (slot: number, steps: LessonStep[], song: SongId): LessonStep[] => {
+    const v = variationRef.current;
+    if (steps.length === 0 || variationIsNeutral(v)) return steps;
+    const plan = currentRolePlan();
+    if (plan.solo) return buildVariedSequence(steps, song, phraseFilter, v, variationPool(song, steps, phraseFilter)).steps;
+    const pool = variationPool(song, steps, phraseFilter);
+    const cfg = effectiveVariation(v);
+    const planEntries = variationPlan(v);
+    const cyclesNeeded = plan.thirdJoins ? Math.max(planEntries.length, splitCycles()) : planEntries.length;
+    const slots = audibleMbiras().map((m) => m.slot);
+    const out: LessonStep[] = [];
+    const highVoices = plan.highOrder;
+    for (let c = 0; c < cyclesNeeded; c++) {
+      const roles = rolesForCycle(plan, c, slots);
+      const role: OrchestraRole = roles[slot] ?? "core";
+      const entry = planEntries[c % planEntries.length];
+      if (role === "core") {
+        out.push(...steps);
+      } else if (role === "high" && v.highLines) {
+        const voice = Math.max(0, highVoices.indexOf(slot));
+        const avoid: LessonStep[][] = [];
+        for (let w = 0; w < voice; w++) {
+          avoid.push(buildHighLine(steps, SONG_CHORDS[song], KEYS_WITH_EXTRA, phraseFilter, w, avoid.slice()));
+        }
+        out.push(...buildHighLine(steps, SONG_CHORDS[song], KEYS_WITH_EXTRA, phraseFilter, voice, avoid));
+      } else if (role === "high") {
+        out.push(...applyVariationCycle(steps, song, phraseFilter, entry.flavor === "core" ? "high" : entry.flavor, cfg, entry.seed, pool));
+      } else if (role === "bass") {
+        const bassCfg = { ...cfg, bass: Math.max(cfg.bass, 60), high: 0 };
+        out.push(...applyVariationCycle(steps, song, phraseFilter, "bass", bassCfg, entry.seed, pool));
+      } else {
+        out.push(...steps);
+      }
+    }
+    return out;
+  };
+  const splitCycles = (): number => 4;
+  // Role plan for the labels (recomputed from current audible mbiras).
+  const roleLabels = (): Record<number, string> => {
+    const v = variation;
+    if (variationIsNeutral(v)) return {};
+    const list = audibleMbiras();
+    const plan = planRoles(list, v.highPlayers ?? "auto", v.bass > 0 || v.style === "bass", v.highLines);
+    if (plan.solo) return {};
+    const roles = rolesForCycle(plan, variationCycleNow, list.map((m) => m.slot));
+    const out: Record<number, string> = {};
+    for (const m of list) out[m.slot] = roles[m.slot] === "high" ? "High line" : roles[m.slot] === "bass" ? "Bass var." : "Core";
+    return out;
+  };
+
   // Apply the Variation Mixer to Mbira 1 (Kushaura) and Mbira 2 (Kutsinhira) parts.
   const varyPair = (
     kush: LessonStep[],
@@ -3398,8 +3551,17 @@ export default function App({ sharedPayload }: { sharedPayload?: string | null }
       variationSeqRef.current = { cycleLen: Math.max(1, kush.length), labels: ["Core (Standard)"] };
       return { kush, kuts, cycleLen: Math.max(1, kush.length), labels: ["Core (Standard)"] };
     }
-    const a = buildVariedSequence(kush, s1, phraseFilter, v, variationPool(s1, kush, phraseFilter));
-    const b = buildVariedSequence(kuts, s2, phraseFilter, v, variationPool(s2, kuts, phraseFilter));
+    const a = { ...buildVariedSequence(kush, s1, phraseFilter, v, variationPool(s1, kush, phraseFilter)) };
+    const b = { ...buildVariedSequence(kuts, s2, phraseFilter, v, variationPool(s2, kuts, phraseFilter)) };
+    if (!currentRolePlan().solo) {
+      a.steps = parts12Ref.current.p1 === "kushaura" ? varySlot(1, kush, s1) : a.steps;
+      b.steps = parts12Ref.current.p2 === "kutsinhira" ? varySlot(2, kuts, s2) : b.steps;
+      const total0 = Math.max(a.steps.length, b.steps.length);
+      a.steps = tileSteps(a.steps, total0);
+      b.steps = tileSteps(b.steps, total0);
+      const cyc = Math.max(1, Math.round(total0 / Math.max(1, a.cycleLen)));
+      a.labels = Array.from({ length: cyc }, (_, i) => a.labels[i % a.labels.length]);
+    }
     const total = Math.max(a.steps.length, b.steps.length);
     variationSeqRef.current = { cycleLen: a.cycleLen, labels: a.labels };
     return { kush: tileSteps(a.steps, total), kuts: tileSteps(b.steps, total), cycleLen: a.cycleLen, labels: a.labels };
@@ -3415,7 +3577,7 @@ export default function App({ sharedPayload }: { sharedPayload?: string | null }
       const s3 = o.link3 ? song : o.s3;
       tracks.push({
         steps: resolvePartnerSteps(
-          varySteps(buildOrchestraSteps(s3, stage, phraseFilter, o.p3), s3),
+          varySlot(3, buildOrchestraSteps(s3, stage, phraseFilter, o.p3), s3),
           song,
           tuning,
           rootPitch,
@@ -3438,7 +3600,7 @@ export default function App({ sharedPayload }: { sharedPayload?: string | null }
       const s4 = o.link4 ? song : o.s4;
       tracks.push({
         steps: resolvePartnerSteps(
-          varySteps(buildOrchestraSteps(s4, stage, phraseFilter, o.p4), s4),
+          varySlot(4, buildOrchestraSteps(s4, stage, phraseFilter, o.p4), s4),
           song,
           tuning,
           rootPitch,
@@ -3457,14 +3619,14 @@ export default function App({ sharedPayload }: { sharedPayload?: string | null }
         pan: pansRef.current[4],
       });
     }
-    ([5, 6] as Array<5 | 6>).forEach((n) => {
+    EXTRA_SLOTS.forEach((n) => {
       const c = extrasRef.current[n];
       if (!c.added) return;
       const tN = TUNINGS.find((x) => x.id === c.tuningId) ?? TUNINGS[0];
       const sN = c.linked ? song : c.song;
       tracks.push({
         steps: resolvePartnerSteps(
-          varySteps(buildOrchestraSteps(sN, stage, phraseFilter, c.part), sN),
+          varySlot(n, buildOrchestraSteps(sN, stage, phraseFilter, c.part), sN),
           song,
           tuning,
           rootPitch,
@@ -3477,8 +3639,8 @@ export default function App({ sharedPayload }: { sharedPayload?: string | null }
         root: c.root,
         voice: c.voice,
         level: c.vol / 100,
-        offsetSteps: isExactSong(sN) ? 0 : n === 5 ? 0.75 : 0.5,
-        detuneCents: n === 5 ? 3 : -5,
+        offsetSteps: extraOffsetSteps(n, sN, c.part),
+        detuneCents: extraDetuneCents(n),
         octaveShift: c.reg,
         pan: pansRef.current[n],
       });
@@ -3488,12 +3650,12 @@ export default function App({ sharedPayload }: { sharedPayload?: string | null }
     return tracks;
   };
   const extrasKey = (): string =>
-    ([5, 6] as Array<5 | 6>)
+    EXTRA_SLOTS
       .map((n) => {
         const c = extrasRef.current[n];
         return [c.added ? 1 : 0, c.vol, c.tuningId, c.root, c.reg, c.linked ? "L" : c.song, c.part, c.voice].join(",");
       })
-      .join("|") + "|pan:" + ([1, 2, 3, 4, 5, 6] as MbiraSlot[]).map((n) => pansRef.current[n].toFixed(2)).join(",");
+      .join("|") + "|pan:" + ALL_SLOTS.map((n) => pansRef.current[n].toFixed(2)).join(",");
   const orchKey = (song: SongId, o: typeof orchRef.current): string =>
     extrasKey() + "#" + `${o.m3Added ? 1 : 0}|${o.m4Added ? 1 : 0}|${o.m3Vol}|${o.m4Vol}|${o.t3.id}|${o.t4.id}|${o.r3}|${o.r4}|${o.reg3}|${o.reg4}|${o.link3 ? song : o.s3}|${o.link4 ? song : o.s4}|${o.p3}|${o.p4}|${o.v3}|${o.v4}`;
 
@@ -3595,6 +3757,12 @@ export default function App({ sharedPayload }: { sharedPayload?: string | null }
     setHoshoVol(70);
     setHoshoPattern(DEFAULT_HOSHO_PATTERN);
     hoshoPatternRef.current = DEFAULT_HOSHO_PATTERN;
+    clearGuitarSettings();
+    setGuitarElectricOn(false);
+    setGuitarElectricVol(GUITAR_DEFAULT_VOLUME);
+    setGuitarAcousticOn(false);
+    setGuitarAcousticVol(GUITAR_DEFAULT_VOLUME);
+    guitarRef.current = { electricOn: false, electricVol: GUITAR_DEFAULT_VOLUME, acousticOn: false, acousticVol: GUITAR_DEFAULT_VOLUME };
     setHoshoBuzzOn(true);
     hoshoBuzzOnRef.current = true;
     hoshoCacheRef.current = {};
@@ -3628,12 +3796,12 @@ export default function App({ sharedPayload }: { sharedPayload?: string | null }
       m4Vol: 75,
     };
     {
-      const resetExtras: Record<5 | 6, ExtraMbiraCfg> = { 5: { ...EXTRA_DEFAULTS[5] }, 6: { ...EXTRA_DEFAULTS[6] } };
+      const resetExtras: Record<ExtraSlot, ExtraMbiraCfg> = cloneExtras(EXTRA_DEFAULTS);
       extrasRef.current = resetExtras;
       setExtras(resetExtras);
       pansRef.current = { ...DEFAULT_PANS };
       setPans({ ...DEFAULT_PANS });
-      setExtraActiveKeys({ 5: {}, 6: {} });
+      setExtraActiveKeys(emptyExtraKeys());
     }
     setHoshoOn(false);
     setVariation(VARIATION_DEFAULT);
@@ -3886,7 +4054,7 @@ export default function App({ sharedPayload }: { sharedPayload?: string | null }
 
       // Board 1 (and the keyboard) plays whichever mbira is focused with the M1–M4 switcher.
       const slot: MbiraSlot = slotOverride ?? (board === 2 ? 2 : focusMbira);
-      const ex = slot === 5 || slot === 6 ? extrasRef.current[slot] : null;
+      const ex = isExtraSlot(slot) ? extrasRef.current[slot] : null;
       const boardTuning =
         slot === 2 ? tuning2 : slot === 3 ? tuning3 : slot === 4 ? tuning4 : ex ? TUNINGS.find((x) => x.id === ex.tuningId) ?? TUNINGS[0] : tuning;
       const boardRoot = slot === 2 ? rootPitch2 : slot === 3 ? rootPitch3 : slot === 4 ? rootPitch4 : ex ? ex.root : rootPitch;
@@ -4071,7 +4239,7 @@ export default function App({ sharedPayload }: { sharedPayload?: string | null }
       }
 
       const stamp = Date.now();
-      if (slotOverride !== undefined && (slot === 5 || slot === 6)) {
+      if (slotOverride !== undefined && (isExtraSlot(slot))) {
         const n = slot;
         setExtraActiveKeys((prev) => ({ ...prev, [n]: { ...prev[n], [spec.id]: stamp } }));
       } else if (slotOverride !== undefined && slot === 3) {
@@ -4108,7 +4276,7 @@ export default function App({ sharedPayload }: { sharedPayload?: string | null }
           delete next[spec.id];
           return next;
         };
-        if (slotOverride !== undefined && (slot === 5 || slot === 6)) {
+        if (slotOverride !== undefined && (isExtraSlot(slot))) {
           const n = slot;
           setExtraActiveKeys((prev) => ({ ...prev, [n]: clear(prev[n]) }));
         } else if (slotOverride !== undefined && slot === 3) {
@@ -4210,12 +4378,109 @@ export default function App({ sharedPayload }: { sharedPayload?: string | null }
     [ensureAudio, tuning, rootPitch, traditionalCents, buzzOn, loudness, voice1, soloVol, realSamplesReady, clarity, referenceHz]
   );
 
+  const guitarAvailabilityNow = guitarAvailability({
+    songId,
+    song2Id,
+    linkSong2,
+    phraseFilter,
+    chordsStage: false,
+    mbira2Vol: kutsinhiraVol,
+  });
+  guitarAvailRef.current = guitarAvailabilityNow.available;
+  guitarPitchRef.current = (degree: number, octave: number) =>
+    computeFrequency(tuning, rootPitch, degree, octave, traditionalCents).freq;
+  const guitarSettingsNow: GuitarSettings = {
+    electricOn: guitarElectricOn,
+    electricVol: guitarElectricVol,
+    acousticOn: guitarAcousticOn,
+    acousticVol: guitarAcousticVol,
+  };
+  const guitarKeyNow =
+    guitarStateKey(guitarSettingsNow, guitarAvailabilityNow.available) + (guitarBankTick && guitarsActive(guitarSettingsNow, guitarAvailabilityNow.available) ? "|gb" + guitarBankTick : "");
+
+  /** Add the guitars on top of a finished v5.2 loop. Returns the loop unchanged when no guitar sounds. */
+  const applyGuitars = (
+    built: { url: string; pcm: Float32Array; sampleRate: number; stepSec: number },
+    stepsLen: number
+  ): { url: string; pcm: Float32Array } => {
+    const g = guitarRef.current;
+    if (!guitarsActive(g, guitarAvailRef.current)) return built;
+    if (stepsLen % 48 !== 0) return built;
+    const wantE = g.electricOn && g.electricVol > 0;
+    const wantA = g.acousticOn && g.acousticVol > 0;
+    if ((wantE && !guitarBankReady("electric")) || (wantA && !guitarBankReady("acoustic"))) return built;
+    try {
+      const mixed = mixGuitarsIntoLoop(built.pcm, {
+        settings: g,
+        pitchHz: guitarPitchRef.current,
+        highLinesOn: variationRef.current.highLines,
+        sampleRate: built.sampleRate,
+        stepSec: built.stepSec,
+      });
+      if (guitarUrlRef.current && guitarUrlRef.current !== activeSongMetaRef.current.url) {
+        URL.revokeObjectURL(guitarUrlRef.current);
+      }
+      guitarUrlRef.current = mixed.url;
+      return { url: mixed.url, pcm: mixed.pcm };
+    } catch {
+      return built;
+    }
+  };
+
+  // Lazy-load guitar samples only once a guitar is switched on.
+  useEffect(() => {
+    const jobs: Promise<void>[] = [];
+    if (!guitarAvailRef.current) return;
+    if (guitarElectricOn && !guitarBankReady("electric")) jobs.push(loadGuitarBank("electric"));
+    if (guitarAcousticOn && !guitarBankReady("acoustic")) jobs.push(loadGuitarBank("acoustic"));
+    if (jobs.length === 0) return;
+    let cancelled = false;
+    Promise.all(jobs)
+      .then(() => {
+        if (cancelled) return;
+        setGuitarBankTick((t) => t + 1);
+        if (demoPlayingRef.current) {
+          window.setTimeout(() => guitarRestartRef.current?.(), 0);
+        }
+      })
+      .catch(() => {
+        if (!cancelled) setGuitarLoadError(true);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [guitarElectricOn, guitarAcousticOn, guitarAvailabilityNow.available]);
+
+  // Remember guitar switches and volumes across reloads (separate key).
+  useEffect(() => {
+    saveGuitarSettings({
+      electricOn: guitarElectricOn,
+      electricVol: guitarElectricVol,
+      acousticOn: guitarAcousticOn,
+      acousticVol: guitarAcousticVol,
+    });
+  }, [guitarElectricOn, guitarElectricVol, guitarAcousticOn, guitarAcousticVol]);
+
+  const updateGuitars = (next: Partial<GuitarSettings>) => {
+    if (next.electricOn !== undefined) setGuitarElectricOn(next.electricOn);
+    if (next.electricVol !== undefined) setGuitarElectricVol(next.electricVol);
+    if (next.acousticOn !== undefined) setGuitarAcousticOn(next.acousticOn);
+    if (next.acousticVol !== undefined) setGuitarAcousticVol(next.acousticVol);
+    guitarRef.current = { ...guitarRef.current, ...next };
+    if (demoPlayingRef.current) {
+      const st: LessonStage = lessonStage === "off" || lessonStage === "chords" ? "both" : lessonStage;
+      window.setTimeout(() => {
+        startSongWav(st, loudness, kushauraVol, kutsinhiraVol, hoshoVol);
+      }, 0);
+    }
+  };
+
   // Pre-build the 22050 Hz song WAV in the background BEFORE tap so Play calls new Audio(url).play() in 0.0ms!
   useEffect(() => {
     const stageForPlay: LessonStage =
       lessonStage === "off" || lessonStage === "chords" ? "both" : lessonStage;
     const effSong2 = linkSong2 ? songId : song2Id;
-    const key = `${songId}|${effSong2}|${stageForPlay}|${phraseFilter}|${tuning.id}|${rootPitch}|${tuning2.id}|${rootPitch2}|${voice1}|${voice2}|${traditionalCents ? 1 : 0}|${buzzOn ? 1 : 0}|${loudness}|${kushauraVol}|${kutsinhiraVol}|${hoshoVol}|hp:${hoshoPattern}|${orchKey(songId, orchRef.current)}|${realSamplesReady ? 1 : 0}|vm:${variationKey(variation)}|p12:${parts12Ref.current.p1},${parts12Ref.current.p2}|c:${Math.round(clarity)}|hb:${hoshoBuzzOn ? 1 : 0}|r:${referenceHz.toFixed(1)}`;
+    const key = `${songId}|${effSong2}|${stageForPlay}|${phraseFilter}|${tuning.id}|${rootPitch}|${tuning2.id}|${rootPitch2}|${voice1}|${voice2}|${traditionalCents ? 1 : 0}|${buzzOn ? 1 : 0}|${loudness}|${kushauraVol}|${kutsinhiraVol}|${hoshoVol}|hp:${hoshoPattern}|${orchKey(songId, orchRef.current)}|${realSamplesReady ? 1 : 0}|vm:${variationKey(variation)}|p12:${parts12Ref.current.p1},${parts12Ref.current.p2}|c:${Math.round(clarity)}|hb:${hoshoBuzzOn ? 1 : 0}|r:${referenceHz.toFixed(1)}${guitarKeyNow}`;
     if (preparedSongRef.current?.key === key) return;
     if (demoPlayingRef.current) {
       seamlessSwapRef.current = true;
@@ -4233,12 +4498,12 @@ export default function App({ sharedPayload }: { sharedPayload?: string | null }
       const kushSteps =
         parts12Ref.current.p1 === "kushaura"
           ? variedPrep.kush
-          : varySteps(buildOrchestraSteps(songId, stageForPlay, phraseFilter, parts12Ref.current.p1), songId);
+          : varySlot(1, buildOrchestraSteps(songId, stageForPlay, phraseFilter, parts12Ref.current.p1), songId);
       variationTargetLenRef.current = variationIsNeutral(variationRef.current) ? 0 : kushSteps.length;
       const kutsSteps = resolvePartnerSteps(
         parts12Ref.current.p2 === "kutsinhira"
           ? variedPrep.kuts
-          : varySteps(buildOrchestraSteps(effSong2, stageForPlay, phraseFilter, parts12Ref.current.p2), effSong2),
+          : varySlot(2, buildOrchestraSteps(effSong2, stageForPlay, phraseFilter, parts12Ref.current.p2), effSong2),
         songId,
         tuning,
         rootPitch,
@@ -4279,10 +4544,11 @@ export default function App({ sharedPayload }: { sharedPayload?: string | null }
       ) {
         URL.revokeObjectURL(preparedSongRef.current.url);
       }
+      const withGuitars = applyGuitars(built, kushSteps.length);
       preparedSongRef.current = {
         key,
-        url: built.url,
-        pcm: built.pcm,
+        url: withGuitars.url,
+        pcm: withGuitars.pcm,
         sampleRate: built.sampleRate,
         totalSec: built.totalSec,
         stepSec: built.stepSec,
@@ -4290,10 +4556,11 @@ export default function App({ sharedPayload }: { sharedPayload?: string | null }
         steps: kushSteps,
         kutsinhiraSteps: kutsSteps,
       };
-      setPreparedSongUrl(built.url);
+      setPreparedSongUrl(withGuitars.url);
     }, 10);
     return () => window.clearTimeout(timer);
   }, [
+    guitarKeyNow,
     songId,
     song2Id,
     linkSong2,
@@ -4359,7 +4626,7 @@ export default function App({ sharedPayload }: { sharedPayload?: string | null }
       const v1 = overrideV1 ?? voice1;
       const v2 = overrideV2 ?? voice2;
       const s2 = overrideSong2 ?? (linkSong2 ? songId : song2Id);
-      const key = `${songId}|${s2}|${nextStage}|${phraseFilter}|${tuning.id}|${rootPitch}|${t2.id}|${r2}|${v1}|${v2}|${traditionalCents ? 1 : 0}|${buzzOn ? 1 : 0}|${nextLoudness}|${nextKush}|${nextKuts}|${nextHosho}|hp:${hoshoPatternRef.current}|${orchKey(songId, orchRef.current)}|${realSamplesReady ? 1 : 0}|vm:${variationKey(variationRef.current)}|p12:${parts12Ref.current.p1},${parts12Ref.current.p2}|c:${Math.round(clarityRef.current)}|hb:${hoshoBuzzOnRef.current ? 1 : 0}|r:${getReferenceHz().toFixed(1)}`;
+      const key = `${songId}|${s2}|${nextStage}|${phraseFilter}|${tuning.id}|${rootPitch}|${t2.id}|${r2}|${v1}|${v2}|${traditionalCents ? 1 : 0}|${buzzOn ? 1 : 0}|${nextLoudness}|${nextKush}|${nextKuts}|${nextHosho}|hp:${hoshoPatternRef.current}|${orchKey(songId, orchRef.current)}|${realSamplesReady ? 1 : 0}|vm:${variationKey(variationRef.current)}|p12:${parts12Ref.current.p1},${parts12Ref.current.p2}|c:${Math.round(clarityRef.current)}|hb:${hoshoBuzzOnRef.current ? 1 : 0}|r:${getReferenceHz().toFixed(1)}${guitarStateKey(guitarRef.current, guitarAvailRef.current)}${guitarBankTick && guitarStateKey(guitarRef.current, guitarAvailRef.current) ? "|gb" + guitarBankTick : ""}`;
 
       // Unlock iOS AudioSession + AudioContext synchronously inside the user tap gesture
       const ctx = ensureAudio();
@@ -4388,12 +4655,12 @@ export default function App({ sharedPayload }: { sharedPayload?: string | null }
         kushSteps =
           parts12Ref.current.p1 === "kushaura"
             ? variedStart.kush
-            : varySteps(buildOrchestraSteps(songId, nextStage, phraseFilter, parts12Ref.current.p1), songId);
+            : varySlot(1, buildOrchestraSteps(songId, nextStage, phraseFilter, parts12Ref.current.p1), songId);
         variationTargetLenRef.current = variationIsNeutral(variationRef.current) ? 0 : kushSteps.length;
         kutsSteps = resolvePartnerSteps(
           parts12Ref.current.p2 === "kutsinhira"
             ? variedStart.kuts
-            : varySteps(buildOrchestraSteps(s2, nextStage, phraseFilter, parts12Ref.current.p2), s2),
+            : varySlot(2, buildOrchestraSteps(s2, nextStage, phraseFilter, parts12Ref.current.p2), s2),
           songId,
           tuning,
           rootPitch,
@@ -4433,6 +4700,9 @@ export default function App({ sharedPayload }: { sharedPayload?: string | null }
         sampleRate = built.sampleRate;
         totalSec = built.totalSec;
         stepSec = built.stepSec;
+        const withGuitarsStart = applyGuitars({ url, pcm, sampleRate, stepSec }, kushSteps.length);
+        url = withGuitarsStart.url;
+        pcm = withGuitarsStart.pcm;
         preparedSongRef.current = {
           key,
           url,
@@ -4621,6 +4891,12 @@ export default function App({ sharedPayload }: { sharedPayload?: string | null }
       referenceHz,
     ]
   );
+  // When guitar samples finish loading mid-playback, rebuild the running loop in place.
+  guitarRestartRef.current = () => {
+    if (!demoPlayingRef.current) return;
+    const st: LessonStage = lessonStage === "off" || lessonStage === "chords" ? "both" : lessonStage;
+    startSongWav(st, loudness, kushauraVol, kutsinhiraVol, hoshoVol);
+  };
 
   liveSnapshotRef.current = {
     songId,
@@ -5023,7 +5299,7 @@ export default function App({ sharedPayload }: { sharedPayload?: string | null }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [referenceHz]);
 
-  const updateExtra = (n: 5 | 6, patch: Partial<ExtraMbiraCfg>) => {
+  const updateExtra = (n: ExtraSlot, patch: Partial<ExtraMbiraCfg>) => {
     const next = { ...extrasRef.current, [n]: { ...extrasRef.current[n], ...patch } };
     extrasRef.current = next;
     setExtras(next);
@@ -5081,9 +5357,9 @@ export default function App({ sharedPayload }: { sharedPayload?: string | null }
   };
 
   const slotAdded = (n: MbiraSlot): boolean =>
-    n <= 2 ? true : n === 3 ? m3Added : n === 4 ? m4Added : extras[n as 5 | 6].added;
-  const addedCount = 2 + (m3Added ? 1 : 0) + (m4Added ? 1 : 0) + (extras[5].added ? 1 : 0) + (extras[6].added ? 1 : 0);
-  const nextAddSlot: MbiraSlot | null = !m3Added ? 3 : !m4Added ? 4 : !extras[5].added ? 5 : !extras[6].added ? 6 : null;
+    n <= 2 ? true : n === 3 ? m3Added : n === 4 ? m4Added : extras[n as ExtraSlot].added;
+  const addedCount = 2 + (m3Added ? 1 : 0) + (m4Added ? 1 : 0) + EXTRA_SLOTS.filter((n) => extras[n].added).length;
+  const nextAddSlot: MbiraSlot | null = !m3Added ? 3 : !m4Added ? 4 : EXTRA_SLOTS.find((n) => !extras[n].added) ?? null;
 
   const handleAddMbira = () => {
     const o = orchRef.current;
@@ -5095,19 +5371,17 @@ export default function App({ sharedPayload }: { sharedPayload?: string | null }
       orchRef.current = { ...o, m4Added: true, m4Vol: o.m4Vol > 0 ? o.m4Vol : 75 };
       setM4Added(true);
       if (o.m4Vol <= 0) setM4Vol(75);
-    } else if (!extrasRef.current[5].added) {
-      updateExtra(5, { added: true, vol: extrasRef.current[5].vol > 0 ? extrasRef.current[5].vol : 75 });
-    } else if (!extrasRef.current[6].added) {
-      updateExtra(6, { added: true, vol: extrasRef.current[6].vol > 0 ? extrasRef.current[6].vol : 72 });
     } else {
-      return;
+      const n = EXTRA_SLOTS.find((k) => !extrasRef.current[k].added);
+      if (n === undefined) return;
+      updateExtra(n, { added: true, vol: extrasRef.current[n].vol > 0 ? extrasRef.current[n].vol : EXTRA_DEFAULTS[n].vol });
     }
     refreshMixIfPlaying();
   };
 
-  const handleRemoveMbira = (which: 3 | 4 | 5 | 6) => {
+  const handleRemoveMbira = (which: 3 | 4 | ExtraSlot) => {
     const o = orchRef.current;
-    if (which === 5 || which === 6) {
+    if (isExtraSlot(which)) {
       updateExtra(which, { added: false });
       if (focusMbira === which) setFocusMbira(1);
       refreshMixIfPlaying();
@@ -5126,7 +5400,7 @@ export default function App({ sharedPayload }: { sharedPayload?: string | null }
   };
 
   const handleFocusMbira = (which: MbiraSlot) => {
-    if ((which === 5 || which === 6) && !extrasRef.current[which].added) {
+    if ((isExtraSlot(which)) && !extrasRef.current[which].added) {
       updateExtra(which, { added: true });
       refreshMixIfPlaying();
     }
@@ -5196,7 +5470,7 @@ export default function App({ sharedPayload }: { sharedPayload?: string | null }
     let lastKutsIdx = -1;
     let lastM3Idx = -1;
     let lastM4Idx = -1;
-    const lastExtraIdx: Record<5 | 6, number> = { 5: -1, 6: -1 };
+    const lastExtraIdx: Record<ExtraSlot, number> = { 5: -1, 6: -1, 7: -1, 8: -1, 9: -1, 10: -1 };
     const orchLightCache = new Map<number, { key: string; steps: LessonStep[] }>();
     let fallbackSec = 0;
     let lastTickMs = Date.now();
@@ -5368,14 +5642,14 @@ export default function App({ sharedPayload }: { sharedPayload?: string | null }
           setM4ActiveKeys
         );
       }
-      ([5, 6] as Array<5 | 6>).forEach((n) => {
+      EXTRA_SLOTS.forEach((n) => {
         const c = extrasRef.current[n];
         if (!c.added || c.vol <= 0) return;
         const tN = TUNINGS.find((x) => x.id === c.tuningId) ?? TUNINGS[0];
         const sN = c.linked ? songId : c.song;
         lastExtraIdx[n] = lightOrch(
           cachedSteps(n, sN, c.part, tN, c.root, c.reg),
-          isExactSong(sN) ? 0 : n === 5 ? 0.75 : 0.5,
+          extraOffsetSteps(n, sN, c.part),
           lastExtraIdx[n],
           (fn) => setExtraActiveKeys((prev) => ({ ...prev, [n]: fn(prev[n]) }))
         );
@@ -5424,7 +5698,7 @@ export default function App({ sharedPayload }: { sharedPayload?: string | null }
         : focusMbira === 4
           ? extraBassPref === "on" ||
             (extraBassPref === "auto" && (EXTRA_BASS_TUNINGS.has(tuning4.id) || songId === "mbavarira_mahealani"))
-          : focusMbira === 5 || focusMbira === 6
+          : isExtraSlot(focusMbira)
             ? extraBassPref === "on" ||
               (extraBassPref === "auto" &&
                 (EXTRA_BASS_TUNINGS.has(extras[focusMbira].tuningId) || songId === "mbavarira_mahealani"))
@@ -5433,7 +5707,7 @@ export default function App({ sharedPayload }: { sharedPayload?: string | null }
   const midi = useMbiraMidi(
     () => {
       const slot: MbiraSlot = focusMbira;
-      const ex = slot === 5 || slot === 6 ? extras[slot] : null;
+      const ex = isExtraSlot(slot) ? extras[slot] : null;
       const boardTuning =
         slot === 2 ? tuning2 : slot === 3 ? tuning3 : slot === 4 ? tuning4 : ex ? TUNINGS.find((item) => item.id === ex.tuningId) ?? TUNINGS[0] : tuning;
       const boardRoot = slot === 2 ? rootPitch2 : slot === 3 ? rootPitch3 : slot === 4 ? rootPitch4 : ex ? ex.root : rootPitch;
@@ -5525,7 +5799,7 @@ export default function App({ sharedPayload }: { sharedPayload?: string | null }
     const scrollSafeBoard = slotOverride !== undefined && !sidewaysMode;
     const isBoard2 = slotOverride !== undefined ? slotOverride === 2 : board === 2;
     const bSlot: MbiraSlot = slotOverride ?? (isBoard2 ? 2 : focusMbira);
-    const bEx = bSlot === 5 || bSlot === 6 ? extras[bSlot] : null;
+    const bEx = isExtraSlot(bSlot) ? extras[bSlot] : null;
     const bTuning =
       bSlot === 2 ? tuning2 : bSlot === 3 ? tuning3 : bSlot === 4 ? tuning4 : bEx ? TUNINGS.find((x) => x.id === bEx.tuningId) ?? TUNINGS[0] : tuning;
     const bRoot = bSlot === 2 ? rootPitch2 : bSlot === 3 ? rootPitch3 : bSlot === 4 ? rootPitch4 : bEx ? bEx.root : rootPitch;
@@ -5540,7 +5814,7 @@ export default function App({ sharedPayload }: { sharedPayload?: string | null }
               ? m3ActiveKeys
               : bSlot === 4
                 ? m4ActiveKeys
-                : extraActiveKeys[bSlot as 5 | 6]
+                : extraActiveKeys[bSlot as ExtraSlot]
         : isBoard2
           ? kutsinhiraActiveKeys
           : bSlot === 3
@@ -5549,7 +5823,7 @@ export default function App({ sharedPayload }: { sharedPayload?: string | null }
               ? m4ActiveKeys
               : bSlot === 2
                 ? kutsinhiraActiveKeys
-                : bSlot === 5 || bSlot === 6
+                : isExtraSlot(bSlot)
                   ? extraActiveKeys[bSlot]
                   : activeKeys;
     const showTargetsOnBoard =
@@ -5991,11 +6265,11 @@ export default function App({ sharedPayload }: { sharedPayload?: string | null }
   const safeH = Math.max(320, viewport.h - 4);
   // Per-slot description used by board headers, the switcher and mixer badges.
   const slotTuningOf = (n: MbiraSlot): TuningDef =>
-    n === 2 ? tuning2 : n === 3 ? tuning3 : n === 4 ? tuning4 : n === 5 || n === 6 ? TUNINGS.find((x) => x.id === extras[n].tuningId) ?? TUNINGS[0] : tuning;
+    n === 2 ? tuning2 : n === 3 ? tuning3 : n === 4 ? tuning4 : isExtraSlot(n) ? TUNINGS.find((x) => x.id === extras[n].tuningId) ?? TUNINGS[0] : tuning;
   const slotRootOf = (n: MbiraSlot): string =>
-    n === 2 ? rootPitch2 : n === 3 ? rootPitch3 : n === 4 ? rootPitch4 : n === 5 || n === 6 ? extras[n].root : rootPitch;
+    n === 2 ? rootPitch2 : n === 3 ? rootPitch3 : n === 4 ? rootPitch4 : isExtraSlot(n) ? extras[n].root : rootPitch;
   const slotRoleOf = (n: MbiraSlot): string =>
-    n === 1 ? PART_SHORT[part1] : n === 2 ? PART_SHORT[part2] : n === 3 ? PART_SHORT[part3] : n === 4 ? PART_SHORT[part4] : PART_SHORT[extras[n as 5 | 6].part];
+    n === 1 ? PART_SHORT[part1] : n === 2 ? PART_SHORT[part2] : n === 3 ? PART_SHORT[part3] : n === 4 ? PART_SHORT[part4] : PART_SHORT[extras[n as ExtraSlot].part];
   const slotSongOf = (n: MbiraSlot): SongId =>
     n === 1
       ? songId
@@ -6005,13 +6279,13 @@ export default function App({ sharedPayload }: { sharedPayload?: string | null }
           ? linkSong3 ? songId : song3Id
           : n === 4
             ? linkSong4 ? songId : song4Id
-            : extras[n as 5 | 6].linked ? songId : extras[n as 5 | 6].song;
+            : extras[n as ExtraSlot].linked ? songId : extras[n as ExtraSlot].song;
   const slotVolOf = (n: MbiraSlot): number =>
-    n === 1 ? kushauraVol : n === 2 ? kutsinhiraVol : n === 3 ? m3Vol : n === 4 ? m4Vol : extras[n as 5 | 6].vol;
+    n === 1 ? kushauraVol : n === 2 ? kutsinhiraVol : n === 3 ? m3Vol : n === 4 ? m4Vol : extras[n as ExtraSlot].vol;
   const slotRegOf = (n: MbiraSlot): number =>
-    n === 3 ? reg3 : n === 4 ? reg4 : n === 5 || n === 6 ? extras[n].reg : 0;
+    n === 3 ? reg3 : n === 4 ? reg4 : isExtraSlot(n) ? extras[n].reg : 0;
   const slotVoiceOf = (n: MbiraSlot): InstrumentVoice =>
-    n === 2 ? voice2 : n === 3 ? voice3 : n === 4 ? voice4 : n === 5 || n === 6 ? extras[n].voice : voice1;
+    n === 2 ? voice2 : n === 3 ? voice3 : n === 4 ? voice4 : isExtraSlot(n) ? extras[n].voice : voice1;
   const toggleSlotOn = (n: MbiraSlot) => {
     const on = slotVolOf(n) > 0;
     if (n === 1) applyMixerUpdate(on ? 0 : 100, kutsinhiraVol, hoshoVol);
@@ -6146,6 +6420,7 @@ export default function App({ sharedPayload }: { sharedPayload?: string | null }
           { n: 4, label: "M4", sub: "Dongonda", color: "#F43F5E", added: m4Added },
           { n: 5, label: "M5", sub: slotRoleOf(5), color: SLOT_COLORS[5], added: extras[5].added },
           { n: 6, label: "M6", sub: slotRoleOf(6), color: SLOT_COLORS[6], added: extras[6].added },
+          ...([7, 8, 9, 10] as ExtraSlot[]).map((n) => ({ n, label: `M${n}`, sub: slotRoleOf(n), color: SLOT_COLORS[n], added: extras[n].added })),
         ] as Array<{ n: MbiraSlot; label: string; sub: string; color: string; added: boolean }>
       ).map((b) => {
         const active = focusMbira === b.n;
@@ -6248,7 +6523,19 @@ export default function App({ sharedPayload }: { sharedPayload?: string | null }
         part: extras[6].part,
         offset: extras[6].reg,
       },
-    ],
+      ...([7, 8, 9, 10] as ExtraSlot[]).map((n) => ({
+        enabled: extras[n].added,
+        song: extras[n].song,
+        linked: extras[n].linked,
+        tuning: extras[n].tuningId,
+        root: extras[n].root,
+        voice: extras[n].voice,
+        volume: extras[n].vol,
+        pan: pans[n],
+        part: extras[n].part,
+        offset: extras[n].reg,
+      })),
+    ] as MixShareState["slots"],
   } satisfies MixShareState);
 
   const renderShareMix = () => (
@@ -7290,17 +7577,17 @@ export default function App({ sharedPayload }: { sharedPayload?: string | null }
                   color: "#FFFFFF",
                 }}
               >
-                + Add Mbira ({nextAddSlot === 3 ? "M3 · Duriro Mid" : nextAddSlot === 4 ? "M4 · Dongonda Bass" : nextAddSlot === 5 ? "M5 · High Counter-line" : "M6 · Bass Interlock"})
+                + Add Mbira ({nextAddSlot === 3 ? "M3 · Duriro Mid" : nextAddSlot === 4 ? "M4 · Dongonda Bass" : `M${nextAddSlot} · ${PART_SHORT[EXTRA_DEFAULTS[nextAddSlot as ExtraSlot].part]}`})
               </button>
             ) : (
               <span style={{ fontSize: 11, fontWeight: 700, color: theme.text.secondary }}>
-                Full 6-mbira orchestra: M1–M6
+                Full 10-mbira orchestra: M1–M10
               </span>
             )}
           </div>
           <div style={{ display: "flex", flexDirection: "column", gap: 4 }}>
             <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", fontSize: 12, fontWeight: 700, gap: 6 }}>
-              <span style={{ color: "#F59E0B" }}>M1 · Kushaura</span>
+              <span style={{ color: "#F59E0B" }}>M1 · Kushaura</span>{roleLabels()[1] && <span data-role-label="1" style={{ marginLeft: 6, fontSize: 9, fontWeight: 800, padding: "1px 5px", borderRadius: 6, border: "1px solid " + theme.border.subtle, color: theme.text.secondary }}>{roleLabels()[1]}</span>}
               <div style={{ display: "flex", alignItems: "center", gap: 6 }}>
                 <span style={{ fontSize: 11, color: theme.text.secondary, minWidth: 32, textAlign: "right" }}>
                   {kushauraVol > 0 ? `${kushauraVol}%` : "Off"}
@@ -7418,7 +7705,7 @@ export default function App({ sharedPayload }: { sharedPayload?: string | null }
 
           <div style={{ display: "flex", flexDirection: "column", gap: 4 }}>
             <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", fontSize: 12, fontWeight: 700, gap: 6 }}>
-              <span style={{ color: "#A855F7" }}>M2 · Kutsinhira</span>
+              <span style={{ color: "#A855F7" }}>M2 · Kutsinhira</span>{roleLabels()[2] && <span data-role-label="2" style={{ marginLeft: 6, fontSize: 9, fontWeight: 800, padding: "1px 5px", borderRadius: 6, border: "1px solid " + theme.border.subtle, color: theme.text.secondary }}>{roleLabels()[2]}</span>}
               <div style={{ display: "flex", alignItems: "center", gap: 6 }}>
                 <span style={{ fontSize: 11, color: theme.text.secondary, minWidth: 32, textAlign: "right" }}>
                   {kutsinhiraVol > 0 ? `${kutsinhiraVol}%` : "Off"}
@@ -7603,7 +7890,7 @@ export default function App({ sharedPayload }: { sharedPayload?: string | null }
           {m3Added && (
           <div style={{ display: "flex", flexDirection: "column", gap: 4 }}>
             <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", fontSize: 12, fontWeight: 700, gap: 6 }}>
-              <span style={{ color: "#0EA5E9" }}>M3 · Duriro (Mid)</span>
+              <span style={{ color: "#0EA5E9" }}>M3 · Duriro (Mid)</span>{roleLabels()[3] && <span data-role-label="3" style={{ marginLeft: 6, fontSize: 9, fontWeight: 800, padding: "1px 5px", borderRadius: 6, border: "1px solid " + theme.border.subtle, color: theme.text.secondary }}>{roleLabels()[3]}</span>}
               <div style={{ display: "flex", alignItems: "center", gap: 6 }}>
                 <span style={{ fontSize: 11, color: theme.text.secondary, minWidth: 32, textAlign: "right" }}>
                   {m3Vol > 0 ? `${m3Vol}%` : "Off"}
@@ -7850,7 +8137,7 @@ export default function App({ sharedPayload }: { sharedPayload?: string | null }
           {m4Added && (
           <div style={{ display: "flex", flexDirection: "column", gap: 4 }}>
             <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", fontSize: 12, fontWeight: 700, gap: 6 }}>
-              <span style={{ color: "#F43F5E" }}>M4 · Dongonda (Bass)</span>
+              <span style={{ color: "#F43F5E" }}>M4 · Dongonda (Bass)</span>{roleLabels()[4] && <span data-role-label="4" style={{ marginLeft: 6, fontSize: 9, fontWeight: 800, padding: "1px 5px", borderRadius: 6, border: "1px solid " + theme.border.subtle, color: theme.text.secondary }}>{roleLabels()[4]}</span>}
               <div style={{ display: "flex", alignItems: "center", gap: 6 }}>
                 <span style={{ fontSize: 11, color: theme.text.secondary, minWidth: 32, textAlign: "right" }}>
                   {m4Vol > 0 ? `${m4Vol}%` : "Off"}
@@ -8094,7 +8381,7 @@ export default function App({ sharedPayload }: { sharedPayload?: string | null }
             </div>
           </div>
           )}
-          {([5, 6] as Array<5 | 6>).map((n) => {
+          {EXTRA_SLOTS.map((n) => {
             const c = extras[n];
             if (!c.added) return null;
             const col = SLOT_COLORS[n];
@@ -8102,7 +8389,7 @@ export default function App({ sharedPayload }: { sharedPayload?: string | null }
             return (
               <div key={`mix-${n}`} style={{ display: "flex", flexDirection: "column", gap: 4 }}>
                 <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", fontSize: 12, fontWeight: 700, gap: 6 }}>
-                  <span style={{ color: col }}>M{n} · {PART_SHORT[c.part]}</span>
+                  <span style={{ color: col }}>M{n} · {PART_SHORT[c.part]}</span>{roleLabels()[n] && <span data-role-label={n} style={{ marginLeft: 6, fontSize: 9, fontWeight: 800, padding: "1px 5px", borderRadius: 6, border: "1px solid " + theme.border.subtle, color: theme.text.secondary }}>{roleLabels()[n]}</span>}
                   <div style={{ display: "flex", alignItems: "center", gap: 6 }}>
                     <span style={{ fontSize: 11, color: theme.text.secondary, minWidth: 32, textAlign: "right" }}>
                       {c.vol > 0 ? `${c.vol}%` : "Off"}
@@ -8326,7 +8613,7 @@ export default function App({ sharedPayload }: { sharedPayload?: string | null }
               />
               <span style={{ minWidth: 28, textAlign: "right", color: theme.text.secondary }}>{Math.round(clarity)}</span>
             </label>
-            {([1, 2, 3, 4, 5, 6] as MbiraSlot[]).filter((n) => slotAdded(n)).map((n) => (
+            {ALL_SLOTS.filter((n) => slotAdded(n)).map((n) => (
               <label key={`pan-${n}`} style={{ display: "flex", alignItems: "center", gap: 6, fontSize: 11, fontWeight: 700, color: SLOT_COLORS[n] }}>
                 M{n}
                 <input
@@ -8430,6 +8717,150 @@ export default function App({ sharedPayload }: { sharedPayload?: string | null }
                   }}
                 />
               </button>
+            </div>
+          </div>
+          {/* Chimurenga guitars (v5.3 candidate): original parts for Karigamombe, off by default */}
+          <div
+            data-guitar-station="true"
+            style={{
+              gridColumn: "1 / -1",
+              display: "grid",
+              gridTemplateColumns: "repeat(auto-fit, minmax(175px, 1fr))",
+              gap: 8,
+              marginTop: 4,
+              padding: "8px 10px",
+              borderRadius: 8,
+              background: theme.bg.subtle,
+              border: "1px solid " + theme.border.subtle,
+            }}
+          >
+            <div style={{ gridColumn: "1 / -1", fontSize: 11, fontWeight: 800, color: theme.text.primary }}>
+              Guitars · chimurenga electric and Tuku-style acoustic (Karigamombe)
+            </div>
+          <div
+            data-guitar-part="electric"
+            data-guitar-available={guitarAvailabilityNow.available ? "1" : "0"}
+            style={{ display: "flex", flexDirection: "column", gap: 4, opacity: guitarAvailabilityNow.available ? 1 : 0.62 }}
+          >
+            <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", fontSize: 12, fontWeight: 700, gap: 6 }}>
+              <span style={{ color: "#F472B6" }}>Electric Guitar · chimurenga</span>
+              <div style={{ display: "flex", alignItems: "center", gap: 6 }}>
+                <span style={{ fontSize: 11, color: theme.text.secondary, minWidth: 32, textAlign: "right" }}>
+                  {!guitarAvailabilityNow.available ? "—" : guitarElectricOn && guitarElectricVol > 0 ? guitarElectricVol + "%" : "Off"}
+                </span>
+                <button
+                  type="button"
+                  role="switch"
+                  aria-checked={guitarElectricOn && guitarAvailabilityNow.available}
+                  aria-label="Toggle Electric Guitar · chimurenga"
+                  disabled={!guitarAvailabilityNow.available}
+                  onClick={() => updateGuitars({ electricOn: !guitarElectricOn, ...(!guitarElectricOn && guitarElectricVol === 0 ? { electricVol: GUITAR_DEFAULT_VOLUME } : {}) })}
+                  style={{
+                    position: "relative",
+                    width: 42,
+                    height: 22,
+                    borderRadius: 999,
+                    border: "1px solid #F472B6",
+                    background: guitarElectricOn && guitarAvailabilityNow.available ? "#BE185D" : theme.bg.subtle,
+                    cursor: guitarAvailabilityNow.available ? "pointer" : "not-allowed",
+                    padding: 0,
+                    transition: "background 0.15s ease",
+                  }}
+                >
+                  <span
+                    style={{
+                      position: "absolute",
+                      top: 2,
+                      left: guitarElectricOn && guitarAvailabilityNow.available ? 22 : 2,
+                      width: 16,
+                      height: 16,
+                      borderRadius: "50%",
+                      background: "#FFFFFF",
+                      boxShadow: "0 1px 3px rgba(0,0,0,0.35)",
+                      transition: "left 0.15s ease",
+                    }}
+                  />
+                </button>
+              </div>
+            </div>
+            <PercentSlider
+              aria-label="Electric Guitar · chimurenga volume"
+              min={0}
+              max={100}
+              step={5}
+              value={guitarElectricVol}
+              onChange={(next) => updateGuitars({ electricVol: next })}
+              accentColor="#F472B6"
+            />
+          </div>
+          <div
+            data-guitar-part="acoustic"
+            data-guitar-available={guitarAvailabilityNow.available ? "1" : "0"}
+            style={{ display: "flex", flexDirection: "column", gap: 4, opacity: guitarAvailabilityNow.available ? 1 : 0.62 }}
+          >
+            <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", fontSize: 12, fontWeight: 700, gap: 6 }}>
+              <span style={{ color: "#FBBF24" }}>Acoustic Guitar · Tuku style</span>
+              <div style={{ display: "flex", alignItems: "center", gap: 6 }}>
+                <span style={{ fontSize: 11, color: theme.text.secondary, minWidth: 32, textAlign: "right" }}>
+                  {!guitarAvailabilityNow.available ? "—" : guitarAcousticOn && guitarAcousticVol > 0 ? guitarAcousticVol + "%" : "Off"}
+                </span>
+                <button
+                  type="button"
+                  role="switch"
+                  aria-checked={guitarAcousticOn && guitarAvailabilityNow.available}
+                  aria-label="Toggle Acoustic Guitar · Tuku style"
+                  disabled={!guitarAvailabilityNow.available}
+                  onClick={() => updateGuitars({ acousticOn: !guitarAcousticOn, ...(!guitarAcousticOn && guitarAcousticVol === 0 ? { acousticVol: GUITAR_DEFAULT_VOLUME } : {}) })}
+                  style={{
+                    position: "relative",
+                    width: 42,
+                    height: 22,
+                    borderRadius: 999,
+                    border: "1px solid #FBBF24",
+                    background: guitarAcousticOn && guitarAvailabilityNow.available ? "#B45309" : theme.bg.subtle,
+                    cursor: guitarAvailabilityNow.available ? "pointer" : "not-allowed",
+                    padding: 0,
+                    transition: "background 0.15s ease",
+                  }}
+                >
+                  <span
+                    style={{
+                      position: "absolute",
+                      top: 2,
+                      left: guitarAcousticOn && guitarAvailabilityNow.available ? 22 : 2,
+                      width: 16,
+                      height: 16,
+                      borderRadius: "50%",
+                      background: "#FFFFFF",
+                      boxShadow: "0 1px 3px rgba(0,0,0,0.35)",
+                      transition: "left 0.15s ease",
+                    }}
+                  />
+                </button>
+              </div>
+            </div>
+            <PercentSlider
+              aria-label="Acoustic Guitar · Tuku style volume"
+              min={0}
+              max={100}
+              step={5}
+              value={guitarAcousticVol}
+              onChange={(next) => updateGuitars({ acousticVol: next })}
+              accentColor="#FBBF24"
+            />
+          </div>
+            {!guitarAvailabilityNow.available && (
+              <div data-guitar-unavailable="true" style={{ gridColumn: "1 / -1", fontSize: 11, color: theme.text.secondary }}>
+                {guitarAvailabilityNow.reason}
+              </div>
+            )}
+            {guitarLoadError && (
+              <div style={{ gridColumn: "1 / -1", fontSize: 11, color: theme.text.secondary }}>
+                Guitar sounds could not be loaded. The mbira plays without them.
+              </div>
+            )}
+            <div style={{ gridColumn: "1 / -1", fontSize: 10, color: theme.text.secondary }}>
+              Chimurenga electric: two original guitars (right palm-muted ostinato, left answering line) after the Marehwarehwa guitar roles, written for Karigamombe. Acoustic: Tuku style. Guitar sounds: FreePats (CC0).
             </div>
           </div>
           {/* Variations tab: flavors of the selected song, locked to its 48-pulse chord core */}
@@ -8585,6 +9016,27 @@ export default function App({ sharedPayload }: { sharedPayload?: string | null }
                       />
                     </label>
                   ))}
+                </div>
+                <div data-high-players="true" style={{ display: "flex", flexWrap: "wrap", alignItems: "center", gap: 8, minHeight: 44 }}>
+                  <span style={{ fontSize: 12, fontWeight: 700, color: theme.text.primary }}>High line players</span>
+                  {(() => {
+                    const order: HighLineSetting[] = ["auto", 1, 2, 3, 4];
+                    const cur: HighLineSetting = variation.highPlayers ?? "auto";
+                    const idx = Math.max(0, order.indexOf(cur));
+                    const set = (next: HighLineSetting) => setVariation((v) => ({ ...v, highPlayers: next }));
+                    const list = audibleMbiras();
+                    const plan = planRoles(list, cur, variation.bass > 0 || variation.style === "bass", variation.highLines);
+                    const shown = cur === "auto" ? "Auto" : String(cur);
+                    const eff = plan.capped ? shown + " (" + plan.high + " playing)" : shown;
+                    const btn = { width: 44, height: 44, borderRadius: 8, border: "1px solid " + theme.border.strong, background: theme.bg.elevated, color: theme.text.primary, fontSize: 20, fontWeight: 800, cursor: "pointer" } as const;
+                    return (
+                      <>
+                        <button type="button" aria-label="Fewer high line players" disabled={idx === 0} onClick={() => set(order[Math.max(0, idx - 1)])} style={{ ...btn, opacity: idx === 0 ? 0.45 : 1 }}>−</button>
+                        <span aria-live="polite" aria-label={"High line players: " + eff} style={{ minWidth: 92, textAlign: "center", fontSize: 13, fontWeight: 800, fontVariantNumeric: "tabular-nums", color: theme.text.primary }}>{eff}</span>
+                        <button type="button" aria-label="More high line players" disabled={idx === order.length - 1} onClick={() => set(order[Math.min(order.length - 1, idx + 1)])} style={{ ...btn, opacity: idx === order.length - 1 ? 0.45 : 1 }}>+</button>
+                      </>
+                    );
+                  })()}
                 </div>
                 <div style={{ display: "flex", flexWrap: "wrap", alignItems: "center", gap: 10 }}>
                   <Toggle
@@ -8751,7 +9203,7 @@ export default function App({ sharedPayload }: { sharedPayload?: string | null }
                         },
                       ]
                     : []),
-                  ...([5, 6] as Array<5 | 6>)
+                  ...EXTRA_SLOTS
                     .filter((n) => extras[n].added)
                     .map((n) => ({
                       slot: `M${n}`,
@@ -9486,7 +9938,7 @@ export default function App({ sharedPayload }: { sharedPayload?: string | null }
               paddingRight: viewport.w < 760 ? 12 : 0,
             }}
           >
-            {([1, 2, 3, 4, 5, 6] as MbiraSlot[])
+            {ALL_SLOTS
               .filter((n) => slotAdded(n))
               .map((n) => (
                 <div

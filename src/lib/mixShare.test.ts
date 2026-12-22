@@ -240,6 +240,26 @@ const removed = deleteSavedBeat(saved[0].id);
 check("delete removes the beat", removed.length === 0 && loadSavedBeats().length === 0);
 check("invalid beat is not stored", saveBeat("nope", "@@@").length === 0);
 
+
+// v5.3: M7-M10
+check("default mix has 10 slots", defaults.slots.length === 10);
+check("default M7-M10 are off", defaults.slots.slice(6).every((s) => !s.enabled));
+const sixOnly = customMix();
+const sixPayload = encodeMixShare(sixOnly);
+check("six-mbira mix writes no M7-M10 slot data", ["7", "8", "9", "10"].every((k) => !(wireJson(sixPayload).k && (wireJson(sixPayload).k as Record<string, unknown>)[k])));
+const oldSixWire = bytesOf(JSON.stringify({ v: 1, k: { "1": { s: "karigamombe" }, "2": { a: true, g: 85 }, "5": { a: true, u: "gandanga", r: "A" }, "6": { a: true, u: "gandanga", r: "A" } }, va: { l: true } }));
+const oldSix = decodeMixShare(oldSixWire);
+check("old six-slot link decodes", oldSix.ok === true);
+check("old six-slot link keeps M2 and M5/M6 on", oldSix.state.slots[1].volume === 85 && oldSix.state.slots[4].enabled && oldSix.state.slots[5].enabled && oldSix.state.slots[4].tuning === "gandanga");
+check("old six-slot link leaves M7-M10 off at defaults", oldSix.state.slots.slice(6).every((s, i) => !s.enabled && JSON.stringify(s) === JSON.stringify(defaults.slots[6 + i])));
+const ten = defaultMixShareState();
+ten.focus = 9;
+for (let i = 6; i < 10; i++) ten.slots[i] = { ...ten.slots[i], enabled: true };
+ten.slots[8] = { ...ten.slots[8], volume: 55, pan: -0.3 };
+const tenBack = decodeMixShare(encodeMixShare(ten));
+same("M7-M10 round-trip through a share link", tenBack.state, ten);
+check("focus on M9 survives", tenBack.state.focus === 9);
+
 if (failed > 0) {
   throw new Error(`${failed} mixShare test${failed === 1 ? "" : "s"} failed`);
 }
