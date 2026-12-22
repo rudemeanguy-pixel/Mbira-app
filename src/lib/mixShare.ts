@@ -119,7 +119,7 @@ export interface MixHoshoShare {
   buzz: boolean;
 }
 
-/** One mbira in the M1–M6 mixing station. `offset` is the octave register. */
+/** One mbira in the M1–M10 mixing station. `offset` is the octave register. */
 export interface MixSlotShare {
   enabled: boolean;
   song: string;
@@ -150,12 +150,13 @@ export interface MixShareState {
   octaveColors: boolean;
   dualBoards: boolean;
   soloVol: number;
-  focus: 1 | 2 | 3 | 4 | 5 | 6;
+  focus: 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8 | 9 | 10;
   variationOpen: boolean;
   referenceHz: number;
   variation: MixVariationShare;
   hosho: MixHoshoShare;
-  slots: [MixSlotShare, MixSlotShare, MixSlotShare, MixSlotShare, MixSlotShare, MixSlotShare];
+  /** M1–M10. Links made before M7–M10 existed decode with M7–M10 at their defaults (off). */
+  slots: MixSlotShare[];
 }
 
 export interface DecodeMixResult {
@@ -180,7 +181,14 @@ const DEFAULT_SLOTS: readonly MixSlotShare[] = [
   { enabled: false, song: "mbavarira", linked: true, tuning: "gandanga", root: "A", voice: "mbira_clean", volume: 75, pan: -0.08, part: "dongonda", offset: 0 },
   { enabled: false, song: "mbavarira", linked: true, tuning: "nyamaropa", root: "G", voice: "mbira_clean", volume: 75, pan: 0.5, part: "high_counter", offset: 1 },
   { enabled: false, song: "mbavarira", linked: true, tuning: "dongonda", root: "G", voice: "mbira_clean", volume: 72, pan: 0.12, part: "bass_interlock", offset: -1 },
+  // M7–M10 (v5.3): off by default, doubling existing core parts in Mbira 1's tuning.
+  { enabled: false, song: "mbavarira", linked: true, tuning: "gandanga", root: "A", voice: "mbira_clean", volume: 70, pan: -0.5, part: "kushaura", offset: 0 },
+  { enabled: false, song: "mbavarira", linked: true, tuning: "gandanga", root: "A", voice: "mbira_clean", volume: 70, pan: 0.4, part: "kutsinhira", offset: 0 },
+  { enabled: false, song: "mbavarira", linked: true, tuning: "gandanga", root: "A", voice: "mbira_clean", volume: 68, pan: -0.24, part: "duriro", offset: 0 },
+  { enabled: false, song: "mbavarira", linked: true, tuning: "gandanga", root: "A", voice: "mbira_clean", volume: 66, pan: 0.22, part: "dongonda", offset: 0 },
 ];
+const SLOT_COUNT = 10;
+const SLOT_INDEXES = Array.from({ length: SLOT_COUNT }, (_, i) => i);
 
 export function defaultMixShareState(): MixShareState {
   return {
@@ -205,7 +213,7 @@ export function defaultMixShareState(): MixShareState {
     referenceHz: 440,
     variation: { style: "core", bass: 0, high: 0, density: 50, every: 2, evolve: false, highLines: false },
     hosho: { on: false, volume: 70, pattern: "classic", buzz: true },
-    slots: DEFAULT_SLOTS.map((slot) => ({ ...slot })) as MixShareState["slots"],
+    slots: DEFAULT_SLOTS.map((slot) => ({ ...slot })),
   };
 }
 
@@ -314,7 +322,7 @@ export function sanitizeMixShareState(input: unknown): MixShareState {
   const rec = asRecord(input);
   if (!rec) return defaults;
   const slotsIn = Array.isArray(rec.slots) ? rec.slots : null;
-  const focus = clampInt(rec.focus, defaults.focus, 1, 6);
+  const focus = clampInt(rec.focus, defaults.focus, 1, 10);
   return {
     title: sanitizeTitle(rec.title),
     bpm: clampInt(rec.bpm, defaults.bpm, 40, 180),
@@ -332,12 +340,12 @@ export function sanitizeMixShareState(input: unknown): MixShareState {
     octaveColors: pickBool(rec.octaveColors, defaults.octaveColors),
     dualBoards: pickBool(rec.dualBoards, defaults.dualBoards),
     soloVol: clampInt(rec.soloVol, defaults.soloVol, 0, 400),
-    focus: (focus === 2 || focus === 3 || focus === 4 || focus === 5 || focus === 6 ? focus : 1) as MixShareState["focus"],
+    focus: (focus >= 2 && focus <= 10 ? focus : 1) as MixShareState["focus"],
     variationOpen: pickBool(rec.variationOpen, defaults.variationOpen),
     referenceHz: clampHz(rec.referenceHz, defaults.referenceHz),
     variation: sanitizeVariation(rec.variation),
     hosho: sanitizeHosho(rec.hosho),
-    slots: [0, 1, 2, 3, 4, 5].map((index) => sanitizeSlot(index, slotsIn ? slotsIn[index] : undefined)) as MixShareState["slots"],
+    slots: SLOT_INDEXES.map((index) => sanitizeSlot(index, slotsIn ? slotsIn[index] : undefined)),
   };
 }
 
@@ -359,13 +367,13 @@ function expandSlot(raw: unknown): Record<string, unknown> | undefined {
 }
 
 function expandWire(rec: Record<string, unknown>): Record<string, unknown> {
-  const slots = [0, 1, 2, 3, 4, 5].map(() => undefined as Record<string, unknown> | undefined);
+  const slots = SLOT_INDEXES.map(() => undefined as Record<string, unknown> | undefined);
   if (Array.isArray(rec.k)) {
-    for (let i = 0; i < 6; i++) slots[i] = expandSlot(rec.k[i]);
+    for (let i = 0; i < SLOT_COUNT; i++) slots[i] = expandSlot(rec.k[i]);
   } else {
     const bag = asRecord(rec.k);
     if (bag) {
-      for (let i = 0; i < 6; i++) slots[i] = expandSlot(bag[String(i + 1)]);
+      for (let i = 0; i < SLOT_COUNT; i++) slots[i] = expandSlot(bag[String(i + 1)]);
     }
   }
   const variation = asRecord(rec.va);

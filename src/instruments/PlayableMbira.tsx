@@ -37,7 +37,7 @@ import {
   saveInstrumentState,
   useDebouncedInstrumentPersist,
 } from "../lib/instrumentStorage";
-import { decodeMixShare, readMixPayloadFromLocation, type MixShareState } from "../lib/mixShare";
+import { decodeMixShare, readMixPayloadFromLocation, type MixShareState, type MixSlotShare } from "../lib/mixShare";
 import {
   clearGuitarSettings,
   guitarAvailability,
@@ -1691,7 +1691,13 @@ const PART_SHORT: Record<OrchestraPart, string> = {
   solo: "Solo/Lead",
 };
 
-type MbiraSlot = 1 | 2 | 3 | 4 | 5 | 6;
+type MbiraSlot = 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8 | 9 | 10;
+/** Added orchestra mbiras M5-M10 (M7-M10 joined in v5.3; off by default). */
+type ExtraSlot = 5 | 6 | 7 | 8 | 9 | 10;
+const ALL_SLOTS: readonly MbiraSlot[] = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10];
+const EXTRA_SLOTS: readonly ExtraSlot[] = [5, 6, 7, 8, 9, 10];
+const isExtraSlot = (n: number): n is ExtraSlot => n >= 5 && n <= 10;
+const isMbiraSlot = (n: number): n is MbiraSlot => Number.isInteger(n) && n >= 1 && n <= 10;
 
 const SLOT_COLORS: Record<MbiraSlot, string> = {
   1: "#F59E0B",
@@ -1700,6 +1706,10 @@ const SLOT_COLORS: Record<MbiraSlot, string> = {
   4: "#F43F5E",
   5: "#22C55E",
   6: "#F97316",
+  7: "#14B8A6",
+  8: "#EAB308",
+  9: "#6366F1",
+  10: "#EC4899",
 };
 const SLOT_COLORS_DARK: Record<MbiraSlot, string> = {
   1: "#D97706",
@@ -1708,10 +1718,14 @@ const SLOT_COLORS_DARK: Record<MbiraSlot, string> = {
   4: "#E11D48",
   5: "#16A34A",
   6: "#EA580C",
+  7: "#0F766E",
+  8: "#A16207",
+  9: "#4F46E5",
+  10: "#BE185D",
 };
 // Default stereo placement keeps the core/bass near centre and spreads interlocking parts.
 // Width stays moderate so the mix still collapses cleanly on mono phone speakers.
-const DEFAULT_PANS: Record<MbiraSlot, number> = { 1: 0.0, 2: 0.3, 3: -0.38, 4: -0.08, 5: 0.5, 6: 0.12 };
+const DEFAULT_PANS: Record<MbiraSlot, number> = { 1: 0.0, 2: 0.3, 3: -0.38, 4: -0.08, 5: 0.5, 6: 0.12, 7: -0.5, 8: 0.4, 9: -0.24, 10: 0.22 };
 
 // Added Mbiras 5 & 6 (orchestra expansion beyond the 4-mbira Nharira core).
 interface ExtraMbiraCfg {
@@ -1725,10 +1739,21 @@ interface ExtraMbiraCfg {
   part: OrchestraPart;
   voice: InstrumentVoice;
 }
-const EXTRA_DEFAULTS: Record<5 | 6, ExtraMbiraCfg> = {
+const EXTRA_DEFAULTS: Record<ExtraSlot, ExtraMbiraCfg> = {
   5: { added: false, vol: 75, tuningId: "nyamaropa", root: "G", reg: 1, song: DEFAULT_MBIRA_SONG, linked: true, part: "high_counter", voice: DEFAULT_MBIRA_VOICE },
   6: { added: false, vol: 72, tuningId: "dongonda", root: "G", reg: -1, song: DEFAULT_MBIRA_SONG, linked: true, part: "bass_interlock", voice: DEFAULT_MBIRA_VOICE },
+  // M7-M10: off by default. They double existing core parts (kushaura, kutsinhira, duriro, dongonda)
+  // in Mbira 1's own tuning, so adding them keeps the core instead of adding more high or bass lines.
+  7: { added: false, vol: 70, tuningId: "gandanga", root: "A", reg: 0, song: DEFAULT_MBIRA_SONG, linked: true, part: "kushaura", voice: DEFAULT_MBIRA_VOICE },
+  8: { added: false, vol: 70, tuningId: "gandanga", root: "A", reg: 0, song: DEFAULT_MBIRA_SONG, linked: true, part: "kutsinhira", voice: DEFAULT_MBIRA_VOICE },
+  9: { added: false, vol: 68, tuningId: "gandanga", root: "A", reg: 0, song: DEFAULT_MBIRA_SONG, linked: true, part: "duriro", voice: DEFAULT_MBIRA_VOICE },
+  10: { added: false, vol: 66, tuningId: "gandanga", root: "A", reg: 0, song: DEFAULT_MBIRA_SONG, linked: true, part: "dongonda", voice: DEFAULT_MBIRA_VOICE },
 };
+/** Timing offset / detune of an extra board. M5/M6 keep their previous values; M7-M10 follow the part they double. */
+const extraOffsetSteps = (n: ExtraSlot, song: SongId, part: OrchestraPart): number =>
+  isExactSong(song) ? 0 : n === 5 ? 0.75 : n === 6 ? 0.5 : part === "kutsinhira" ? 0.5 : part === "duriro" ? 0.25 : 0;
+const extraDetuneCents = (n: ExtraSlot): number => (n === 5 ? 3 : n === 6 ? -5 : 0);
+const emptyExtraKeys = (): Record<ExtraSlot, Record<string, number>> => ({ 5: {}, 6: {}, 7: {}, 8: {}, 9: {}, 10: {} });
 
 const MIX_HISTORY_LIMIT = 30;
 const MIX_HISTORY_DEBOUNCE_MS = 400;
@@ -1776,7 +1801,7 @@ interface MixSongSnapshot {
   voice2: InstrumentVoice;
   voice3: InstrumentVoice;
   voice4: InstrumentVoice;
-  extras: Record<5 | 6, ExtraMbiraCfg>;
+  extras: Record<ExtraSlot, ExtraMbiraCfg>;
   pans: Record<MbiraSlot, number>;
   buzzOn: boolean;
   loudness: LoudnessMode;
@@ -1788,12 +1813,16 @@ function cloneExtraCfg(cfg: ExtraMbiraCfg): ExtraMbiraCfg {
   return { ...cfg };
 }
 
-function cloneExtras(src: Record<5 | 6, ExtraMbiraCfg>): Record<5 | 6, ExtraMbiraCfg> {
-  return { 5: cloneExtraCfg(src[5]), 6: cloneExtraCfg(src[6]) };
+function cloneExtras(src: Record<ExtraSlot, ExtraMbiraCfg>): Record<ExtraSlot, ExtraMbiraCfg> {
+  const out = {} as Record<ExtraSlot, ExtraMbiraCfg>;
+  for (const n of EXTRA_SLOTS) out[n] = cloneExtraCfg(src[n] ?? EXTRA_DEFAULTS[n]);
+  return out;
 }
 
 function clonePans(src: Record<MbiraSlot, number>): Record<MbiraSlot, number> {
-  return { 1: src[1], 2: src[2], 3: src[3], 4: src[4], 5: src[5], 6: src[6] };
+  const out = {} as Record<MbiraSlot, number>;
+  for (const n of ALL_SLOTS) out[n] = typeof src[n] === "number" ? src[n] : DEFAULT_PANS[n];
+  return out;
 }
 
 function cloneMixSongSnapshot(src: MixSongSnapshot): MixSongSnapshot {
@@ -2780,7 +2809,7 @@ const MBIRA_FACTORY: PlayableMbiraPersisted = {
     voice2: DEFAULT_MBIRA_VOICE,
     voice3: DEFAULT_MBIRA_VOICE,
     voice4: DEFAULT_MBIRA_VOICE,
-    extras: { 5: { ...EXTRA_DEFAULTS[5] }, 6: { ...EXTRA_DEFAULTS[6] } },
+    extras: cloneExtras(EXTRA_DEFAULTS),
     pans: { ...DEFAULT_PANS },
     buzzOn: DEFAULT_MBIRA_BUZZ_ON,
     loudness: "max",
@@ -2890,18 +2919,16 @@ function sanitizeMbiraMix(raw: unknown): MixSongSnapshot {
     voice2: sanitizeMbiraVoice(rec.voice2, fallback.voice2),
     voice3: sanitizeMbiraVoice(rec.voice3, fallback.voice3),
     voice4: sanitizeMbiraVoice(rec.voice4, fallback.voice4),
-    extras: {
-      5: sanitizeExtraCfg(extrasRaw?.[5] ?? extrasRaw?.["5"], fallback.extras[5]),
-      6: sanitizeExtraCfg(extrasRaw?.[6] ?? extrasRaw?.["6"], fallback.extras[6]),
-    },
-    pans: {
-      1: asNumber(pansRaw?.[1] ?? pansRaw?.["1"], fallback.pans[1], -1, 1),
-      2: asNumber(pansRaw?.[2] ?? pansRaw?.["2"], fallback.pans[2], -1, 1),
-      3: asNumber(pansRaw?.[3] ?? pansRaw?.["3"], fallback.pans[3], -1, 1),
-      4: asNumber(pansRaw?.[4] ?? pansRaw?.["4"], fallback.pans[4], -1, 1),
-      5: asNumber(pansRaw?.[5] ?? pansRaw?.["5"], fallback.pans[5], -1, 1),
-      6: asNumber(pansRaw?.[6] ?? pansRaw?.["6"], fallback.pans[6], -1, 1),
-    },
+    extras: (() => {
+      const out = {} as Record<ExtraSlot, ExtraMbiraCfg>;
+      for (const n of EXTRA_SLOTS) out[n] = sanitizeExtraCfg(extrasRaw?.[n] ?? extrasRaw?.[String(n)], fallback.extras[n]);
+      return out;
+    })(),
+    pans: (() => {
+      const out = {} as Record<MbiraSlot, number>;
+      for (const n of ALL_SLOTS) out[n] = asNumber(pansRaw?.[n] ?? pansRaw?.[String(n)], fallback.pans[n], -1, 1);
+      return out;
+    })(),
     buzzOn: asBoolean(rec.buzzOn, fallback.buzzOn),
     loudness: asEnum(rec.loudness, ["normal", "loud", "max"] as const, fallback.loudness),
     hoshoOn: asBoolean(rec.hoshoOn, fallback.hoshoOn),
@@ -2918,8 +2945,8 @@ function sanitizePlayableMbiraState(raw: unknown): PlayableMbiraPersisted {
     };
   }
   const mixRaw = rec.mix ?? rec;
-  const focus = asNumber(rec.focusMbira, MBIRA_FACTORY.focusMbira, 1, 6);
-  const focusMbira = (focus === 2 || focus === 3 || focus === 4 || focus === 5 || focus === 6 ? focus : 1) as MbiraSlot;
+  const focus = asNumber(rec.focusMbira, MBIRA_FACTORY.focusMbira, 1, 10);
+  const focusMbira = (isMbiraSlot(focus) ? focus : 1) as MbiraSlot;
   return {
     mix: sanitizeMbiraMix(mixRaw),
     clarity: asNumber(rec.clarity, MBIRA_FACTORY.clarity, 0, 100),
@@ -2982,31 +3009,32 @@ function persistedFromShare(state: MixShareState): PlayableMbiraPersisted {
       voice2: m2.voice as InstrumentVoice,
       voice3: m3.voice as InstrumentVoice,
       voice4: m4.voice as InstrumentVoice,
-      extras: {
-        5: {
-          added: m5.enabled,
-          vol: m5.volume,
-          tuningId: m5.tuning,
-          root: m5.root,
-          reg: m5.offset,
-          song: m5.song as SongId,
-          linked: m5.linked,
-          part: m5.part as OrchestraPart,
-          voice: m5.voice as InstrumentVoice,
-        },
-        6: {
-          added: m6.enabled,
-          vol: m6.volume,
-          tuningId: m6.tuning,
-          root: m6.root,
-          reg: m6.offset,
-          song: m6.song as SongId,
-          linked: m6.linked,
-          part: m6.part as OrchestraPart,
-          voice: m6.voice as InstrumentVoice,
-        },
-      },
-      pans: { 1: m1.pan, 2: m2.pan, 3: m3.pan, 4: m4.pan, 5: m5.pan, 6: m6.pan },
+      extras: (() => {
+        const out = cloneExtras(EXTRA_DEFAULTS);
+        const fromSlot = (sl: MixSlotShare): ExtraMbiraCfg => ({
+          added: sl.enabled,
+          vol: sl.volume,
+          tuningId: sl.tuning,
+          root: sl.root,
+          reg: sl.offset,
+          song: sl.song as SongId,
+          linked: sl.linked,
+          part: sl.part as OrchestraPart,
+          voice: sl.voice as InstrumentVoice,
+        });
+        EXTRA_SLOTS.forEach((n) => {
+          const sl = state.slots[n - 1];
+          if (sl) out[n] = fromSlot(sl);
+        });
+        return out;
+      })(),
+      pans: (() => {
+        const out = { ...DEFAULT_PANS };
+        state.slots.forEach((sl, i) => {
+          out[(i + 1) as MbiraSlot] = sl.pan;
+        });
+        return out;
+      })(),
       buzzOn: state.buzz,
       loudness: state.loudness,
       hoshoOn: state.hosho.on,
@@ -3126,8 +3154,8 @@ export default function App({ sharedPayload }: { sharedPayload?: string | null }
   // Which mbira the interactive board (and keyboard) plays: M1..M4
   const [focusMbira, setFocusMbira] = useState<MbiraSlot>(boot.focusMbira);
   // Mbiras 5 & 6 (added with "+ Add Mbira" after M3 and M4) + per-slot stereo pan for M1–M6.
-  const [extras, setExtras] = useState<Record<5 | 6, ExtraMbiraCfg>>(cloneExtras(bootMix.extras));
-  const extrasRef = useRef<Record<5 | 6, ExtraMbiraCfg>>(cloneExtras(bootMix.extras));
+  const [extras, setExtras] = useState<Record<ExtraSlot, ExtraMbiraCfg>>(cloneExtras(bootMix.extras));
+  const extrasRef = useRef<Record<ExtraSlot, ExtraMbiraCfg>>(cloneExtras(bootMix.extras));
   // Role/part for M1 & M2 (defaults Kushaura / Kutsinhira = unchanged behaviour).
   const [part1, setPart1] = useState<OrchestraPart>(bootMix.part1);
   const [part2, setPart2] = useState<OrchestraPart>(bootMix.part2);
@@ -3137,7 +3165,7 @@ export default function App({ sharedPayload }: { sharedPayload?: string | null }
   m12VolRef.current = { m1: kushauraVol, m2: kutsinhiraVol };
   const [pans, setPans] = useState<Record<MbiraSlot, number>>(clonePans(bootMix.pans));
   const pansRef = useRef<Record<MbiraSlot, number>>(clonePans(bootMix.pans));
-  const [extraActiveKeys, setExtraActiveKeys] = useState<Record<5 | 6, Record<string, number>>>({ 5: {}, 6: {} });
+  const [extraActiveKeys, setExtraActiveKeys] = useState<Record<ExtraSlot, Record<string, number>>>(emptyExtraKeys());
   // Variation Mixer (defaults = Core / off, so every existing song plays exactly as before)
   const [variation, setVariation] = useState<VariationConfig>({ ...bootMix.variation });
   const [variationOpen, setVariationOpen] = useState<boolean>(boot.variationOpen);
@@ -3339,8 +3367,8 @@ export default function App({ sharedPayload }: { sharedPayload?: string | null }
   // Same harmonic-lock rules for added Mbiras 5 & 6.
   useEffect(() => {
     let changed = false;
-    const next: Record<5 | 6, ExtraMbiraCfg> = { 5: { ...extrasRef.current[5] }, 6: { ...extrasRef.current[6] } };
-    ([5, 6] as Array<5 | 6>).forEach((n) => {
+    const next: Record<ExtraSlot, ExtraMbiraCfg> = cloneExtras(extrasRef.current);
+    EXTRA_SLOTS.forEach((n) => {
       const c = next[n];
       if (!c.added) return;
       let t = TUNINGS.find((x) => x.id === c.tuningId) ?? TUNINGS[0];
@@ -3445,7 +3473,7 @@ export default function App({ sharedPayload }: { sharedPayload?: string | null }
     if (m12VolRef.current.m2 > 0) list.push({ slot: 2, part: parts12Ref.current.p2 });
     if (o.m3Added && o.m3Vol > 0) list.push({ slot: 3, part: o.p3 });
     if (o.m4Added && o.m4Vol > 0) list.push({ slot: 4, part: o.p4 });
-    ([5, 6] as Array<5 | 6>).forEach((n) => {
+    EXTRA_SLOTS.forEach((n) => {
       const c = extrasRef.current[n];
       if (c.added && c.vol > 0) list.push({ slot: n, part: c.part });
     });
@@ -3591,7 +3619,7 @@ export default function App({ sharedPayload }: { sharedPayload?: string | null }
         pan: pansRef.current[4],
       });
     }
-    ([5, 6] as Array<5 | 6>).forEach((n) => {
+    EXTRA_SLOTS.forEach((n) => {
       const c = extrasRef.current[n];
       if (!c.added) return;
       const tN = TUNINGS.find((x) => x.id === c.tuningId) ?? TUNINGS[0];
@@ -3611,8 +3639,8 @@ export default function App({ sharedPayload }: { sharedPayload?: string | null }
         root: c.root,
         voice: c.voice,
         level: c.vol / 100,
-        offsetSteps: isExactSong(sN) ? 0 : n === 5 ? 0.75 : 0.5,
-        detuneCents: n === 5 ? 3 : -5,
+        offsetSteps: extraOffsetSteps(n, sN, c.part),
+        detuneCents: extraDetuneCents(n),
         octaveShift: c.reg,
         pan: pansRef.current[n],
       });
@@ -3622,12 +3650,12 @@ export default function App({ sharedPayload }: { sharedPayload?: string | null }
     return tracks;
   };
   const extrasKey = (): string =>
-    ([5, 6] as Array<5 | 6>)
+    EXTRA_SLOTS
       .map((n) => {
         const c = extrasRef.current[n];
         return [c.added ? 1 : 0, c.vol, c.tuningId, c.root, c.reg, c.linked ? "L" : c.song, c.part, c.voice].join(",");
       })
-      .join("|") + "|pan:" + ([1, 2, 3, 4, 5, 6] as MbiraSlot[]).map((n) => pansRef.current[n].toFixed(2)).join(",");
+      .join("|") + "|pan:" + ALL_SLOTS.map((n) => pansRef.current[n].toFixed(2)).join(",");
   const orchKey = (song: SongId, o: typeof orchRef.current): string =>
     extrasKey() + "#" + `${o.m3Added ? 1 : 0}|${o.m4Added ? 1 : 0}|${o.m3Vol}|${o.m4Vol}|${o.t3.id}|${o.t4.id}|${o.r3}|${o.r4}|${o.reg3}|${o.reg4}|${o.link3 ? song : o.s3}|${o.link4 ? song : o.s4}|${o.p3}|${o.p4}|${o.v3}|${o.v4}`;
 
@@ -3768,12 +3796,12 @@ export default function App({ sharedPayload }: { sharedPayload?: string | null }
       m4Vol: 75,
     };
     {
-      const resetExtras: Record<5 | 6, ExtraMbiraCfg> = { 5: { ...EXTRA_DEFAULTS[5] }, 6: { ...EXTRA_DEFAULTS[6] } };
+      const resetExtras: Record<ExtraSlot, ExtraMbiraCfg> = cloneExtras(EXTRA_DEFAULTS);
       extrasRef.current = resetExtras;
       setExtras(resetExtras);
       pansRef.current = { ...DEFAULT_PANS };
       setPans({ ...DEFAULT_PANS });
-      setExtraActiveKeys({ 5: {}, 6: {} });
+      setExtraActiveKeys(emptyExtraKeys());
     }
     setHoshoOn(false);
     setVariation(VARIATION_DEFAULT);
@@ -4026,7 +4054,7 @@ export default function App({ sharedPayload }: { sharedPayload?: string | null }
 
       // Board 1 (and the keyboard) plays whichever mbira is focused with the M1–M4 switcher.
       const slot: MbiraSlot = slotOverride ?? (board === 2 ? 2 : focusMbira);
-      const ex = slot === 5 || slot === 6 ? extrasRef.current[slot] : null;
+      const ex = isExtraSlot(slot) ? extrasRef.current[slot] : null;
       const boardTuning =
         slot === 2 ? tuning2 : slot === 3 ? tuning3 : slot === 4 ? tuning4 : ex ? TUNINGS.find((x) => x.id === ex.tuningId) ?? TUNINGS[0] : tuning;
       const boardRoot = slot === 2 ? rootPitch2 : slot === 3 ? rootPitch3 : slot === 4 ? rootPitch4 : ex ? ex.root : rootPitch;
@@ -4211,7 +4239,7 @@ export default function App({ sharedPayload }: { sharedPayload?: string | null }
       }
 
       const stamp = Date.now();
-      if (slotOverride !== undefined && (slot === 5 || slot === 6)) {
+      if (slotOverride !== undefined && (isExtraSlot(slot))) {
         const n = slot;
         setExtraActiveKeys((prev) => ({ ...prev, [n]: { ...prev[n], [spec.id]: stamp } }));
       } else if (slotOverride !== undefined && slot === 3) {
@@ -4248,7 +4276,7 @@ export default function App({ sharedPayload }: { sharedPayload?: string | null }
           delete next[spec.id];
           return next;
         };
-        if (slotOverride !== undefined && (slot === 5 || slot === 6)) {
+        if (slotOverride !== undefined && (isExtraSlot(slot))) {
           const n = slot;
           setExtraActiveKeys((prev) => ({ ...prev, [n]: clear(prev[n]) }));
         } else if (slotOverride !== undefined && slot === 3) {
@@ -5271,7 +5299,7 @@ export default function App({ sharedPayload }: { sharedPayload?: string | null }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [referenceHz]);
 
-  const updateExtra = (n: 5 | 6, patch: Partial<ExtraMbiraCfg>) => {
+  const updateExtra = (n: ExtraSlot, patch: Partial<ExtraMbiraCfg>) => {
     const next = { ...extrasRef.current, [n]: { ...extrasRef.current[n], ...patch } };
     extrasRef.current = next;
     setExtras(next);
@@ -5329,9 +5357,9 @@ export default function App({ sharedPayload }: { sharedPayload?: string | null }
   };
 
   const slotAdded = (n: MbiraSlot): boolean =>
-    n <= 2 ? true : n === 3 ? m3Added : n === 4 ? m4Added : extras[n as 5 | 6].added;
-  const addedCount = 2 + (m3Added ? 1 : 0) + (m4Added ? 1 : 0) + (extras[5].added ? 1 : 0) + (extras[6].added ? 1 : 0);
-  const nextAddSlot: MbiraSlot | null = !m3Added ? 3 : !m4Added ? 4 : !extras[5].added ? 5 : !extras[6].added ? 6 : null;
+    n <= 2 ? true : n === 3 ? m3Added : n === 4 ? m4Added : extras[n as ExtraSlot].added;
+  const addedCount = 2 + (m3Added ? 1 : 0) + (m4Added ? 1 : 0) + EXTRA_SLOTS.filter((n) => extras[n].added).length;
+  const nextAddSlot: MbiraSlot | null = !m3Added ? 3 : !m4Added ? 4 : EXTRA_SLOTS.find((n) => !extras[n].added) ?? null;
 
   const handleAddMbira = () => {
     const o = orchRef.current;
@@ -5343,19 +5371,17 @@ export default function App({ sharedPayload }: { sharedPayload?: string | null }
       orchRef.current = { ...o, m4Added: true, m4Vol: o.m4Vol > 0 ? o.m4Vol : 75 };
       setM4Added(true);
       if (o.m4Vol <= 0) setM4Vol(75);
-    } else if (!extrasRef.current[5].added) {
-      updateExtra(5, { added: true, vol: extrasRef.current[5].vol > 0 ? extrasRef.current[5].vol : 75 });
-    } else if (!extrasRef.current[6].added) {
-      updateExtra(6, { added: true, vol: extrasRef.current[6].vol > 0 ? extrasRef.current[6].vol : 72 });
     } else {
-      return;
+      const n = EXTRA_SLOTS.find((k) => !extrasRef.current[k].added);
+      if (n === undefined) return;
+      updateExtra(n, { added: true, vol: extrasRef.current[n].vol > 0 ? extrasRef.current[n].vol : EXTRA_DEFAULTS[n].vol });
     }
     refreshMixIfPlaying();
   };
 
-  const handleRemoveMbira = (which: 3 | 4 | 5 | 6) => {
+  const handleRemoveMbira = (which: 3 | 4 | ExtraSlot) => {
     const o = orchRef.current;
-    if (which === 5 || which === 6) {
+    if (isExtraSlot(which)) {
       updateExtra(which, { added: false });
       if (focusMbira === which) setFocusMbira(1);
       refreshMixIfPlaying();
@@ -5374,7 +5400,7 @@ export default function App({ sharedPayload }: { sharedPayload?: string | null }
   };
 
   const handleFocusMbira = (which: MbiraSlot) => {
-    if ((which === 5 || which === 6) && !extrasRef.current[which].added) {
+    if ((isExtraSlot(which)) && !extrasRef.current[which].added) {
       updateExtra(which, { added: true });
       refreshMixIfPlaying();
     }
@@ -5444,7 +5470,7 @@ export default function App({ sharedPayload }: { sharedPayload?: string | null }
     let lastKutsIdx = -1;
     let lastM3Idx = -1;
     let lastM4Idx = -1;
-    const lastExtraIdx: Record<5 | 6, number> = { 5: -1, 6: -1 };
+    const lastExtraIdx: Record<ExtraSlot, number> = { 5: -1, 6: -1, 7: -1, 8: -1, 9: -1, 10: -1 };
     const orchLightCache = new Map<number, { key: string; steps: LessonStep[] }>();
     let fallbackSec = 0;
     let lastTickMs = Date.now();
@@ -5616,14 +5642,14 @@ export default function App({ sharedPayload }: { sharedPayload?: string | null }
           setM4ActiveKeys
         );
       }
-      ([5, 6] as Array<5 | 6>).forEach((n) => {
+      EXTRA_SLOTS.forEach((n) => {
         const c = extrasRef.current[n];
         if (!c.added || c.vol <= 0) return;
         const tN = TUNINGS.find((x) => x.id === c.tuningId) ?? TUNINGS[0];
         const sN = c.linked ? songId : c.song;
         lastExtraIdx[n] = lightOrch(
           cachedSteps(n, sN, c.part, tN, c.root, c.reg),
-          isExactSong(sN) ? 0 : n === 5 ? 0.75 : 0.5,
+          extraOffsetSteps(n, sN, c.part),
           lastExtraIdx[n],
           (fn) => setExtraActiveKeys((prev) => ({ ...prev, [n]: fn(prev[n]) }))
         );
@@ -5672,7 +5698,7 @@ export default function App({ sharedPayload }: { sharedPayload?: string | null }
         : focusMbira === 4
           ? extraBassPref === "on" ||
             (extraBassPref === "auto" && (EXTRA_BASS_TUNINGS.has(tuning4.id) || songId === "mbavarira_mahealani"))
-          : focusMbira === 5 || focusMbira === 6
+          : isExtraSlot(focusMbira)
             ? extraBassPref === "on" ||
               (extraBassPref === "auto" &&
                 (EXTRA_BASS_TUNINGS.has(extras[focusMbira].tuningId) || songId === "mbavarira_mahealani"))
@@ -5681,7 +5707,7 @@ export default function App({ sharedPayload }: { sharedPayload?: string | null }
   const midi = useMbiraMidi(
     () => {
       const slot: MbiraSlot = focusMbira;
-      const ex = slot === 5 || slot === 6 ? extras[slot] : null;
+      const ex = isExtraSlot(slot) ? extras[slot] : null;
       const boardTuning =
         slot === 2 ? tuning2 : slot === 3 ? tuning3 : slot === 4 ? tuning4 : ex ? TUNINGS.find((item) => item.id === ex.tuningId) ?? TUNINGS[0] : tuning;
       const boardRoot = slot === 2 ? rootPitch2 : slot === 3 ? rootPitch3 : slot === 4 ? rootPitch4 : ex ? ex.root : rootPitch;
@@ -5773,7 +5799,7 @@ export default function App({ sharedPayload }: { sharedPayload?: string | null }
     const scrollSafeBoard = slotOverride !== undefined && !sidewaysMode;
     const isBoard2 = slotOverride !== undefined ? slotOverride === 2 : board === 2;
     const bSlot: MbiraSlot = slotOverride ?? (isBoard2 ? 2 : focusMbira);
-    const bEx = bSlot === 5 || bSlot === 6 ? extras[bSlot] : null;
+    const bEx = isExtraSlot(bSlot) ? extras[bSlot] : null;
     const bTuning =
       bSlot === 2 ? tuning2 : bSlot === 3 ? tuning3 : bSlot === 4 ? tuning4 : bEx ? TUNINGS.find((x) => x.id === bEx.tuningId) ?? TUNINGS[0] : tuning;
     const bRoot = bSlot === 2 ? rootPitch2 : bSlot === 3 ? rootPitch3 : bSlot === 4 ? rootPitch4 : bEx ? bEx.root : rootPitch;
@@ -5788,7 +5814,7 @@ export default function App({ sharedPayload }: { sharedPayload?: string | null }
               ? m3ActiveKeys
               : bSlot === 4
                 ? m4ActiveKeys
-                : extraActiveKeys[bSlot as 5 | 6]
+                : extraActiveKeys[bSlot as ExtraSlot]
         : isBoard2
           ? kutsinhiraActiveKeys
           : bSlot === 3
@@ -5797,7 +5823,7 @@ export default function App({ sharedPayload }: { sharedPayload?: string | null }
               ? m4ActiveKeys
               : bSlot === 2
                 ? kutsinhiraActiveKeys
-                : bSlot === 5 || bSlot === 6
+                : isExtraSlot(bSlot)
                   ? extraActiveKeys[bSlot]
                   : activeKeys;
     const showTargetsOnBoard =
@@ -6239,11 +6265,11 @@ export default function App({ sharedPayload }: { sharedPayload?: string | null }
   const safeH = Math.max(320, viewport.h - 4);
   // Per-slot description used by board headers, the switcher and mixer badges.
   const slotTuningOf = (n: MbiraSlot): TuningDef =>
-    n === 2 ? tuning2 : n === 3 ? tuning3 : n === 4 ? tuning4 : n === 5 || n === 6 ? TUNINGS.find((x) => x.id === extras[n].tuningId) ?? TUNINGS[0] : tuning;
+    n === 2 ? tuning2 : n === 3 ? tuning3 : n === 4 ? tuning4 : isExtraSlot(n) ? TUNINGS.find((x) => x.id === extras[n].tuningId) ?? TUNINGS[0] : tuning;
   const slotRootOf = (n: MbiraSlot): string =>
-    n === 2 ? rootPitch2 : n === 3 ? rootPitch3 : n === 4 ? rootPitch4 : n === 5 || n === 6 ? extras[n].root : rootPitch;
+    n === 2 ? rootPitch2 : n === 3 ? rootPitch3 : n === 4 ? rootPitch4 : isExtraSlot(n) ? extras[n].root : rootPitch;
   const slotRoleOf = (n: MbiraSlot): string =>
-    n === 1 ? PART_SHORT[part1] : n === 2 ? PART_SHORT[part2] : n === 3 ? PART_SHORT[part3] : n === 4 ? PART_SHORT[part4] : PART_SHORT[extras[n as 5 | 6].part];
+    n === 1 ? PART_SHORT[part1] : n === 2 ? PART_SHORT[part2] : n === 3 ? PART_SHORT[part3] : n === 4 ? PART_SHORT[part4] : PART_SHORT[extras[n as ExtraSlot].part];
   const slotSongOf = (n: MbiraSlot): SongId =>
     n === 1
       ? songId
@@ -6253,13 +6279,13 @@ export default function App({ sharedPayload }: { sharedPayload?: string | null }
           ? linkSong3 ? songId : song3Id
           : n === 4
             ? linkSong4 ? songId : song4Id
-            : extras[n as 5 | 6].linked ? songId : extras[n as 5 | 6].song;
+            : extras[n as ExtraSlot].linked ? songId : extras[n as ExtraSlot].song;
   const slotVolOf = (n: MbiraSlot): number =>
-    n === 1 ? kushauraVol : n === 2 ? kutsinhiraVol : n === 3 ? m3Vol : n === 4 ? m4Vol : extras[n as 5 | 6].vol;
+    n === 1 ? kushauraVol : n === 2 ? kutsinhiraVol : n === 3 ? m3Vol : n === 4 ? m4Vol : extras[n as ExtraSlot].vol;
   const slotRegOf = (n: MbiraSlot): number =>
-    n === 3 ? reg3 : n === 4 ? reg4 : n === 5 || n === 6 ? extras[n].reg : 0;
+    n === 3 ? reg3 : n === 4 ? reg4 : isExtraSlot(n) ? extras[n].reg : 0;
   const slotVoiceOf = (n: MbiraSlot): InstrumentVoice =>
-    n === 2 ? voice2 : n === 3 ? voice3 : n === 4 ? voice4 : n === 5 || n === 6 ? extras[n].voice : voice1;
+    n === 2 ? voice2 : n === 3 ? voice3 : n === 4 ? voice4 : isExtraSlot(n) ? extras[n].voice : voice1;
   const toggleSlotOn = (n: MbiraSlot) => {
     const on = slotVolOf(n) > 0;
     if (n === 1) applyMixerUpdate(on ? 0 : 100, kutsinhiraVol, hoshoVol);
@@ -6394,6 +6420,7 @@ export default function App({ sharedPayload }: { sharedPayload?: string | null }
           { n: 4, label: "M4", sub: "Dongonda", color: "#F43F5E", added: m4Added },
           { n: 5, label: "M5", sub: slotRoleOf(5), color: SLOT_COLORS[5], added: extras[5].added },
           { n: 6, label: "M6", sub: slotRoleOf(6), color: SLOT_COLORS[6], added: extras[6].added },
+          ...([7, 8, 9, 10] as ExtraSlot[]).map((n) => ({ n, label: `M${n}`, sub: slotRoleOf(n), color: SLOT_COLORS[n], added: extras[n].added })),
         ] as Array<{ n: MbiraSlot; label: string; sub: string; color: string; added: boolean }>
       ).map((b) => {
         const active = focusMbira === b.n;
@@ -6496,7 +6523,19 @@ export default function App({ sharedPayload }: { sharedPayload?: string | null }
         part: extras[6].part,
         offset: extras[6].reg,
       },
-    ],
+      ...([7, 8, 9, 10] as ExtraSlot[]).map((n) => ({
+        enabled: extras[n].added,
+        song: extras[n].song,
+        linked: extras[n].linked,
+        tuning: extras[n].tuningId,
+        root: extras[n].root,
+        voice: extras[n].voice,
+        volume: extras[n].vol,
+        pan: pans[n],
+        part: extras[n].part,
+        offset: extras[n].reg,
+      })),
+    ] as MixShareState["slots"],
   } satisfies MixShareState);
 
   const renderShareMix = () => (
@@ -7538,11 +7577,11 @@ export default function App({ sharedPayload }: { sharedPayload?: string | null }
                   color: "#FFFFFF",
                 }}
               >
-                + Add Mbira ({nextAddSlot === 3 ? "M3 · Duriro Mid" : nextAddSlot === 4 ? "M4 · Dongonda Bass" : nextAddSlot === 5 ? "M5 · High Counter-line" : "M6 · Bass Interlock"})
+                + Add Mbira ({nextAddSlot === 3 ? "M3 · Duriro Mid" : nextAddSlot === 4 ? "M4 · Dongonda Bass" : `M${nextAddSlot} · ${PART_SHORT[EXTRA_DEFAULTS[nextAddSlot as ExtraSlot].part]}`})
               </button>
             ) : (
               <span style={{ fontSize: 11, fontWeight: 700, color: theme.text.secondary }}>
-                Full 6-mbira orchestra: M1–M6
+                Full 10-mbira orchestra: M1–M10
               </span>
             )}
           </div>
@@ -8342,7 +8381,7 @@ export default function App({ sharedPayload }: { sharedPayload?: string | null }
             </div>
           </div>
           )}
-          {([5, 6] as Array<5 | 6>).map((n) => {
+          {EXTRA_SLOTS.map((n) => {
             const c = extras[n];
             if (!c.added) return null;
             const col = SLOT_COLORS[n];
@@ -8574,7 +8613,7 @@ export default function App({ sharedPayload }: { sharedPayload?: string | null }
               />
               <span style={{ minWidth: 28, textAlign: "right", color: theme.text.secondary }}>{Math.round(clarity)}</span>
             </label>
-            {([1, 2, 3, 4, 5, 6] as MbiraSlot[]).filter((n) => slotAdded(n)).map((n) => (
+            {ALL_SLOTS.filter((n) => slotAdded(n)).map((n) => (
               <label key={`pan-${n}`} style={{ display: "flex", alignItems: "center", gap: 6, fontSize: 11, fontWeight: 700, color: SLOT_COLORS[n] }}>
                 M{n}
                 <input
@@ -9164,7 +9203,7 @@ export default function App({ sharedPayload }: { sharedPayload?: string | null }
                         },
                       ]
                     : []),
-                  ...([5, 6] as Array<5 | 6>)
+                  ...EXTRA_SLOTS
                     .filter((n) => extras[n].added)
                     .map((n) => ({
                       slot: `M${n}`,
@@ -9899,7 +9938,7 @@ export default function App({ sharedPayload }: { sharedPayload?: string | null }
               paddingRight: viewport.w < 760 ? 12 : 0,
             }}
           >
-            {([1, 2, 3, 4, 5, 6] as MbiraSlot[])
+            {ALL_SLOTS
               .filter((n) => slotAdded(n))
               .map((n) => (
                 <div
