@@ -9,6 +9,8 @@ import {
   loadGuitarSettings,
   sanitizeGuitarSettings,
   saveGuitarSettings,
+  GUITAR_PATTERNS,
+  GUITAR_PATTERNS_ELECTRIC_PREVIOUS,
 } from "./guitarParts.ts";
 
 let failures = 0;
@@ -77,6 +79,28 @@ saveGuitarSettings({ electricOn: true, electricVol: 40, acousticOn: true, acoust
 clearGuitarSettings();
 const afterReset = loadGuitarSettings();
 check("Factory Reset clears guitar settings to off", !afterReset.electricOn && !afterReset.acousticOn && afterReset.electricVol === 70);
+
+// Marehwarehwa-study rewrite: Guitar 1 ostinato, Guitar 2 sparse answers, previous pattern kept
+{
+  const g1 = GUITAR_PATTERNS.electricVoice1;
+  const g2 = GUITAR_PATTERNS.electricVoice2;
+  check("guitar 1 plays between mbira pulses (half-pulse offsets)", g1.every((e) => Math.abs(e[0] - Math.floor(e[0]) - 0.5) < 1e-9 || Math.abs(e[0] - Math.floor(e[0]) - 0.75) < 1e-9));
+  check("guitar 1 stays low-mid/mid (octave <= 2)", g1.every((e) => e[2] <= 2));
+  check("guitar 1 is repetitive: same rhythm in every 4-pulse chord", (() => {
+    const shape = (c: number) => g1.filter((e) => e[0] >= c * 4 && e[0] < c * 4 + 4).map((e) => (e[0] - c * 4).toFixed(2)).filter((x) => x !== "3.75").join(",");
+    return Array.from({ length: 12 }, (_, c) => shape(c)).every((x) => x === shape(0));
+  })());
+  check("guitar 2 is sparser than guitar 1", g2.length < g1.length / 2);
+  check("guitar 2 sits higher than guitar 1 on average", g2.reduce((a, e) => a + e[1] + 7 * e[2], 0) / g2.length > g1.reduce((a, e) => a + e[1] + 7 * e[2], 0) / g1.length);
+  check("guitar 2 leaves space: no notes in the first half of each 12-pulse bar", g2.every((e) => e[0] % 12 >= 6));
+  check("guitar 2 answers land late in bars", [0, 1, 2, 3].every((b) => g2.some((e) => e[0] >= b * 12 + 9 && e[0] < b * 12 + 12)));
+  const chords = [1, 3, 5, 1, 3, 6, 1, 4, 6, 2, 4, 6];
+  const tones = (c: number) => [(c - 1) % 7, (c + 1) % 7, (c + 3) % 7];
+  const chordAt = (pulse: number) => chords[Math.floor(pulse / 4) % 12];
+  check("guitar 1 notes are chord tones of Karigamombe", g1.every((e) => tones(chordAt(e[0])).includes(e[1])));
+  check("guitar 2 notes are chord tones of Karigamombe", g2.every((e) => tones(chordAt(e[0])).includes(e[1])));
+  check("previous electric pattern preserved", GUITAR_PATTERNS_ELECTRIC_PREVIOUS.electricVoice1.length === 54 && GUITAR_PATTERNS_ELECTRIC_PREVIOUS.electricVoice2.length > 0);
+}
 
 console.log(failures === 0 ? "guitar parts tests passed (" + count + ")" : failures + " guitar parts tests failed");
 if (failures > 0) process.exit(1);

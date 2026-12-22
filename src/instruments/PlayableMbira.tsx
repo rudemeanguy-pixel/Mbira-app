@@ -17,6 +17,14 @@ import {
 import { resumeAudioContext, unlockAudioContext, unlockAudioFromGesture } from "../lib/audioGate";
 import { getReferenceHz, hzToNearestMidi, scaleConcertHz, setReferenceHz, useReferenceHz } from "../lib/referencePitch";
 import { PercentSlider } from "../components/PercentSlider";
+import {
+  buildHighLine,
+  planRoles,
+  rolesForCycle,
+  type HighLineSetting,
+  type OrchestraRole,
+  type RolePlan,
+} from "../audio/orchestraRoles";
 import { ShareMixPanel } from "../components/ShareMixPanel";
 import {
   asBoolean,
@@ -2295,6 +2303,7 @@ interface VariationConfig {
   every: 1 | 2 | 4; // cycles per variation before evolving
   evolve: boolean; // cycle-evolution toggle for a fixed flavor
   highLines: boolean; // latched High Lines button in the Variations tab
+  highPlayers?: HighLineSetting; // "High line players" stepper: auto | 1..4
 }
 
 const VARIATION_DEFAULT: VariationConfig = {
@@ -2305,6 +2314,7 @@ const VARIATION_DEFAULT: VariationConfig = {
   every: 2,
   evolve: false,
   highLines: false,
+  highPlayers: "auto",
 };
 
 const HIGH_LINES_LAYER = 90;
@@ -2332,6 +2342,10 @@ const AUTO_MIX_ORDER: VariationFlavor[] = ["core", "bass", "high", "sync", "dens
 
 function variationIsNeutral(v: VariationConfig): boolean {
   return v.style === "core" && v.bass === 0 && v.high === 0 && v.density === 50 && !v.evolve && !v.highLines;
+}
+
+function sanitizeHighPlayers(raw: unknown): HighLineSetting {
+  return raw === 1 || raw === 2 || raw === 3 || raw === 4 ? raw : "auto";
 }
 
 /** High Lines keeps the current mixer flavor, but forces the singing high-line layer on. */
@@ -2823,6 +2837,7 @@ function sanitizeVariation(raw: unknown, fallback: VariationConfig): VariationCo
     every,
     evolve: asBoolean(rec.evolve, fallback.evolve),
     highLines: asBoolean(rec.highLines, fallback.highLines),
+    highPlayers: sanitizeHighPlayers(rec.highPlayers ?? fallback.highPlayers),
   };
 }
 
@@ -3118,6 +3133,8 @@ export default function App({ sharedPayload }: { sharedPayload?: string | null }
   const [part2, setPart2] = useState<OrchestraPart>(bootMix.part2);
   const parts12Ref = useRef<{ p1: OrchestraPart; p2: OrchestraPart }>({ p1: bootMix.part1, p2: bootMix.part2 });
   parts12Ref.current = { p1: part1, p2: part2 };
+  const m12VolRef = useRef<{ m1: number; m2: number }>({ m1: bootMix.kushauraVol, m2: bootMix.kutsinhiraVol });
+  m12VolRef.current = { m1: kushauraVol, m2: kutsinhiraVol };
   const [pans, setPans] = useState<Record<MbiraSlot, number>>(clonePans(bootMix.pans));
   const pansRef = useRef<Record<MbiraSlot, number>>(clonePans(bootMix.pans));
   const [extraActiveKeys, setExtraActiveKeys] = useState<Record<5 | 6, Record<string, number>>>({ 5: {}, 6: {} });
@@ -3414,12 +3431,86 @@ export default function App({ sharedPayload }: { sharedPayload?: string | null }
   const variationKey = (v: VariationConfig): string =>
     variationIsNeutral(v)
       ? "core"
-      : [v.style, v.bass, v.high, v.density, v.every, v.evolve ? 1 : 0, v.highLines ? 1 : 0].join(",");
+      : [v.style, v.bass, v.high, v.density, v.every, v.evolve ? 1 : 0, v.highLines ? 1 : 0, v.highPlayers ?? "auto"].join(",");
   const varySteps = (steps: LessonStep[], song: SongId): LessonStep[] => {
     const v = variationRef.current;
     if (steps.length === 0 || variationIsNeutral(v)) return steps;
     return buildVariedSequence(steps, song, phraseFilter, v, variationPool(song, steps, phraseFilter)).steps;
   };
+  const rolePlanRef = useRef<RolePlan | null>(null);
+  const audibleMbiras = (): Array<{ slot: number; part: string }> => {
+    const o = orchRef.current;
+    const list: Array<{ slot: number; part: string }> = [];
+    if (m12VolRef.current.m1 > 0) list.push({ slot: 1, part: parts12Ref.current.p1 });
+    if (m12VolRef.current.m2 > 0) list.push({ slot: 2, part: parts12Ref.current.p2 });
+    if (o.m3Added && o.m3Vol > 0) list.push({ slot: 3, part: o.p3 });
+    if (o.m4Added && o.m4Vol > 0) list.push({ slot: 4, part: o.p4 });
+    ([5, 6] as Array<5 | 6>).forEach((n) => {
+      const c = extrasRef.current[n];
+      if (c.added && c.vol > 0) list.push({ slot: n, part: c.part });
+    });
+    return list;
+  };
+  const currentRolePlan = (): RolePlan => {
+    const v = variationRef.current;
+    const plan = planRoles(audibleMbiras(), v.highPlayers ?? "auto", v.bass > 0 || v.style === "bass", v.highLines);
+    rolePlanRef.current = plan;
+    return plan;
+  };
+  /**
+   * Role-aware variation for one orchestra slot. Returns the part unchanged (same array)
+   * when the mixer is neutral. Solo (one audible mbira) keeps the previous behaviour.
+   */
+  const varySlot = (slot: number, steps: LessonStep[], song: SongId): LessonStep[] => {
+    const v = variationRef.current;
+    if (steps.length === 0 || variationIsNeutral(v)) return steps;
+    const plan = currentRolePlan();
+    if (plan.solo) return buildVariedSequence(steps, song, phraseFilter, v, variationPool(song, steps, phraseFilter)).steps;
+    const pool = variationPool(song, steps, phraseFilter);
+    const cfg = effectiveVariation(v);
+    const planEntries = variationPlan(v);
+    const cyclesNeeded = plan.thirdJoins ? Math.max(planEntries.length, splitCycles()) : planEntries.length;
+    const slots = audibleMbiras().map((m) => m.slot);
+    const out: LessonStep[] = [];
+    const highVoices = plan.highOrder;
+    for (let c = 0; c < cyclesNeeded; c++) {
+      const roles = rolesForCycle(plan, c, slots);
+      const role: OrchestraRole = roles[slot] ?? "core";
+      const entry = planEntries[c % planEntries.length];
+      if (role === "core") {
+        out.push(...steps);
+      } else if (role === "high" && v.highLines) {
+        const voice = Math.max(0, highVoices.indexOf(slot));
+        const avoid: LessonStep[][] = [];
+        for (let w = 0; w < voice; w++) {
+          avoid.push(buildHighLine(steps, SONG_CHORDS[song], KEYS_WITH_EXTRA, phraseFilter, w, avoid.slice()));
+        }
+        out.push(...buildHighLine(steps, SONG_CHORDS[song], KEYS_WITH_EXTRA, phraseFilter, voice, avoid));
+      } else if (role === "high") {
+        out.push(...applyVariationCycle(steps, song, phraseFilter, entry.flavor === "core" ? "high" : entry.flavor, cfg, entry.seed, pool));
+      } else if (role === "bass") {
+        const bassCfg = { ...cfg, bass: Math.max(cfg.bass, 60), high: 0 };
+        out.push(...applyVariationCycle(steps, song, phraseFilter, "bass", bassCfg, entry.seed, pool));
+      } else {
+        out.push(...steps);
+      }
+    }
+    return out;
+  };
+  const splitCycles = (): number => 4;
+  // Role plan for the labels (recomputed from current audible mbiras).
+  const roleLabels = (): Record<number, string> => {
+    const v = variation;
+    if (variationIsNeutral(v)) return {};
+    const list = audibleMbiras();
+    const plan = planRoles(list, v.highPlayers ?? "auto", v.bass > 0 || v.style === "bass", v.highLines);
+    if (plan.solo) return {};
+    const roles = rolesForCycle(plan, variationCycleNow, list.map((m) => m.slot));
+    const out: Record<number, string> = {};
+    for (const m of list) out[m.slot] = roles[m.slot] === "high" ? "High line" : roles[m.slot] === "bass" ? "Bass var." : "Core";
+    return out;
+  };
+
   // Apply the Variation Mixer to Mbira 1 (Kushaura) and Mbira 2 (Kutsinhira) parts.
   const varyPair = (
     kush: LessonStep[],
@@ -3432,8 +3523,17 @@ export default function App({ sharedPayload }: { sharedPayload?: string | null }
       variationSeqRef.current = { cycleLen: Math.max(1, kush.length), labels: ["Core (Standard)"] };
       return { kush, kuts, cycleLen: Math.max(1, kush.length), labels: ["Core (Standard)"] };
     }
-    const a = buildVariedSequence(kush, s1, phraseFilter, v, variationPool(s1, kush, phraseFilter));
-    const b = buildVariedSequence(kuts, s2, phraseFilter, v, variationPool(s2, kuts, phraseFilter));
+    const a = { ...buildVariedSequence(kush, s1, phraseFilter, v, variationPool(s1, kush, phraseFilter)) };
+    const b = { ...buildVariedSequence(kuts, s2, phraseFilter, v, variationPool(s2, kuts, phraseFilter)) };
+    if (!currentRolePlan().solo) {
+      a.steps = parts12Ref.current.p1 === "kushaura" ? varySlot(1, kush, s1) : a.steps;
+      b.steps = parts12Ref.current.p2 === "kutsinhira" ? varySlot(2, kuts, s2) : b.steps;
+      const total0 = Math.max(a.steps.length, b.steps.length);
+      a.steps = tileSteps(a.steps, total0);
+      b.steps = tileSteps(b.steps, total0);
+      const cyc = Math.max(1, Math.round(total0 / Math.max(1, a.cycleLen)));
+      a.labels = Array.from({ length: cyc }, (_, i) => a.labels[i % a.labels.length]);
+    }
     const total = Math.max(a.steps.length, b.steps.length);
     variationSeqRef.current = { cycleLen: a.cycleLen, labels: a.labels };
     return { kush: tileSteps(a.steps, total), kuts: tileSteps(b.steps, total), cycleLen: a.cycleLen, labels: a.labels };
@@ -3449,7 +3549,7 @@ export default function App({ sharedPayload }: { sharedPayload?: string | null }
       const s3 = o.link3 ? song : o.s3;
       tracks.push({
         steps: resolvePartnerSteps(
-          varySteps(buildOrchestraSteps(s3, stage, phraseFilter, o.p3), s3),
+          varySlot(3, buildOrchestraSteps(s3, stage, phraseFilter, o.p3), s3),
           song,
           tuning,
           rootPitch,
@@ -3472,7 +3572,7 @@ export default function App({ sharedPayload }: { sharedPayload?: string | null }
       const s4 = o.link4 ? song : o.s4;
       tracks.push({
         steps: resolvePartnerSteps(
-          varySteps(buildOrchestraSteps(s4, stage, phraseFilter, o.p4), s4),
+          varySlot(4, buildOrchestraSteps(s4, stage, phraseFilter, o.p4), s4),
           song,
           tuning,
           rootPitch,
@@ -3498,7 +3598,7 @@ export default function App({ sharedPayload }: { sharedPayload?: string | null }
       const sN = c.linked ? song : c.song;
       tracks.push({
         steps: resolvePartnerSteps(
-          varySteps(buildOrchestraSteps(sN, stage, phraseFilter, c.part), sN),
+          varySlot(n, buildOrchestraSteps(sN, stage, phraseFilter, c.part), sN),
           song,
           tuning,
           rootPitch,
@@ -4285,6 +4385,7 @@ export default function App({ sharedPayload }: { sharedPayload?: string | null }
       const mixed = mixGuitarsIntoLoop(built.pcm, {
         settings: g,
         pitchHz: guitarPitchRef.current,
+        highLinesOn: variationRef.current.highLines,
         sampleRate: built.sampleRate,
         stepSec: built.stepSec,
       });
@@ -4369,12 +4470,12 @@ export default function App({ sharedPayload }: { sharedPayload?: string | null }
       const kushSteps =
         parts12Ref.current.p1 === "kushaura"
           ? variedPrep.kush
-          : varySteps(buildOrchestraSteps(songId, stageForPlay, phraseFilter, parts12Ref.current.p1), songId);
+          : varySlot(1, buildOrchestraSteps(songId, stageForPlay, phraseFilter, parts12Ref.current.p1), songId);
       variationTargetLenRef.current = variationIsNeutral(variationRef.current) ? 0 : kushSteps.length;
       const kutsSteps = resolvePartnerSteps(
         parts12Ref.current.p2 === "kutsinhira"
           ? variedPrep.kuts
-          : varySteps(buildOrchestraSteps(effSong2, stageForPlay, phraseFilter, parts12Ref.current.p2), effSong2),
+          : varySlot(2, buildOrchestraSteps(effSong2, stageForPlay, phraseFilter, parts12Ref.current.p2), effSong2),
         songId,
         tuning,
         rootPitch,
@@ -4526,12 +4627,12 @@ export default function App({ sharedPayload }: { sharedPayload?: string | null }
         kushSteps =
           parts12Ref.current.p1 === "kushaura"
             ? variedStart.kush
-            : varySteps(buildOrchestraSteps(songId, nextStage, phraseFilter, parts12Ref.current.p1), songId);
+            : varySlot(1, buildOrchestraSteps(songId, nextStage, phraseFilter, parts12Ref.current.p1), songId);
         variationTargetLenRef.current = variationIsNeutral(variationRef.current) ? 0 : kushSteps.length;
         kutsSteps = resolvePartnerSteps(
           parts12Ref.current.p2 === "kutsinhira"
             ? variedStart.kuts
-            : varySteps(buildOrchestraSteps(s2, nextStage, phraseFilter, parts12Ref.current.p2), s2),
+            : varySlot(2, buildOrchestraSteps(s2, nextStage, phraseFilter, parts12Ref.current.p2), s2),
           songId,
           tuning,
           rootPitch,
@@ -7447,7 +7548,7 @@ export default function App({ sharedPayload }: { sharedPayload?: string | null }
           </div>
           <div style={{ display: "flex", flexDirection: "column", gap: 4 }}>
             <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", fontSize: 12, fontWeight: 700, gap: 6 }}>
-              <span style={{ color: "#F59E0B" }}>M1 · Kushaura</span>
+              <span style={{ color: "#F59E0B" }}>M1 · Kushaura</span>{roleLabels()[1] && <span data-role-label="1" style={{ marginLeft: 6, fontSize: 9, fontWeight: 800, padding: "1px 5px", borderRadius: 6, border: "1px solid " + theme.border.subtle, color: theme.text.secondary }}>{roleLabels()[1]}</span>}
               <div style={{ display: "flex", alignItems: "center", gap: 6 }}>
                 <span style={{ fontSize: 11, color: theme.text.secondary, minWidth: 32, textAlign: "right" }}>
                   {kushauraVol > 0 ? `${kushauraVol}%` : "Off"}
@@ -7565,7 +7666,7 @@ export default function App({ sharedPayload }: { sharedPayload?: string | null }
 
           <div style={{ display: "flex", flexDirection: "column", gap: 4 }}>
             <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", fontSize: 12, fontWeight: 700, gap: 6 }}>
-              <span style={{ color: "#A855F7" }}>M2 · Kutsinhira</span>
+              <span style={{ color: "#A855F7" }}>M2 · Kutsinhira</span>{roleLabels()[2] && <span data-role-label="2" style={{ marginLeft: 6, fontSize: 9, fontWeight: 800, padding: "1px 5px", borderRadius: 6, border: "1px solid " + theme.border.subtle, color: theme.text.secondary }}>{roleLabels()[2]}</span>}
               <div style={{ display: "flex", alignItems: "center", gap: 6 }}>
                 <span style={{ fontSize: 11, color: theme.text.secondary, minWidth: 32, textAlign: "right" }}>
                   {kutsinhiraVol > 0 ? `${kutsinhiraVol}%` : "Off"}
@@ -7750,7 +7851,7 @@ export default function App({ sharedPayload }: { sharedPayload?: string | null }
           {m3Added && (
           <div style={{ display: "flex", flexDirection: "column", gap: 4 }}>
             <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", fontSize: 12, fontWeight: 700, gap: 6 }}>
-              <span style={{ color: "#0EA5E9" }}>M3 · Duriro (Mid)</span>
+              <span style={{ color: "#0EA5E9" }}>M3 · Duriro (Mid)</span>{roleLabels()[3] && <span data-role-label="3" style={{ marginLeft: 6, fontSize: 9, fontWeight: 800, padding: "1px 5px", borderRadius: 6, border: "1px solid " + theme.border.subtle, color: theme.text.secondary }}>{roleLabels()[3]}</span>}
               <div style={{ display: "flex", alignItems: "center", gap: 6 }}>
                 <span style={{ fontSize: 11, color: theme.text.secondary, minWidth: 32, textAlign: "right" }}>
                   {m3Vol > 0 ? `${m3Vol}%` : "Off"}
@@ -7997,7 +8098,7 @@ export default function App({ sharedPayload }: { sharedPayload?: string | null }
           {m4Added && (
           <div style={{ display: "flex", flexDirection: "column", gap: 4 }}>
             <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", fontSize: 12, fontWeight: 700, gap: 6 }}>
-              <span style={{ color: "#F43F5E" }}>M4 · Dongonda (Bass)</span>
+              <span style={{ color: "#F43F5E" }}>M4 · Dongonda (Bass)</span>{roleLabels()[4] && <span data-role-label="4" style={{ marginLeft: 6, fontSize: 9, fontWeight: 800, padding: "1px 5px", borderRadius: 6, border: "1px solid " + theme.border.subtle, color: theme.text.secondary }}>{roleLabels()[4]}</span>}
               <div style={{ display: "flex", alignItems: "center", gap: 6 }}>
                 <span style={{ fontSize: 11, color: theme.text.secondary, minWidth: 32, textAlign: "right" }}>
                   {m4Vol > 0 ? `${m4Vol}%` : "Off"}
@@ -8249,7 +8350,7 @@ export default function App({ sharedPayload }: { sharedPayload?: string | null }
             return (
               <div key={`mix-${n}`} style={{ display: "flex", flexDirection: "column", gap: 4 }}>
                 <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", fontSize: 12, fontWeight: 700, gap: 6 }}>
-                  <span style={{ color: col }}>M{n} · {PART_SHORT[c.part]}</span>
+                  <span style={{ color: col }}>M{n} · {PART_SHORT[c.part]}</span>{roleLabels()[n] && <span data-role-label={n} style={{ marginLeft: 6, fontSize: 9, fontWeight: 800, padding: "1px 5px", borderRadius: 6, border: "1px solid " + theme.border.subtle, color: theme.text.secondary }}>{roleLabels()[n]}</span>}
                   <div style={{ display: "flex", alignItems: "center", gap: 6 }}>
                     <span style={{ fontSize: 11, color: theme.text.secondary, minWidth: 32, textAlign: "right" }}>
                       {c.vol > 0 ? `${c.vol}%` : "Off"}
@@ -8720,7 +8821,7 @@ export default function App({ sharedPayload }: { sharedPayload?: string | null }
               </div>
             )}
             <div style={{ gridColumn: "1 / -1", fontSize: 10, color: theme.text.secondary }}>
-              Original guitar parts in the style of Thomas Mapfumo and Oliver Mtukudzi. Guitar sounds: FreePats (CC0).
+              Chimurenga electric: two original guitars (right palm-muted ostinato, left answering line) after the Marehwarehwa guitar roles, written for Karigamombe. Acoustic: Tuku style. Guitar sounds: FreePats (CC0). Guitar sounds: FreePats (CC0).
             </div>
           </div>
           {/* Variations tab: flavors of the selected song, locked to its 48-pulse chord core */}
@@ -8876,6 +8977,27 @@ export default function App({ sharedPayload }: { sharedPayload?: string | null }
                       />
                     </label>
                   ))}
+                </div>
+                <div data-high-players="true" style={{ display: "flex", flexWrap: "wrap", alignItems: "center", gap: 8, minHeight: 44 }}>
+                  <span style={{ fontSize: 12, fontWeight: 700, color: theme.text.primary }}>High line players</span>
+                  {(() => {
+                    const order: HighLineSetting[] = ["auto", 1, 2, 3, 4];
+                    const cur: HighLineSetting = variation.highPlayers ?? "auto";
+                    const idx = Math.max(0, order.indexOf(cur));
+                    const set = (next: HighLineSetting) => setVariation((v) => ({ ...v, highPlayers: next }));
+                    const list = audibleMbiras();
+                    const plan = planRoles(list, cur, variation.bass > 0 || variation.style === "bass", variation.highLines);
+                    const shown = cur === "auto" ? "Auto" : String(cur);
+                    const eff = plan.capped ? shown + " (" + plan.high + " playing)" : shown;
+                    const btn = { width: 44, height: 44, borderRadius: 8, border: "1px solid " + theme.border.strong, background: theme.bg.elevated, color: theme.text.primary, fontSize: 20, fontWeight: 800, cursor: "pointer" } as const;
+                    return (
+                      <>
+                        <button type="button" aria-label="Fewer high line players" disabled={idx === 0} onClick={() => set(order[Math.max(0, idx - 1)])} style={{ ...btn, opacity: idx === 0 ? 0.45 : 1 }}>−</button>
+                        <span aria-live="polite" aria-label={"High line players: " + eff} style={{ minWidth: 92, textAlign: "center", fontSize: 13, fontWeight: 800, fontVariantNumeric: "tabular-nums", color: theme.text.primary }}>{eff}</span>
+                        <button type="button" aria-label="More high line players" disabled={idx === order.length - 1} onClick={() => set(order[Math.min(order.length - 1, idx + 1)])} style={{ ...btn, opacity: idx === order.length - 1 ? 0.45 : 1 }}>+</button>
+                      </>
+                    );
+                  })()}
                 </div>
                 <div style={{ display: "flex", flexWrap: "wrap", alignItems: "center", gap: 10 }}>
                   <Toggle

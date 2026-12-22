@@ -24,6 +24,7 @@ export interface GuitarSettings {
 
 export const GUITAR_STORAGE_KEY = "mbira-app.guitarParts.v1";
 export const GUITAR_DEFAULT_VOLUME = 70;
+export const GUITAR_PEAK_CEILING = 0.84;
 export const GUITAR_FACTORY: GuitarSettings = {
   electricOn: false,
   electricVol: GUITAR_DEFAULT_VOLUME,
@@ -130,15 +131,8 @@ export function guitarStateKey(s: GuitarSettings, available: boolean): string {
   return "|g:" + e + "," + a;
 }
 
-// ---------------------------------------------------------------- patterns (original)
-// Electric voice 1 rows: [pulse, degree, octave, velocity, grace]
-// Electric voice 2 rows: [pulse, degree, octave, velocity]
-// Acoustic rows: [pulse, degree, octave, velocity, thumb]
-export const GUITAR_PATTERNS: {
-  electricVoice1: number[][];
-  electricVoice2: number[][];
-  acoustic: number[][];
-} = {
+// Previous electric pattern (v5.3 candidate before the Marehwarehwa-study rewrite), kept so it can be restored.
+export const GUITAR_PATTERNS_ELECTRIC_PREVIOUS = {
   electricVoice1: [
     [0.5, 0, 1, 0.9, 0],
     [1.5, 4, 1, 0.72, 0],
@@ -233,6 +227,100 @@ export const GUITAR_PATTERNS: {
     [45, 5, 2, 0.74],
     [46, 0, 1, 0.58],
     [47, 2, 2, 0.62],
+  ],
+};
+
+// ---------------------------------------------------------------- patterns (original)
+// Electric voice 1 rows: [pulse, degree, octave, velocity, grace]
+// Electric voice 2 rows: [pulse, degree, octave, velocity]
+// Acoustic rows: [pulse, degree, octave, velocity, thumb]
+export const GUITAR_PATTERNS: {
+  electricVoice1: number[][];
+  electricVoice2: number[][];
+  electricVoice2Fuller: number[][];
+  acoustic: number[][];
+} = {
+  // v5.3 rewrite after the Marehwarehwa study (study Section 8): Guitar 1 = right, tight palm-muted
+  // ostinato on off-beat half pulses, low-mid/mid register, same shape on every chord. Guitar 2 = left,
+  // sparse higher answering line with space, landing answers late in each 12-pulse bar.
+  // Original notes written for Karigamombe's own chords (1 3 5 | 1 3 6 | 1 4 6 | 2 4 6).
+  electricVoice1: [
+    [0.5, 0, 1, 0.86, 0],
+    [1.5, 4, 1, 0.66, 0],
+    [2.5, 2, 1, 0.76, 0],
+    [3.5, 0, 2, 0.6, 0],
+    [4.5, 2, 1, 0.86, 0],
+    [5.5, 6, 1, 0.66, 0],
+    [6.5, 4, 1, 0.76, 0],
+    [7.5, 2, 2, 0.6, 0],
+    [8.5, 4, 1, 0.86, 0],
+    [9.5, 1, 1, 0.66, 0],
+    [10.5, 6, 1, 0.76, 0],
+    [11.5, 4, 2, 0.6, 0],
+    [11.75, 1, 1, 0.42, 1],
+    [12.5, 0, 1, 0.86, 0],
+    [13.5, 4, 1, 0.66, 0],
+    [14.5, 2, 1, 0.76, 0],
+    [15.5, 0, 2, 0.6, 0],
+    [16.5, 2, 1, 0.86, 0],
+    [17.5, 6, 1, 0.66, 0],
+    [18.5, 4, 1, 0.76, 0],
+    [19.5, 2, 2, 0.6, 0],
+    [20.5, 5, 1, 0.86, 0],
+    [21.5, 2, 1, 0.66, 0],
+    [22.5, 0, 2, 0.76, 0],
+    [23.5, 5, 2, 0.6, 0],
+    [23.75, 2, 1, 0.42, 1],
+    [24.5, 0, 1, 0.86, 0],
+    [25.5, 4, 1, 0.66, 0],
+    [26.5, 2, 1, 0.76, 0],
+    [27.5, 0, 2, 0.6, 0],
+    [28.5, 3, 1, 0.86, 0],
+    [29.5, 0, 1, 0.66, 0],
+    [30.5, 5, 1, 0.76, 0],
+    [31.5, 3, 2, 0.6, 0],
+    [32.5, 5, 1, 0.86, 0],
+    [33.5, 2, 1, 0.66, 0],
+    [34.5, 0, 2, 0.76, 0],
+    [35.5, 5, 2, 0.6, 0],
+    [35.75, 2, 1, 0.42, 1],
+    [36.5, 1, 1, 0.86, 0],
+    [37.5, 5, 1, 0.66, 0],
+    [38.5, 3, 1, 0.76, 0],
+    [39.5, 1, 2, 0.6, 0],
+    [40.5, 3, 1, 0.86, 0],
+    [41.5, 0, 1, 0.66, 0],
+    [42.5, 5, 1, 0.76, 0],
+    [43.5, 3, 2, 0.6, 0],
+    [44.5, 5, 1, 0.86, 0],
+    [45.5, 2, 1, 0.66, 0],
+    [46.5, 0, 2, 0.76, 0],
+    [47.5, 5, 2, 0.6, 0],
+    [47.75, 2, 1, 0.42, 1],
+  ],
+  electricVoice2: [
+    // Bar 1 answer, late in the bar
+    [6.5, 4, 2, 0.62],
+    [9.5, 6, 2, 0.7],
+    [10.5, 1, 3, 0.66],
+    // Bar 2 answer
+    [18.5, 2, 2, 0.62],
+    [21.5, 5, 2, 0.72],
+    [22.5, 0, 3, 0.64],
+    // Bar 3 answer
+    [30.5, 3, 2, 0.62],
+    [33.5, 5, 2, 0.72],
+    [34.5, 2, 3, 0.64],
+    // Bar 4 answer, turnaround
+    [42.5, 3, 2, 0.64],
+    [45.5, 5, 2, 0.74],
+    [46.5, 2, 2, 0.66],
+  ],
+  electricVoice2Fuller: [
+    [11, 4, 2, 0.55],
+    [23, 2, 2, 0.55],
+    [35, 0, 2, 0.55],
+    [47, 0, 2, 0.55],
   ],
   acoustic: [
     [0.5, 0, 0, 0.92, 1],
@@ -494,6 +582,8 @@ export interface GuitarMixOptions {
   pitchHz: (degree: number, octave: number) => number;
   sampleRate: number;
   stepSec: number;
+  /** High Lines is on in the orchestra: thin Guitar 2 so it does not mask the high-line players. */
+  highLinesOn?: boolean;
 }
 
 export interface GuitarMixReport {
@@ -547,6 +637,36 @@ export function mixGuitarsIntoLoop(
     for (let i = 0; i < buf.length; i++) out[i] += buf[i] * k;
   };
 
+  // Guitar 1 right (+0.28), Guitar 2 left (-0.30), like the stereo layout in the Marehwarehwa study.
+  // The pair together is normalised to the same bed-relative level the single electric part had.
+  const renderElectricPair = (evs1: PartEvent[], evs2: PartEvent[], level: number) => {
+    const make = (events: PartEvent[], pan: number, gain: number) => {
+      const buf = new Float32Array(frames * 2);
+      const pg = panGains(pan);
+      for (const e of events) {
+        const ratio = e.hz / e.sample.f0;
+        const y = renderNote(e.sample, ratio, e.vel, e.shape, sr);
+        const off = attackOffset(y, sr);
+        const start = Math.round(e.pulse * o.stepSec * sr - off * sr);
+        for (let i = 0; i < y.length; i++) {
+          const pos = (((start + i) % frames) + frames) % frames;
+          buf[pos * 2] += y[i] * pg.l * gain;
+          buf[pos * 2 + 1] += y[i] * pg.r * gain;
+        }
+      }
+      return buf;
+    };
+    const b1 = make(evs1, 0.28, 1);
+    const b2 = make(evs2, -0.3, 0.8);
+    const buf = new Float32Array(frames * 2);
+    for (let i = 0; i < buf.length; i++) buf[i] = b1[i] + b2[i];
+    let sq = 0;
+    for (let i = 0; i < buf.length; i++) sq += buf[i] * buf[i];
+    const rms = Math.sqrt(sq / Math.max(1, buf.length));
+    const k = rms > 0 ? (bedRms * Math.pow(10, -7 / 20) * level) / rms : 0;
+    for (let i = 0; i < buf.length; i++) out[i] += buf[i] * k;
+  };
+
   const s = o.settings;
   const cycleSteps = 48;
   const loopSteps = Math.round(frames / (o.stepSec * sr));
@@ -555,11 +675,13 @@ export function mixGuitarsIntoLoop(
 
   if (s.electricOn && s.electricVol > 0 && bankCache.electric) {
     const bank = bankCache.electric;
-    const evs: PartEvent[] = [];
+    const evs1: PartEvent[] = [];
+    const evs2: PartEvent[] = [];
+    const thin = !!o.highLinesOn;
     for (let r = 0; r < repeats; r++) {
       for (const e of GUITAR_PATTERNS.electricVoice1) {
         const hz = o.pitchHz(e[1], e[2]);
-        evs.push({
+        evs1.push({
           pulse: e[0] + r * cycleSteps,
           hz,
           vel: e[3],
@@ -567,19 +689,35 @@ export function mixGuitarsIntoLoop(
           shape: { gate: e[4] ? 0.07 : 0.11, release: 0.035, decayTau: null, lpHz: 2600, gain: 1 },
         });
       }
+      // A slightly fuller answer on every 4th cycle, only when the loop holds whole groups of 4 cycles.
+      const fuller = repeats % 4 === 0 && r % 4 === 3;
       for (const e of GUITAR_PATTERNS.electricVoice2) {
+        const top = e[2] >= 3;
+        if (thin && top) continue; // keep Guitar 2 out of the high-line register
         const hz = o.pitchHz(e[1], e[2]);
-        evs.push({
+        evs2.push({
           pulse: e[0] + r * cycleSteps,
           hz,
-          vel: e[3],
+          vel: e[3] * (thin ? 0.7 : 1),
           sample: pickSample(bank, hz),
           shape: { gate: 0.17, release: 0.05, decayTau: null, lpHz: 3400, gain: 0.9 },
         });
       }
+      if (fuller && !thin) {
+        for (const e of GUITAR_PATTERNS.electricVoice2Fuller) {
+          const hz = o.pitchHz(e[1], e[2]);
+          evs2.push({
+            pulse: e[0] + r * cycleSteps,
+            hz,
+            vel: e[3],
+            sample: pickSample(bank, hz),
+            shape: { gate: 0.17, release: 0.05, decayTau: null, lpHz: 3400, gain: 0.9 },
+          });
+        }
+      }
     }
-    report.electricNotes = evs.length;
-    renderPart(evs, -0.22, levelOf(s.electricVol));
+    report.electricNotes = evs1.length + evs2.length;
+    renderElectricPair(evs1, evs2, levelOf(s.electricVol));
   }
 
   if (s.acousticOn && s.acousticVol > 0 && bankCache.acoustic) {
@@ -607,7 +745,8 @@ export function mixGuitarsIntoLoop(
   // Only if the sum would clip: scale the whole loop down a little. Never touches the guitars-off path.
   let peak = 0;
   for (let i = 0; i < out.length; i++) peak = Math.max(peak, Math.abs(out[i]));
-  const ceiling = 0.98;
+  // 0.84 leaves room for inter-sample (true) peaks and MP3 overshoot, so guitar-on stays below 0 dBTP.
+  const ceiling = GUITAR_PEAK_CEILING;
   if (peak > ceiling) {
     const k = ceiling / peak;
     for (let i = 0; i < out.length; i++) out[i] *= k;

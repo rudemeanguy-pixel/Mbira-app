@@ -108,6 +108,8 @@ export interface MixVariationShare {
   every: 1 | 2 | 4;
   evolve: boolean;
   highLines: boolean;
+  /** v5.3 "High line players": absent in older links = auto. */
+  highPlayers?: "auto" | 1 | 2 | 3 | 4;
 }
 
 export interface MixHoshoShare {
@@ -286,7 +288,12 @@ function sanitizeVariation(raw: unknown): MixVariationShare {
     every,
     evolve: pickBool(rec.evolve, defaults.evolve),
     highLines: pickBool(rec.highLines, defaults.highLines),
+    ...(rec.highPlayers !== undefined ? { highPlayers: pickHighPlayers(rec.highPlayers) } : {}),
   };
+}
+
+function pickHighPlayers(raw: unknown): "auto" | 1 | 2 | 3 | 4 {
+  return raw === 1 || raw === 2 || raw === 3 || raw === 4 ? raw : "auto";
 }
 
 function sanitizeHosho(raw: unknown): MixHoshoShare {
@@ -392,6 +399,7 @@ function expandWire(rec: Record<string, unknown>): Record<string, unknown> {
           every: variation.e,
           evolve: variation.v,
           highLines: variation.l,
+          ...(variation.p !== undefined ? { highPlayers: pickHighPlayers(variation.p) } : {}),
         }
       : undefined,
     hosho: hosho
@@ -452,6 +460,7 @@ function toWire(state: MixShareState): Record<string, unknown> {
   if (state.variation.every !== defaults.variation.every) variation.e = state.variation.every;
   if (state.variation.evolve !== defaults.variation.evolve) variation.v = state.variation.evolve;
   if (state.variation.highLines !== defaults.variation.highLines) variation.l = state.variation.highLines;
+  if (state.variation.highPlayers !== undefined && state.variation.highPlayers !== "auto") variation.p = state.variation.highPlayers;
   if (Object.keys(variation).length > 0) wire.va = variation;
 
   const hosho: Record<string, unknown> = {};
