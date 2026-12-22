@@ -30,6 +30,9 @@ import {
   useDebouncedInstrumentPersist,
 } from "../lib/instrumentStorage";
 import { decodeMixShare, readMixPayloadFromLocation, type MixShareState } from "../lib/mixShare";
+import { MidiKeyboardPanel } from "../components/MidiKeyboardPanel";
+import { concertNearestMidi } from "../lib/midiEngine";
+import { useMbiraMidi } from "../lib/useMbiraMidi";
 import {
   DEFAULT_CLARITY,
   applyMixBusClarity,
@@ -3115,6 +3118,8 @@ export default function App({ sharedPayload }: { sharedPayload?: string | null }
   const [dualBoards, setDualBoards] = useState<boolean>(bootMix.dualBoards);
   const [kutsinhiraActiveKeys, setKutsinhiraActiveKeys] = useState<Record<string, number>>({});
   const hoshoCacheRef = useRef<{ accent?: string; soft?: string; slap?: string; buzz?: boolean }>({});
+  const midiLeadRef = useRef<(ids: readonly string[]) => void>(() => {});
+  const midiPulseRef = useRef<(note: number, velocity: number) => void>(() => {});
   const hoshoBuzzOnRef = useRef<boolean>(boot.hoshoBuzzOn);
   hoshoBuzzOnRef.current = hoshoBuzzOn;
   // Mounted preloaded <audio> element (primary) + Web Audio AudioBufferSourceNode (automatic iOS watchdog fallback)
@@ -3870,7 +3875,10 @@ export default function App({ sharedPayload }: { sharedPayload?: string | null }
   }, []);
 
   const pluckKey = useCallback(
-    (spec: KeySpec, board: 1 | 2 = 1, slotOverride?: MbiraSlot) => {
+    (spec: KeySpec, board: 1 | 2 = 1, slotOverride?: MbiraSlot, intensity = 1, fromMidiIn = false) => {
+      const level = Number.isFinite(intensity) ? Math.min(1, Math.max(0, intensity)) : 1;
+      if (level <= 0) return;
+      const heard = level >= 0.999 ? 1 : level;
       const tapKey = `${board}-${spec.id}`;
       const nowMs = Date.now();
       if (nowMs - (lastTapRef.current[tapKey] ?? 0) < 45) return;
@@ -3900,7 +3908,7 @@ export default function App({ sharedPayload }: { sharedPayload?: string | null }
         if (!ctx) return;
         try {
           const dest = masterBusRef.current ?? ctx.destination;
-          const volScale = Math.max(0, Math.min(6.0, (soloVol / 100) * 1.8));
+          const volScale = Math.max(0, Math.min(6.0, (soloVol / 100) * 1.8 * heard));
           const realSample = boardVoice === "real_mbira" ? findClosestRealMbiraSample(freq) : null;
           if (realSample) {
             const fireReal = () => {
@@ -4049,7 +4057,8 @@ export default function App({ sharedPayload }: { sharedPayload?: string | null }
             wavCacheRef.current[cacheKey] = wavUrl;
           }
           const audio = new Audio(wavUrl);
-          audio.volume = Math.max(0.05, Math.min(1.0, soloVol / 100));
+          const baseVolume = Math.max(0.05, Math.min(1.0, soloVol / 100));
+          audio.volume = heard >= 0.999 ? baseVolume : Math.max(0.02, Math.min(1, baseVolume * heard));
           const p = audio.play();
           if (p && typeof p.catch === "function") {
             p.catch(() => {
@@ -4076,6 +4085,19 @@ export default function App({ sharedPayload }: { sharedPayload?: string | null }
         setBoardActive((prev) => ({ ...prev, [spec.id]: stamp }));
       }
       setLastPlayed(`Mbira ${slot} · ${spec.label} · ${noteName} (${freq.toFixed(1)} Hz)`);
+      if (!fromMidiIn) {
+        const outNote = concertNearestMidi({
+          rootMidi: ROOT_MIDI[boardRoot] ?? 55,
+          octaveOffset: boardTuning.octaveOffset,
+          cents: boardTuning.cents,
+          etSemitones: boardTuning.etSemitones,
+          measured: boardTuning.id === "gandanga_mahealani",
+          degree: spec.degree,
+          octave: spec.octave + boardReg,
+          useTraditionalCents: traditionalCents,
+        });
+        midiPulseRef.current(outNote, Math.max(1, Math.round(heard * 127)));
+      }
       if (!demoPlaying && currentStep && currentStep.keyIds.includes(spec.id)) {
         setLessonStepIdx((prev) => (prev + 1) % Math.max(1, lessonSteps.length));
       }
@@ -5211,6 +5233,7 @@ export default function App({ sharedPayload }: { sharedPayload?: string | null }
           const stamp = Date.now();
           const litIds = step.keyIds;
           if (litIds.length > 0) {
+            midiLeadRef.current(litIds);
             // One batched state update per pulse (instead of one per tine) keeps 6 boards smooth on mobile.
             setActiveKeys((a) => {
               const next = { ...a };
@@ -5391,6 +5414,73 @@ export default function App({ sharedPayload }: { sharedPayload?: string | null }
     extraBassPref === "on" ||
     (extraBassPref === "auto" && (EXTRA_BASS_TUNINGS.has(tuning2.id) || (linkSong2 ? songId : song2Id) === "mbavarira_mahealani"));
 
+  const midiExtraBass =
+    layout === "22" &&
+    (focusMbira === 2
+      ? showExtraBass2
+      : focusMbira === 3
+        ? extraBassPref === "on" ||
+          (extraBassPref === "auto" && (EXTRA_BASS_TUNINGS.has(tuning3.id) || songId === "mbavarira_mahealani"))
+        : focusMbira === 4
+          ? extraBassPref === "on" ||
+            (extraBassPref === "auto" && (EXTRA_BASS_TUNINGS.has(tuning4.id) || songId === "mbavarira_mahealani"))
+          : focusMbira === 5 || focusMbira === 6
+            ? extraBassPref === "on" ||
+              (extraBassPref === "auto" &&
+                (EXTRA_BASS_TUNINGS.has(extras[focusMbira].tuningId) || songId === "mbavarira_mahealani"))
+            : showExtraBass1);
+
+  const midi = useMbiraMidi(
+    () => {
+      const slot: MbiraSlot = focusMbira;
+      const ex = slot === 5 || slot === 6 ? extras[slot] : null;
+      const boardTuning =
+        slot === 2 ? tuning2 : slot === 3 ? tuning3 : slot === 4 ? tuning4 : ex ? TUNINGS.find((item) => item.id === ex.tuningId) ?? TUNINGS[0] : tuning;
+      const boardRoot = slot === 2 ? rootPitch2 : slot === 3 ? rootPitch3 : slot === 4 ? rootPitch4 : ex ? ex.root : rootPitch;
+      const boardReg = slot === 3 ? reg3 : slot === 4 ? reg4 : ex ? ex.reg : 0;
+      const specs = midiExtraBass ? [...keys, EXTRA_BASS_KEY] : keys;
+      const tines = specs.map((spec) => ({
+        id: spec.id,
+        manual: spec.manual,
+        midi: concertNearestMidi({
+          rootMidi: ROOT_MIDI[boardRoot] ?? 55,
+          octaveOffset: boardTuning.octaveOffset,
+          cents: boardTuning.cents,
+          etSemitones: boardTuning.etSemitones,
+          measured: boardTuning.id === "gandanga_mahealani",
+          degree: spec.degree,
+          octave: spec.octave + boardReg,
+          useTraditionalCents: traditionalCents,
+        }),
+      }));
+      return {
+        tines,
+        includeExtraBass: midiExtraBass,
+        onPluck: (id: string, intensity: number) => {
+          const spec = findKeySpec(id);
+          if (!spec) return;
+          pluckKey(spec, 1, undefined, intensity, true);
+        },
+        leadMidiForTine: (id: string) => {
+          const spec = findKeySpec(id);
+          if (!spec) return null;
+          return concertNearestMidi({
+            rootMidi: ROOT_MIDI[rootPitch] ?? 55,
+            octaveOffset: tuning.octaveOffset,
+            cents: tuning.cents,
+            etSemitones: tuning.etSemitones,
+            measured: tuning.id === "gandanga_mahealani",
+            degree: spec.degree,
+            octave: spec.octave,
+            useTraditionalCents: traditionalCents,
+          });
+        },
+      };
+    },
+    midiLeadRef,
+    midiPulseRef
+  );
+
   useEffect(() => {
     const onKeyDown = (e: globalThis.KeyboardEvent) => {
       if (e.repeat || e.metaKey || e.ctrlKey || e.altKey) return;
@@ -5510,6 +5600,9 @@ export default function App({ sharedPayload }: { sharedPayload?: string | null }
           key={`${idSfx}-${spec.id}`}
           role="button"
           tabIndex={0}
+          data-tine={spec.id}
+          data-lit={isLit ? "1" : "0"}
+          data-mbira-slot={bSlot}
           aria-label={`Mbira ${bSlot} ${spec.label} ${noteName}`}
           onTouchStart={(e) => {
             e.stopPropagation();
@@ -6159,7 +6252,7 @@ export default function App({ sharedPayload }: { sharedPayload?: string | null }
   } satisfies MixShareState);
 
   const renderShareMix = () => (
-    <div ref={shareRootRef} style={{ position: "relative", display: "inline-flex" }}>
+    <div ref={shareRootRef} style={{ position: "static", display: "inline-flex" }}>
       <button
         type="button"
         data-testid="share-mix-button"
@@ -6168,9 +6261,9 @@ export default function App({ sharedPayload }: { sharedPayload?: string | null }
         style={{
           minHeight: 40,
           padding: "8px 14px",
-          borderRadius: 10,
-          border: "1px solid #F59E0B",
-          background: shareOpen ? "#B45309" : theme.bg.elevated,
+          borderRadius: 9,
+          border: shareOpen ? "2px solid #F59E0B" : "1px solid #F59E0B",
+          background: shareOpen ? "#B45309" : theme.bg.subtle,
           color: shareOpen ? "#FFFFFF" : theme.text.primary,
           fontSize: 13,
           fontWeight: 800,
@@ -6179,7 +6272,13 @@ export default function App({ sharedPayload }: { sharedPayload?: string | null }
       >
         Share Mix
       </button>
-      <ShareMixPanel open={shareOpen} onClose={() => setShareOpen(false)} buildState={buildShareState} onApply={applySharedMix} />
+      <ShareMixPanel
+        open={shareOpen}
+        align="right"
+        onClose={() => setShareOpen(false)}
+        buildState={buildShareState}
+        onApply={applySharedMix}
+      />
     </div>
   );
 
@@ -6603,6 +6702,7 @@ export default function App({ sharedPayload }: { sharedPayload?: string | null }
           alignItems: "center",
           justifyContent: "space-between",
           gap: 10,
+          position: "relative",
           marginBottom: 12,
           padding: "8px 12px",
           borderRadius: 12,
@@ -6649,7 +6749,40 @@ export default function App({ sharedPayload }: { sharedPayload?: string | null }
           </button>
         </div>
         {renderMixHistoryButtons()}
-        <div style={{ display: "inline-flex", gap: 6, flexWrap: "wrap" }}>
+        <div style={{ display: "inline-flex", gap: 6, flexWrap: "wrap", alignItems: "center" }}>
+          {renderShareMix()}
+          <button
+            type="button"
+            aria-pressed={midi.open}
+            aria-label="MIDI"
+            data-midi-connected={midi.snapshot.inputs.length > 0 ? "1" : "0"}
+            onClick={() => midi.setOpen((open) => !open)}
+            style={{
+              padding: "8px 14px",
+              borderRadius: 9,
+              border: midi.open ? "2px solid #F59E0B" : `1px solid ${theme.border.strong}`,
+              background: midi.open ? "#B45309" : theme.bg.subtle,
+              color: midi.open ? "#FFFFFF" : theme.text.primary,
+              fontSize: 13,
+              fontWeight: 800,
+              cursor: "pointer",
+            }}
+          >
+            <span
+              aria-hidden="true"
+              style={{
+                display: "inline-block",
+                width: 7,
+                height: 7,
+                marginRight: 6,
+                borderRadius: 999,
+                verticalAlign: "middle",
+                background: midi.snapshot.inputs.length > 0 ? "#22C55E" : "rgba(246, 232, 212, 0.28)",
+                boxShadow: midi.snapshot.inputs.length > 0 ? "0 0 0 2px rgba(34, 197, 94, 0.28)" : "none",
+              }}
+            />
+            MIDI
+          </button>
           <button
             type="button"
             onClick={handleFactoryReset}
@@ -6685,6 +6818,26 @@ export default function App({ sharedPayload }: { sharedPayload?: string | null }
         </div>
       </div>
 
+      {midi.open ? (
+        <MidiKeyboardPanel
+          snapshot={midi.snapshot}
+          readout={midi.readout}
+          stripNote={midi.stripNote}
+          mappingMode={midi.mappingMode}
+          midiOut={midi.midiOut}
+          inputId={midi.inputId}
+          outputId={midi.outputId}
+          onConnect={() => {
+            void midi.connect();
+          }}
+          onInput={midi.setInputId}
+          onOutput={midi.setOutputId}
+          onMappingMode={midi.setMappingMode}
+          onMidiOut={midi.setMidiOut}
+          onPlay={midi.playStrip}
+        />
+      ) : null}
+
       <Section
         heading={appMode === "player" ? "Solo Mbira Dzavadzimu" : "Mbira Teacher & Mixing Station"}
         caption={`${tuning.label} · Root ${rootPitch}`}
@@ -6719,9 +6872,8 @@ export default function App({ sharedPayload }: { sharedPayload?: string | null }
               border: `1px solid ${theme.border.subtle}`,
             }}
           >
-            <div style={{ gridColumn: "1 / -1", display: "flex", justifyContent: "flex-start", gap: 8, flexWrap: "wrap" }}>
+            <div style={{ gridColumn: "1 / -1", display: "flex", justifyContent: "flex-start" }}>
               {renderMixHistoryButtons()}
-              {renderShareMix()}
             </div>
             <Select
               label="Mbira Tuning"
@@ -6966,7 +7118,6 @@ export default function App({ sharedPayload }: { sharedPayload?: string | null }
               + Faster
             </button>
           </div>
-          {renderShareMix()}
           <button
             type="button"
             onClick={cycleLoudness}

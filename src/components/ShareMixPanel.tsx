@@ -18,11 +18,13 @@ export function ShareMixPanel({
   onClose,
   buildState,
   onApply,
+  align = "left",
 }: {
   open: boolean;
   onClose: () => void;
   buildState: (title: string) => MixShareState;
   onApply: (state: MixShareState) => void;
+  align?: "left" | "right";
 }) {
   const theme = useGrokTheme();
   const [title, setTitle] = useState("");
@@ -97,9 +99,10 @@ export function ShareMixPanel({
       style={{
         position: "absolute",
         top: "calc(100% + 6px)",
-        left: 0,
+        left: align === "right" ? "auto" : 0,
+        right: align === "right" ? 0 : "auto",
         zIndex: 60,
-        width: "min(360px, calc(100vw - 24px))",
+        width: align === "right" ? "min(360px, 100%)" : "min(360px, calc(100vw - 24px))",
         maxHeight: "min(70vh, 520px)",
         overflow: "auto",
         padding: 10,

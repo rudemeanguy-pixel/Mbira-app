@@ -1,15 +1,15 @@
 {
   "name": "mbira-app",
   "private": true,
-  "version": "1.0.0",
+  "version": "5.2.0",
   "type": "module",
   "description": "Playable Mbira Suite — six Shona and related instruments as a web app, PWA, and Android APK.",
   "scripts": {
     "dev": "vite",
     "build": "tsc --noEmit && vite build",
     "preview": "vite preview",
+    "test": "node --experimental-strip-types src/lib/mixShare.test.ts && node --experimental-strip-types --test src/lib/midiEngine.test.ts",
     "typecheck": "tsc --noEmit",
-    "test": "node --experimental-strip-types src/lib/mixShare.test.ts",
     "cap:sync": "npx cap sync android"
   },
   "dependencies": {
