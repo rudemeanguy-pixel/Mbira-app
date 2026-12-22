@@ -1,7 +1,8 @@
 /**
  * Song-loop goldens. High Lines off, and High Lines on with a single mbira,
- * are recaptured from v5.2.0. High Lines on with 6 or 10 mbiras follows the
- * 5.4 big-group rule. The live comparison is scripts/verify-loop-identity.mjs.
+ * match v5.2.0. High Lines on with 6 or 10 mbiras follows the 5.4 big-group
+ * rule. Guitar cases keep the v5.3 accompaniment on top of that beat.
+ * The live comparison is scripts/verify-loop-identity.mjs.
  */
 import { readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
