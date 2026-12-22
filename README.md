@@ -1,6 +1,6 @@
 # Playable Mbira Suite
 
-[![Total APK downloads](https://img.shields.io/github/downloads/rudemeanguy-pixel/Mbira-app/total?label=APK%20downloads)](https://github.com/rudemeanguy-pixel/Mbira-app/releases) [![Latest version downloads](https://img.shields.io/github/downloads/rudemeanguy-pixel/Mbira-app/latest/total?label=latest%20version)](https://github.com/rudemeanguy-pixel/Mbira-app/releases/latest)
+[![Total APK downloads](https://img.shields.io/github/downloads/rudemeanguy-pixel/Mbira-app/total?label=APK%20downloads)](https://github.com/rudemeanguy-pixel/Mbira-app/releases) [![Latest version downloads](https://img.shields.io/github/downloads/rudemeanguy-pixel/Mbira-app/latest/total?sort=semver&label=latest%20version)](https://github.com/rudemeanguy-pixel/Mbira-app/releases)
 
 A standalone Vite + React + TypeScript app with six playable instruments, an installable PWA, GitHub Pages hosting, and versioned Android APK releases.
 
