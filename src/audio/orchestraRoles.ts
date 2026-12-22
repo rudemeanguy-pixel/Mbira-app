@@ -1,7 +1,6 @@
-// Orchestra role rule (v5.3): when the Variation Mixer or High Lines is on, only a few
-// audible mbiras vary. Most hold their core part. High-line players carry sparse,
-// descending high lines that complement each other; at most one other player takes the
-// bass variation, and only when the user turned bass variation on.
+// Orchestra role planner. In 5.4 the set beat, High Lines and Variation Mixer follow
+// v5.2.0 for groups of 1–5. With six or more audible mbiras and High Lines on, this
+// planner chooses the two (sometimes three) high-line players; the others hold core.
 //
 // The split lives in ONE table (ROLE_SPLIT) so it is easy to adjust.
 

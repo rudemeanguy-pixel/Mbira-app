@@ -18,13 +18,28 @@ import { resumeAudioContext, unlockAudioContext, unlockAudioFromGesture } from "
 import { getReferenceHz, hzToNearestMidi, scaleConcertHz, setReferenceHz, useReferenceHz } from "../lib/referencePitch";
 import { PercentSlider } from "../components/PercentSlider";
 import {
-  buildHighLine,
   planRoles,
   rolesForCycle,
   type HighLineSetting,
-  type OrchestraRole,
   type RolePlan,
 } from "../audio/orchestraRoles";
+import {
+  applyBigGroupHighLines,
+  bigGroupHighLinesActive,
+} from "../audio/highLineGroup";
+import {
+  MAREHWAREHWA_STYLE,
+  STUDIED_SONGS,
+  clearStudiedSongStore,
+  loadStudiedSongStore,
+  saveStudiedSongStore,
+  studiedGuitarsActive,
+  studiedGuitarsFor,
+  studiedSongById,
+  type StudiedGuitarSettings,
+  type StudiedSongStore,
+} from "../audio/studiedSongs";
+import { StudiedSongBox } from "../components/StudiedSongBox";
 import { ShareMixPanel } from "../components/ShareMixPanel";
 import {
   asBoolean,
@@ -3259,6 +3274,19 @@ export default function App({ sharedPayload }: { sharedPayload?: string | null }
   const guitarPitchRef = useRef<(degree: number, octave: number) => number>(() => 0);
   const guitarUrlRef = useRef<string | null>(null);
   const guitarRestartRef = useRef<(() => void) | null>(null);
+  const [studiedBoot] = useState<StudiedSongStore>(() => loadStudiedSongStore());
+  const [studiedSongId, setStudiedSongId] = useState<string>(studiedBoot.selectedId);
+  const [studiedStore, setStudiedStore] = useState<StudiedSongStore>(studiedBoot);
+  const [studiedPlaying, setStudiedPlaying] = useState<boolean>(false);
+  const [studiedLoading, setStudiedLoading] = useState<boolean>(false);
+  const [studiedLoadError, setStudiedLoadError] = useState<boolean>(false);
+  const studiedAudioRef = useRef<HTMLAudioElement | null>(null);
+  const studiedUrlRef = useRef<string | null>(null);
+  const studiedSessionRef = useRef<number>(0);
+  const studiedStoreRef = useRef<StudiedSongStore>(studiedBoot);
+  studiedStoreRef.current = studiedStore;
+  const studiedSongIdRef = useRef<string>(studiedSongId);
+  studiedSongIdRef.current = studiedSongId;
 
   const activeSongMetaRef = useRef<{
     url: string | null;
@@ -3524,57 +3552,24 @@ export default function App({ sharedPayload }: { sharedPayload?: string | null }
     rolePlanRef.current = plan;
     return plan;
   };
-  /**
-   * Role-aware variation for one orchestra slot. Returns the part unchanged (same array)
-   * when the mixer is neutral. Solo (one audible mbira) keeps the previous behaviour.
-   */
+  const groupHighLinesOn = (): boolean =>
+    bigGroupHighLinesActive(variationRef.current.highLines, audibleMbiras().length);
+  /** v5.2 variation for every group, then the 6+ High Lines rule on top. */
   const varySlot = (slot: number, steps: LessonStep[], song: SongId): LessonStep[] => {
-    const v = variationRef.current;
-    if (steps.length === 0 || variationIsNeutral(v)) return steps;
+    const varied = varySteps(steps, song);
+    if (!groupHighLinesOn() || steps.length === 0) return varied;
     const plan = currentRolePlan();
-    if (plan.solo) return buildVariedSequence(steps, song, phraseFilter, v, variationPool(song, steps, phraseFilter)).steps;
-    const pool = variationPool(song, steps, phraseFilter);
-    const cfg = effectiveVariation(v);
-    const planEntries = variationPlan(v);
-    const cyclesNeeded = plan.thirdJoins ? Math.max(planEntries.length, splitCycles()) : planEntries.length;
-    const slots = audibleMbiras().map((m) => m.slot);
-    const out: LessonStep[] = [];
-    const highVoices = plan.highOrder;
-    for (let c = 0; c < cyclesNeeded; c++) {
-      const roles = rolesForCycle(plan, c, slots);
-      const role: OrchestraRole = roles[slot] ?? "core";
-      const entry = planEntries[c % planEntries.length];
-      if (role === "core") {
-        out.push(...steps);
-      } else if (role === "high" && v.highLines) {
-        const voice = Math.max(0, highVoices.indexOf(slot));
-        const avoid: LessonStep[][] = [];
-        for (let w = 0; w < voice; w++) {
-          avoid.push(buildHighLine(steps, SONG_CHORDS[song], KEYS_WITH_EXTRA, phraseFilter, w, avoid.slice()));
-        }
-        out.push(...buildHighLine(steps, SONG_CHORDS[song], KEYS_WITH_EXTRA, phraseFilter, voice, avoid));
-      } else if (role === "high") {
-        out.push(...applyVariationCycle(steps, song, phraseFilter, entry.flavor === "core" ? "high" : entry.flavor, cfg, entry.seed, pool));
-      } else if (role === "bass") {
-        const bassCfg = { ...cfg, bass: Math.max(cfg.bass, 60), high: 0 };
-        out.push(...applyVariationCycle(steps, song, phraseFilter, "bass", bassCfg, entry.seed, pool));
-      } else {
-        out.push(...steps);
-      }
-    }
-    return out;
+    return applyBigGroupHighLines(steps, varied, steps.length, slot, plan, audibleMbiras().map((m) => m.slot));
   };
-  const splitCycles = (): number => 4;
-  // Role plan for the labels (recomputed from current audible mbiras).
+  // Role labels only when the big-group High Lines rule is actually changing who plays the high line.
   const roleLabels = (): Record<number, string> => {
     const v = variation;
-    if (variationIsNeutral(v)) return {};
+    if (!bigGroupHighLinesActive(v.highLines, audibleMbiras().length)) return {};
     const list = audibleMbiras();
     const plan = planRoles(list, v.highPlayers ?? "auto", v.bass > 0 || v.style === "bass", v.highLines);
-    if (plan.solo) return {};
     const roles = rolesForCycle(plan, variationCycleNow, list.map((m) => m.slot));
     const out: Record<number, string> = {};
-    for (const m of list) out[m.slot] = roles[m.slot] === "high" ? "High line" : roles[m.slot] === "bass" ? "Bass var." : "Core";
+    for (const m of list) out[m.slot] = roles[m.slot] === "high" ? "High line" : "Core";
     return out;
   };
 
@@ -3590,20 +3585,22 @@ export default function App({ sharedPayload }: { sharedPayload?: string | null }
       variationSeqRef.current = { cycleLen: Math.max(1, kush.length), labels: ["Core (Standard)"] };
       return { kush, kuts, cycleLen: Math.max(1, kush.length), labels: ["Core (Standard)"] };
     }
-    const a = { ...buildVariedSequence(kush, s1, phraseFilter, v, variationPool(s1, kush, phraseFilter)) };
-    const b = { ...buildVariedSequence(kuts, s2, phraseFilter, v, variationPool(s2, kuts, phraseFilter)) };
-    if (!currentRolePlan().solo) {
-      a.steps = parts12Ref.current.p1 === "kushaura" ? varySlot(1, kush, s1) : a.steps;
-      b.steps = parts12Ref.current.p2 === "kutsinhira" ? varySlot(2, kuts, s2) : b.steps;
-      const total0 = Math.max(a.steps.length, b.steps.length);
-      a.steps = tileSteps(a.steps, total0);
-      b.steps = tileSteps(b.steps, total0);
-      const cyc = Math.max(1, Math.round(total0 / Math.max(1, a.cycleLen)));
-      a.labels = Array.from({ length: cyc }, (_, i) => a.labels[i % a.labels.length]);
+    const a = buildVariedSequence(kush, s1, phraseFilter, v, variationPool(s1, kush, phraseFilter));
+    const b = buildVariedSequence(kuts, s2, phraseFilter, v, variationPool(s2, kuts, phraseFilter));
+    let kushOut = a.steps;
+    let kutsOut = b.steps;
+    let labels = a.labels;
+    if (groupHighLinesOn()) {
+      const plan = currentRolePlan();
+      const slots = audibleMbiras().map((m) => m.slot);
+      if (parts12Ref.current.p1 === "kushaura") kushOut = applyBigGroupHighLines(kush, a.steps, a.cycleLen, 1, plan, slots);
+      if (parts12Ref.current.p2 === "kutsinhira") kutsOut = applyBigGroupHighLines(kuts, b.steps, b.cycleLen, 2, plan, slots);
+      const cyc = Math.max(1, Math.round(Math.max(kushOut.length, kutsOut.length) / Math.max(1, a.cycleLen)));
+      labels = Array.from({ length: cyc }, (_, i) => a.labels[i % a.labels.length]);
     }
-    const total = Math.max(a.steps.length, b.steps.length);
-    variationSeqRef.current = { cycleLen: a.cycleLen, labels: a.labels };
-    return { kush: tileSteps(a.steps, total), kuts: tileSteps(b.steps, total), cycleLen: a.cycleLen, labels: a.labels };
+    const total = Math.max(kushOut.length, kutsOut.length);
+    variationSeqRef.current = { cycleLen: a.cycleLen, labels };
+    return { kush: tileSteps(kushOut, total), kuts: tileSteps(kutsOut, total), cycleLen: a.cycleLen, labels };
   };
 
   const buildExtraTracks = (
@@ -3767,6 +3764,132 @@ export default function App({ sharedPayload }: { sharedPayload?: string | null }
     setAudioStatus("");
   }, []);
 
+  const stopStudiedSong = useCallback(() => {
+    studiedSessionRef.current += 1;
+    if (studiedAudioRef.current) {
+      studiedAudioRef.current.pause();
+      try {
+        studiedAudioRef.current.currentTime = 0;
+      } catch {
+        // ignore
+      }
+    }
+    setStudiedPlaying(false);
+    setStudiedLoading(false);
+  }, []);
+
+  const pulsesToSteps = (pulses: string[][], label: string): LessonStep[] =>
+    pulses.map((keyIds, i) => ({
+      phrase: Math.floor(i / 12) + 1,
+      chordNum: 0,
+      chordLabel: label,
+      keyIds,
+      hint: label + " · pulse " + (i + 1),
+    }));
+
+  const playStudiedSong = useCallback(async () => {
+    const song = studiedSongById(studiedSongIdRef.current) ?? MAREHWAREHWA_STYLE;
+    const session = ++studiedSessionRef.current;
+    stopSongAudio();
+    setStudiedLoading(true);
+    setStudiedLoadError(false);
+    const tuningDef = TUNINGS.find((t) => t.id === song.tuningId) ?? TUNINGS[0];
+    const g = studiedGuitarsFor(studiedStoreRef.current, song.id);
+    try {
+      if (studiedGuitarsActive(g)) {
+        if (g.electricOn && g.electricVol > 0) await loadGuitarBank("electric");
+        if (g.acousticOn && g.acousticVol > 0) await loadGuitarBank("acoustic");
+      }
+      if (session !== studiedSessionRef.current) return;
+      const built = await runLoopGenSliced(
+        buildSongLoopWavUrlGen(
+          pulsesToSteps(song.kushaura, "Kushaura"),
+          pulsesToSteps(song.kutsinhira, "Kutsinhira"),
+          tuningDef,
+          song.root,
+          tuningDef,
+          song.root,
+          song.traditionalCents,
+          false,
+          song.bpm,
+          "both",
+          "loud",
+          { kushaura: song.levels.kushaura, kutsinhira: song.levels.kutsinhira, hosho: song.levels.hosho, hoshoPattern: song.hoshoPattern },
+          { v1: "mbira_clean", v2: "mbira_clean" },
+          [],
+          song.kutsinhiraOffset,
+          { p1: 0, p2: 0.3 },
+          clarityRef.current,
+          song.hoshoBuzz
+        ),
+        () => session === studiedSessionRef.current
+      );
+      if (!built || session !== studiedSessionRef.current) return;
+      let url = built.url;
+      if (studiedGuitarsActive(g)) {
+        const mixed = await runLoopGenSliced(
+          mixGuitarsIntoLoopGen(built.pcm, {
+            settings: {
+              electricOn: g.electricOn,
+              electricVol: g.electricVol,
+              acousticOn: g.acousticOn,
+              acousticVol: g.acousticVol,
+            },
+            pitchHz: (degree, octave) => computeFrequency(tuningDef, song.root, degree, octave, song.traditionalCents).freq,
+            sampleRate: built.sampleRate,
+            stepSec: built.stepSec,
+            patterns: song.guitars,
+          }),
+          () => session === studiedSessionRef.current
+        );
+        if (!mixed || session !== studiedSessionRef.current) {
+          if (mixed) URL.revokeObjectURL(mixed.url);
+          return;
+        }
+        url = mixed.url;
+        URL.revokeObjectURL(built.url);
+      }
+      if (studiedUrlRef.current) URL.revokeObjectURL(studiedUrlRef.current);
+      studiedUrlRef.current = url;
+      const audio = studiedAudioRef.current ?? new Audio();
+      studiedAudioRef.current = audio;
+      audio.loop = true;
+      audio.src = url;
+      await audio.play();
+      if (session !== studiedSessionRef.current) {
+        audio.pause();
+        return;
+      }
+      setStudiedPlaying(true);
+    } catch {
+      if (session === studiedSessionRef.current) setStudiedLoadError(true);
+    } finally {
+      if (session === studiedSessionRef.current) setStudiedLoading(false);
+    }
+  }, [stopSongAudio]);
+
+  const updateStudiedGuitars = (next: Partial<StudiedGuitarSettings>) => {
+    const songIdNow = studiedSongIdRef.current;
+    const current = studiedGuitarsFor(studiedStoreRef.current, songIdNow);
+    const merged = { ...current, ...next };
+    const store: StudiedSongStore = {
+      selectedId: songIdNow,
+      guitars: { ...studiedStoreRef.current.guitars, [songIdNow]: merged },
+    };
+    studiedStoreRef.current = store;
+    setStudiedStore(store);
+    saveStudiedSongStore(store);
+    if (studiedPlaying || studiedLoading) void playStudiedSong();
+  };
+
+  useEffect(() => {
+    return () => {
+      studiedSessionRef.current += 1;
+      if (studiedAudioRef.current) studiedAudioRef.current.pause();
+      if (studiedUrlRef.current) URL.revokeObjectURL(studiedUrlRef.current);
+    };
+  }, []);
+
   const handleFactoryReset = useCallback(() => {
     stopSongAudio();
     clearInstrumentState("mbira");
@@ -3807,6 +3930,12 @@ export default function App({ sharedPayload }: { sharedPayload?: string | null }
     setGuitarAcousticOn(false);
     setGuitarAcousticVol(GUITAR_DEFAULT_VOLUME);
     guitarRef.current = { electricOn: false, electricVol: GUITAR_DEFAULT_VOLUME, acousticOn: false, acousticVol: GUITAR_DEFAULT_VOLUME };
+    stopStudiedSong();
+    clearStudiedSongStore();
+    const studiedFactory = loadStudiedSongStore();
+    setStudiedStore(studiedFactory);
+    setStudiedSongId(studiedFactory.selectedId);
+    studiedStoreRef.current = studiedFactory;
     setHoshoBuzzOn(true);
     hoshoBuzzOnRef.current = true;
     hoshoCacheRef.current = {};
@@ -5405,6 +5534,7 @@ export default function App({ sharedPayload }: { sharedPayload?: string | null }
   }, []);
 
   const togglePlaySong = useCallback(() => {
+    stopStudiedSong();
     if (demoPlaying) {
       stopSongAudio();
       setHoshoOn(false);
@@ -5422,6 +5552,7 @@ export default function App({ sharedPayload }: { sharedPayload?: string | null }
   }, [
     demoPlaying,
     stopSongAudio,
+    stopStudiedSong,
     lessonStage,
     hoshoVol,
     loudness,
@@ -9054,6 +9185,28 @@ export default function App({ sharedPayload }: { sharedPayload?: string | null }
               Chimurenga electric: two original guitars (right palm-muted ostinato, left answering line) after the Marehwarehwa guitar roles, written for Karigamombe. Acoustic: Tuku style. Guitar sounds: FreePats (CC0).
             </div>
           </div>
+          <StudiedSongBox
+            theme={theme}
+            song={studiedSongById(studiedSongId) ?? MAREHWAREHWA_STYLE}
+            playing={studiedPlaying}
+            loading={studiedLoading}
+            guitars={studiedGuitarsFor(studiedStore, studiedSongId)}
+            loadError={studiedLoadError}
+            onSelect={(id) => {
+              if (!STUDIED_SONGS.some((s) => s.id === id)) return;
+              stopStudiedSong();
+              setStudiedSongId(id);
+              const store = { ...studiedStoreRef.current, selectedId: id };
+              studiedStoreRef.current = store;
+              setStudiedStore(store);
+              saveStudiedSongStore(store);
+            }}
+            onPlay={() => {
+              void playStudiedSong();
+            }}
+            onStop={stopStudiedSong}
+            onGuitars={updateStudiedGuitars}
+          />
           {/* Variations tab: flavors of the selected song, locked to its 48-pulse chord core */}
           <div
             role="tabpanel"

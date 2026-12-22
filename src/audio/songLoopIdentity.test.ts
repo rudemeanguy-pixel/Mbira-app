@@ -1,8 +1,7 @@
 /**
- * v5.3.0 song-loop goldens. The live comparison against the new renderer is
- * scripts/verify-loop-identity.mjs, which seeds Math.random the same way the
- * goldens were captured (LCG 0xC0FFEE) and checks 1/6/10 mbiras, High Lines
- * on/off, and guitars on/off.
+ * Song-loop goldens. High Lines off, and High Lines on with a single mbira,
+ * are recaptured from v5.2.0. High Lines on with 6 or 10 mbiras follows the
+ * 5.4 big-group rule. The live comparison is scripts/verify-loop-identity.mjs.
  */
 import { readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
@@ -29,7 +28,7 @@ function check(name: string, cond: boolean) {
   }
 }
 
-check("twelve v5.3.0 golden loops", goldens.length === 12);
+check("twelve golden loops", goldens.length === 12);
 const keys = new Set(goldens.map((g) => `${g.mbiras}|${g.highLines}|${g.guitars}`));
 for (const mbiras of [1, 6, 10]) {
   for (const highLines of [false, true]) {
