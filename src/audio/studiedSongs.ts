@@ -60,9 +60,9 @@ export type StudiedSong = {
   pickLabel: string;
   honesty: string;
   credit: StudiedSongCredit;
-  tuningId: "nyamaropa";
-  root: "D";
-  traditionalCents: true;
+  tuningId: "nyamaropa" | "gandanga";
+  root: string;
+  traditionalCents: boolean;
   bpm: number;
   kushaura: string[][];
   kutsinhira: string[][];
@@ -70,7 +70,8 @@ export type StudiedSong = {
   hoshoBuzz: boolean;
   levels: { kushaura: number; kutsinhira: number; hosho: number };
   kutsinhiraOffset: number;
-  guitars: StudiedSongGuitars;
+  kutsinhiraOctave?: number;
+  guitars?: StudiedSongGuitars;
   placement: "box";
 };
 
@@ -322,8 +323,137 @@ export const MAREHWAREHWA_STYLE: StudiedSong = {
   placement: "box",
 };
 
-/** Studied songs shown in the separate box. Mawungira Enharira is not listed until its notes are studied. */
-export const STUDIED_SONGS: StudiedSong[] = [MAREHWAREHWA_STYLE];
+const emptyPulse = (): string[] => [];
+
+/** Clearly heard notes only. Parenthetical guesses from the study are left out. */
+const MAWUNGIRA_MIDDLE: string[][] = [
+  emptyPulse(),
+  emptyPulse(),
+  emptyPulse(),
+  ["L4"],
+  ["L4"],
+  emptyPulse(),
+  emptyPulse(),
+  emptyPulse(),
+  ["R5"],
+  emptyPulse(),
+  ["L4"],
+  ["R4"],
+  ["R3"],
+  emptyPulse(),
+  ["R5"],
+  emptyPulse(),
+  emptyPulse(),
+  emptyPulse(),
+  ["L4"],
+  emptyPulse(),
+  emptyPulse(),
+  emptyPulse(),
+  ["L4"],
+  ["R4"],
+  ["R2"],
+  emptyPulse(),
+  emptyPulse(),
+  ["L2"],
+  emptyPulse(),
+  emptyPulse(),
+  emptyPulse(),
+  emptyPulse(),
+  ["R5"],
+  emptyPulse(),
+  ["L2"],
+  ["R4"],
+  ["R3"],
+  emptyPulse(),
+  ["R5"],
+  emptyPulse(),
+  emptyPulse(),
+  emptyPulse(),
+  emptyPulse(),
+  emptyPulse(),
+  emptyPulse(),
+  emptyPulse(),
+  ["L4"],
+  ["R4"],
+];
+
+const MAWUNGIRA_HIGH: string[][] = [
+  emptyPulse(),
+  ["R2"],
+  emptyPulse(),
+  emptyPulse(),
+  emptyPulse(),
+  emptyPulse(),
+  ["R5"],
+  ["R2"],
+  emptyPulse(),
+  emptyPulse(),
+  emptyPulse(),
+  emptyPulse(),
+  emptyPulse(),
+  ["R3"],
+  emptyPulse(),
+  emptyPulse(),
+  ["R3"],
+  emptyPulse(),
+  emptyPulse(),
+  ["R2"],
+  emptyPulse(),
+  emptyPulse(),
+  emptyPulse(),
+  emptyPulse(),
+  emptyPulse(),
+  ["R2"],
+  emptyPulse(),
+  emptyPulse(),
+  emptyPulse(),
+  ["R2"],
+  ["R5"],
+  ["R2"],
+  emptyPulse(),
+  emptyPulse(),
+  emptyPulse(),
+  emptyPulse(),
+  emptyPulse(),
+  ["R3"],
+  emptyPulse(),
+  emptyPulse(),
+  ["R3"],
+  emptyPulse(),
+  emptyPulse(),
+  ["R2"],
+  emptyPulse(),
+  emptyPulse(),
+  emptyPulse(),
+  emptyPulse(),
+];
+
+export const MAWUNGIRA_ENHARIRA: StudiedSong = {
+  id: "mawungira-enharira-2007",
+  title: "Mawungira Enharira (2007 video, title unknown)",
+  pickLabel: "Mawungira Enharira (2007 video, title unknown)",
+  honesty: "Best-effort reconstruction by ear. The song title is unknown. Guessed notes from the study are left out.",
+  credit: {
+    text: "Best-effort reconstruction by ear of the mbira playing at the end of the 2007 video. Credit: Mawungira Enharira, the performers; Yukiko Nakamura, who uploaded the video.",
+    url: "https://www.youtube.com/watch?v=S6wID8jBbGA",
+    linkLabel: "Video: Mawungira Enharira",
+  },
+  tuningId: "gandanga",
+  root: "G",
+  traditionalCents: true,
+  bpm: 189,
+  kushaura: MAWUNGIRA_MIDDLE,
+  kutsinhira: MAWUNGIRA_HIGH,
+  hoshoPattern: "classic",
+  hoshoBuzz: true,
+  levels: { kushaura: 1, kutsinhira: 0.85, hosho: 0.72 },
+  kutsinhiraOffset: 0,
+  kutsinhiraOctave: 1,
+  placement: "box",
+};
+
+/** Studied songs shown in the separate box. */
+export const STUDIED_SONGS: StudiedSong[] = [MAREHWAREHWA_STYLE, MAWUNGIRA_ENHARIRA];
 
 export function studiedSongById(id: string): StudiedSong | undefined {
   return STUDIED_SONGS.find((s) => s.id === id);

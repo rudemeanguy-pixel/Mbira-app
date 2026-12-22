@@ -3794,17 +3794,36 @@ export default function App({ sharedPayload }: { sharedPayload?: string | null }
     setStudiedLoading(true);
     setStudiedLoadError(false);
     const tuningDef = TUNINGS.find((t) => t.id === song.tuningId) ?? TUNINGS[0];
-    const g = studiedGuitarsFor(studiedStoreRef.current, song.id);
+      const g = studiedGuitarsFor(studiedStoreRef.current, song.id);
+    const guitarSong = Boolean(song.guitars);
     try {
-      if (studiedGuitarsActive(g)) {
+      if (guitarSong && studiedGuitarsActive(g)) {
         if (g.electricOn && g.electricVol > 0) await loadGuitarBank("electric");
         if (g.acousticOn && g.acousticVol > 0) await loadGuitarBank("acoustic");
       }
       if (session !== studiedSessionRef.current) return;
+      const highOctave = song.kutsinhiraOctave ?? 0;
+      const secondSteps = pulsesToSteps(song.kutsinhira, "Second mbira");
+      const extraTracks: ExtraLoopTrack[] =
+        highOctave !== 0
+          ? [
+              {
+                steps: secondSteps,
+                tuning: tuningDef,
+                root: song.root,
+                voice: "mbira_clean",
+                level: song.levels.kutsinhira,
+                offsetSteps: song.kutsinhiraOffset,
+                detuneCents: 4,
+                octaveShift: highOctave,
+                pan: 0.3,
+              },
+            ]
+          : [];
       const built = await runLoopGenSliced(
         buildSongLoopWavUrlGen(
-          pulsesToSteps(song.kushaura, "Kushaura"),
-          pulsesToSteps(song.kutsinhira, "Kutsinhira"),
+          pulsesToSteps(song.kushaura, "First mbira"),
+          highOctave !== 0 ? pulsesToSteps(song.kushaura.map(() => []), "Silent") : secondSteps,
           tuningDef,
           song.root,
           tuningDef,
@@ -3814,9 +3833,14 @@ export default function App({ sharedPayload }: { sharedPayload?: string | null }
           song.bpm,
           "both",
           "loud",
-          { kushaura: song.levels.kushaura, kutsinhira: song.levels.kutsinhira, hosho: song.levels.hosho, hoshoPattern: song.hoshoPattern },
+          {
+            kushaura: song.levels.kushaura,
+            kutsinhira: highOctave !== 0 ? 0 : song.levels.kutsinhira,
+            hosho: song.levels.hosho,
+            hoshoPattern: song.hoshoPattern,
+          },
           { v1: "mbira_clean", v2: "mbira_clean" },
-          [],
+          extraTracks,
           song.kutsinhiraOffset,
           { p1: 0, p2: 0.3 },
           clarityRef.current,
@@ -3826,7 +3850,7 @@ export default function App({ sharedPayload }: { sharedPayload?: string | null }
       );
       if (!built || session !== studiedSessionRef.current) return;
       let url = built.url;
-      if (studiedGuitarsActive(g)) {
+      if (guitarSong && song.guitars && studiedGuitarsActive(g)) {
         const mixed = await runLoopGenSliced(
           mixGuitarsIntoLoopGen(built.pcm, {
             settings: {
@@ -3854,6 +3878,9 @@ export default function App({ sharedPayload }: { sharedPayload?: string | null }
       const audio = studiedAudioRef.current ?? new Audio();
       studiedAudioRef.current = audio;
       audio.loop = true;
+      audio.dataset.studiedSongAudio = "true";
+      audio.style.display = "none";
+      if (!audio.isConnected) document.body.appendChild(audio);
       audio.src = url;
       await audio.play();
       if (session !== studiedSessionRef.current) {
@@ -3885,7 +3912,10 @@ export default function App({ sharedPayload }: { sharedPayload?: string | null }
   useEffect(() => {
     return () => {
       studiedSessionRef.current += 1;
-      if (studiedAudioRef.current) studiedAudioRef.current.pause();
+      if (studiedAudioRef.current) {
+        studiedAudioRef.current.pause();
+        studiedAudioRef.current.remove();
+      }
       if (studiedUrlRef.current) URL.revokeObjectURL(studiedUrlRef.current);
     };
   }, []);

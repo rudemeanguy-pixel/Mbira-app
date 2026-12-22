@@ -3,6 +3,7 @@ import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import {
   MAREHWAREHWA_STYLE,
+  MAWUNGIRA_ENHARIRA,
   STUDIED_GUITAR_FACTORY,
   STUDIED_SONGS,
   STUDIED_SONG_STORAGE_KEY,
@@ -41,7 +42,22 @@ check("honesty label says not a transcription", /not a transcription/i.test(MARE
 check("credit names the recording", MAREHWAREHWA_STYLE.credit.text.includes("Marehwarehwa") && MAREHWAREHWA_STYLE.credit.text.includes("Thomas Mapfumo"));
 check("recording link is on the entry", MAREHWAREHWA_STYLE.credit.url === "https://www.youtube.com/watch?v=cv69HX8481E");
 check("only studied songs are listed", STUDIED_SONGS.every((s) => s.placement === "box"));
-check("Mawungira Enharira is not invented", !STUDIED_SONGS.some((s) => /mawungira/i.test(s.id + s.title + s.pickLabel)));
+check("Mawungira middle has 48 pulses", MAWUNGIRA_ENHARIRA.kushaura.length === 48);
+check("Mawungira high has 48 pulses", MAWUNGIRA_ENHARIRA.kutsinhira.length === 48);
+check("Mawungira middle keys are valid", pulsesAreValid(MAWUNGIRA_ENHARIRA.kushaura));
+check("Mawungira high keys are valid", pulsesAreValid(MAWUNGIRA_ENHARIRA.kutsinhira));
+check("Mawungira is Gandanga on G", MAWUNGIRA_ENHARIRA.tuningId === "gandanga" && MAWUNGIRA_ENHARIRA.root === "G");
+check("Mawungira has no guitars", MAWUNGIRA_ENHARIRA.guitars === undefined);
+check("Mawungira is not in SONG_LIST", !songList.includes("mawungira") && !songList.includes(MAWUNGIRA_ENHARIRA.id));
+check("Mawungira stays in the studied-song box", MAWUNGIRA_ENHARIRA.placement === "box" && STUDIED_SONGS.some((s) => s.id === MAWUNGIRA_ENHARIRA.id));
+check("Mawungira title says the song is unknown", /title unknown/i.test(MAWUNGIRA_ENHARIRA.title));
+check("Mawungira honesty says reconstruction by ear", /reconstruction by ear/i.test(MAWUNGIRA_ENHARIRA.honesty));
+check("Mawungira credit names the group and uploader", MAWUNGIRA_ENHARIRA.credit.text.includes("Mawungira Enharira") && MAWUNGIRA_ENHARIRA.credit.text.includes("Yukiko Nakamura"));
+check("Mawungira video link is on the entry", MAWUNGIRA_ENHARIRA.credit.url === "https://www.youtube.com/watch?v=S6wID8jBbGA");
+check("Mawungira leaves guessed notes out", MAWUNGIRA_ENHARIRA.kushaura[0].length === 0 && MAWUNGIRA_ENHARIRA.kutsinhira[3].length === 0);
+check("Mawungira keeps clearly heard cadence notes", MAWUNGIRA_ENHARIRA.kushaura[11][0] === "R4" && MAWUNGIRA_ENHARIRA.kutsinhira[1][0] === "R2");
+check("app root list includes G", /\{ value: "G", label: "G \(Marimba \/ Western\)" \}/.test(mbiraSrc));
+check("Gandanga tuning is present", mbiraSrc.includes('id: "gandanga"'));
 check("startup song remains Mbavarira", mbiraSrc.includes('const DEFAULT_MBIRA_SONG: SongId = "mbavarira"'));
 check("startup voice remains classic mbira", mbiraSrc.includes('const DEFAULT_MBIRA_VOICE: InstrumentVoice = "mbira_clean"'));
 check("startup kutsinhira stays silent", /kutsinhiraVol: 0/.test(mbiraSrc));

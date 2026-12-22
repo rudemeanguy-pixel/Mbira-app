@@ -112,8 +112,13 @@ export function StudiedSongBox({
       </div>
       <div style={{ gridColumn: "1 / -1", fontSize: 13, fontWeight: 800, color: theme.text.primary }}>{song.title}</div>
       <div data-studied-song-honesty="true" style={{ gridColumn: "1 / -1", fontSize: 12, color: theme.text.secondary }}>
-        {song.honesty} The mbira is the focus: mbira and hosho play first. Both guitars stay off until you switch them on.
+        {song.honesty}{" "}
+        {song.guitars
+          ? "The mbira is the focus: mbira and hosho play first. Both guitars stay off until you switch them on."
+          : "Two mbira parts and hosho. This entry has no guitar parts."}
       </div>
+      {song.guitars && (
+      <>
       <div
         data-guitar-part="studied-electric"
         style={{ display: "flex", flexDirection: "column", gap: 4 }}
@@ -207,6 +212,8 @@ export function StudiedSongBox({
           accentColor="#FBBF24"
         />
       </div>
+      </>
+      )}
       {loadError && (
         <div style={{ gridColumn: "1 / -1", fontSize: 11, color: theme.text.secondary }}>
           Guitar sounds could not be loaded. The mbira plays without them.
