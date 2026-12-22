@@ -604,24 +604,25 @@ interface PartEvent {
  * Add the active guitar parts on top of a finished v5.2 stereo loop (interleaved L,R).
  * The input PCM is not modified.
  */
-export function mixGuitarsIntoLoop(
+export function* mixGuitarsIntoLoopGen(
   pcm: Float32Array,
   o: GuitarMixOptions
-): { pcm: Float32Array; url: string; report: GuitarMixReport } {
+): Generator<void, { pcm: Float32Array; url: string; report: GuitarMixReport }, void> {
   const sr = o.sampleRate;
   const frames = Math.floor(pcm.length / 2);
   const out = new Float32Array(pcm);
   const report: GuitarMixReport = { electricNotes: 0, acousticNotes: 0, trimmedDb: 0 };
   let bedSq = 0;
-  for (let i = 0; i < out.length; i++) bedSq += out[i] * out[i];
+  for (let i = 0; i < out.length; i++) { bedSq += out[i] * out[i]; if ((i & 65535) === 65535) yield; }
   const bedRms = Math.sqrt(bedSq / Math.max(1, out.length));
 
-  const renderPart = (events: PartEvent[], pan: number, level: number) => {
+  const renderPart = function* (events: PartEvent[], pan: number, level: number) {
     const buf = new Float32Array(frames * 2);
     const pg = panGains(pan);
     for (const e of events) {
       const ratio = e.hz / e.sample.f0;
       const y = renderNote(e.sample, ratio, e.vel, e.shape, sr);
+      yield;
       const off = attackOffset(y, sr);
       const start = Math.round(e.pulse * o.stepSec * sr - off * sr);
       for (let i = 0; i < y.length; i++) {
@@ -639,13 +640,14 @@ export function mixGuitarsIntoLoop(
 
   // Guitar 1 right (+0.28), Guitar 2 left (-0.30), like the stereo layout in the Marehwarehwa study.
   // The pair together is normalised to the same bed-relative level the single electric part had.
-  const renderElectricPair = (evs1: PartEvent[], evs2: PartEvent[], level: number) => {
-    const make = (events: PartEvent[], pan: number, gain: number) => {
+  const renderElectricPair = function* (evs1: PartEvent[], evs2: PartEvent[], level: number) {
+    const make = function* (events: PartEvent[], pan: number, gain: number) {
       const buf = new Float32Array(frames * 2);
       const pg = panGains(pan);
       for (const e of events) {
         const ratio = e.hz / e.sample.f0;
         const y = renderNote(e.sample, ratio, e.vel, e.shape, sr);
+        yield;
         const off = attackOffset(y, sr);
         const start = Math.round(e.pulse * o.stepSec * sr - off * sr);
         for (let i = 0; i < y.length; i++) {
@@ -656,8 +658,8 @@ export function mixGuitarsIntoLoop(
       }
       return buf;
     };
-    const b1 = make(evs1, 0.28, 1);
-    const b2 = make(evs2, -0.3, 0.8);
+    const b1 = yield* make(evs1, 0.28, 1);
+    const b2 = yield* make(evs2, -0.3, 0.8);
     const buf = new Float32Array(frames * 2);
     for (let i = 0; i < buf.length; i++) buf[i] = b1[i] + b2[i];
     let sq = 0;
@@ -717,7 +719,7 @@ export function mixGuitarsIntoLoop(
       }
     }
     report.electricNotes = evs1.length + evs2.length;
-    renderElectricPair(evs1, evs2, levelOf(s.electricVol));
+    yield* renderElectricPair(evs1, evs2, levelOf(s.electricVol));
   }
 
   if (s.acousticOn && s.acousticVol > 0 && bankCache.acoustic) {
@@ -739,7 +741,7 @@ export function mixGuitarsIntoLoop(
       }
     }
     report.acousticNotes = evs.length;
-    renderPart(evs, 0.28, levelOf(s.acousticVol));
+    yield* renderPart(evs, 0.28, levelOf(s.acousticVol));
   }
 
   // Only if the sum would clip: scale the whole loop down a little. Never touches the guitars-off path.
@@ -752,11 +754,11 @@ export function mixGuitarsIntoLoop(
     for (let i = 0; i < out.length; i++) out[i] *= k;
     report.trimmedDb = 20 * Math.log10(k);
   }
-  return { pcm: out, url: encodeLoopWav(out, sr), report };
+  return { pcm: out, url: yield* encodeLoopWavGen(out, sr), report };
 }
 
 /** Same 16-bit stereo WAV layout and tiling as the app's own song loops. */
-export function encodeLoopWav(pcm: Float32Array, sampleRate: number): string {
+export function* encodeLoopWavGen(pcm: Float32Array, sampleRate: number): Generator<void, string, void> {
   const frames = Math.floor(pcm.length / 2);
   const totalSec = frames / sampleRate;
   const wavRepeats = totalSec < 25 ? 6 : 3;
@@ -782,6 +784,7 @@ export function encodeLoopWav(pcm: Float32Array, sampleRate: number): string {
   view.setUint32(40, wavValues * 2, true);
   let idx = 44;
   for (let r = 0; r < wavRepeats; r++) {
+    yield;
     for (let i = 0; i < frames; i++) {
       const l = Math.max(-1, Math.min(1, pcm[i * 2]));
       const rr = Math.max(-1, Math.min(1, pcm[i * 2 + 1]));
@@ -791,4 +794,21 @@ export function encodeLoopWav(pcm: Float32Array, sampleRate: number): string {
     }
   }
   return URL.createObjectURL(new Blob([buffer], { type: "audio/wav" }));
+}
+
+function runGuitarGenSync<T>(gen: Generator<void, T, void>): T {
+  let r = gen.next();
+  while (!r.done) r = gen.next();
+  return r.value;
+}
+
+export function encodeLoopWav(pcm: Float32Array, sampleRate: number): string {
+  return runGuitarGenSync(encodeLoopWavGen(pcm, sampleRate));
+}
+
+export function mixGuitarsIntoLoop(
+  pcm: Float32Array,
+  o: GuitarMixOptions
+): { pcm: Float32Array; url: string; report: GuitarMixReport } {
+  return runGuitarGenSync(mixGuitarsIntoLoopGen(pcm, o));
 }
