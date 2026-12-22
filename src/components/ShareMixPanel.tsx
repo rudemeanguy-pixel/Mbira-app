@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 import { useGrokTheme, type CSSProperties } from "../lib/canvasShim";
+import { ShareQrCode } from "./ShareQrCode";
 import {
   buildShareUrl,
   decodeMixShare,
@@ -102,9 +103,12 @@ export function ShareMixPanel({
         left: align === "right" ? "auto" : 0,
         right: align === "right" ? 0 : "auto",
         zIndex: 60,
-        width: align === "right" ? "min(360px, 100%)" : "min(360px, calc(100vw - 24px))",
-        maxHeight: "min(70vh, 520px)",
+        width: "min(360px, calc(100vw - 16px))",
+        maxWidth: "calc(100vw - 16px)",
+        boxSizing: "border-box",
+        maxHeight: "min(70vh, 540px)",
         overflow: "auto",
+        WebkitOverflowScrolling: "touch",
         padding: 10,
         borderRadius: 12,
         background: theme.bg.elevated,
@@ -153,6 +157,7 @@ export function ShareMixPanel({
         onFocus={(event) => event.currentTarget.select()}
         style={{ ...fieldStyle, fontSize: 11, color: theme.text.secondary }}
       />
+      <ShareQrCode url={shareUrl} />
       <div style={{ display: "flex", gap: 6 }}>
         <button type="button" data-testid="share-mix-copy" onClick={copyLink} style={primaryButton}>
           Share / Copy Link

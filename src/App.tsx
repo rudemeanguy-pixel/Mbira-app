@@ -9,6 +9,7 @@ import { stopAllInstrumentAudio } from "./lib/audioGate";
 import { useGrokTheme } from "./lib/canvasShim";
 import { ReferencePitchControl } from "./components/ReferencePitchControl";
 import { loadActiveInstrument, saveActiveInstrument } from "./lib/instrumentStorage";
+import { APP_VERSION, APP_VERSION_LABEL } from "./lib/appVersion";
 import { decodeMixShare, readMixPayloadFromLocation, urlWithInstrument } from "./lib/mixShare";
 import { setReferenceHz } from "./lib/referencePitch";
 
@@ -131,7 +132,24 @@ export default function App() {
           borderBottom: `1px solid ${theme.border.strong}`,
         }}
       >
-        <strong style={{ fontSize: 13, letterSpacing: 0.2, marginRight: 4 }}>Mbira App</strong>
+        <strong style={{ fontSize: 13, letterSpacing: 0.2 }}>Mbira App</strong>
+        <span
+          data-testid="app-version"
+          data-version={APP_VERSION}
+          title={`Mbira App ${APP_VERSION}`}
+          style={{
+            marginRight: 4,
+            fontSize: 11,
+            fontWeight: 800,
+            letterSpacing: 0.3,
+            color: "#1A120C",
+            background: "#F59E0B",
+            borderRadius: 999,
+            padding: "2px 7px",
+          }}
+        >
+          {APP_VERSION_LABEL}
+        </span>
         <nav style={{ display: "flex", flexWrap: "wrap", gap: 6, flex: 1 }}>
           {INSTRUMENTS.map((item) => {
             const selected = item.id === instrument;

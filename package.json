@@ -8,13 +8,14 @@
     "dev": "vite",
     "build": "tsc --noEmit && vite build",
     "preview": "vite preview",
-    "test": "node --experimental-strip-types src/lib/mixShare.test.ts && node --experimental-strip-types --test src/lib/midiEngine.test.ts",
+    "test": "node --experimental-strip-types src/lib/mixShare.test.ts && node --experimental-strip-types --test src/lib/midiEngine.test.ts && node --experimental-strip-types src/lib/qrCode.test.ts && node --experimental-strip-types src/lib/shellCache.test.ts",
     "typecheck": "tsc --noEmit",
     "cap:sync": "npx cap sync android"
   },
   "dependencies": {
     "@capacitor/android": "^8.7.1",
     "@capacitor/core": "^8.7.1",
+    "qrcode": "^1.5.4",
     "react": "^19.3.1",
     "react-dom": "^19.3.1"
   },
@@ -23,6 +24,8 @@
     "@types/react": "^19.3.4",
     "@types/react-dom": "^19.3.0",
     "@vitejs/plugin-react": "^6.3.1",
+    "jsqr": "^1.4.0",
+    "pngjs": "^7.0.0",
     "typescript": "^7.1.2",
     "vite": "^8.4.4"
   }
