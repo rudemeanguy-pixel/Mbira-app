@@ -1,14 +1,14 @@
 {
   "name": "mbira-app",
   "private": true,
-  "version": "5.3.0",
+  "version": "5.3.1",
   "type": "module",
   "description": "Playable Mbira Suite — six Shona and related instruments as a web app, PWA, and Android APK.",
   "scripts": {
     "dev": "vite",
     "build": "tsc --noEmit && vite build",
     "preview": "vite preview",
-    "test": "node --experimental-strip-types src/lib/mixShare.test.ts && node --experimental-strip-types --test src/lib/midiEngine.test.ts && node --experimental-strip-types src/lib/qrCode.test.ts && node --experimental-strip-types src/lib/shellCache.test.ts && node --experimental-strip-types src/audio/guitarParts.test.ts && node --experimental-strip-types src/audio/orchestraRoles.test.ts",
+    "test": "node --experimental-strip-types src/lib/mixShare.test.ts && node --experimental-strip-types --test src/lib/midiEngine.test.ts && node --experimental-strip-types src/lib/qrCode.test.ts && node --experimental-strip-types src/lib/shellCache.test.ts && node --experimental-strip-types src/audio/guitarParts.test.ts && node --experimental-strip-types src/audio/orchestraRoles.test.ts && node --experimental-strip-types src/audio/loopRenderSlice.test.ts && node --experimental-strip-types src/audio/songLoopIdentity.test.ts",
     "typecheck": "tsc --noEmit",
     "cap:sync": "npx cap sync android"
   },

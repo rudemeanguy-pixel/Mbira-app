@@ -47,15 +47,19 @@ import {
   loadGuitarBank,
   loadGuitarSettings,
   mixGuitarsIntoLoop,
+  mixGuitarsIntoLoopGen,
   saveGuitarSettings,
   GUITAR_DEFAULT_VOLUME,
   type GuitarSettings,
 } from "../audio/guitarParts";
+import { createSampleYielder, runLoopGenSliced, runLoopGenSync, type LoopGen } from "../audio/loopRenderSlice";
 import { MidiKeyboardPanel } from "../components/MidiKeyboardPanel";
 import { concertNearestMidi } from "../lib/midiEngine";
 import { useMbiraMidi } from "../lib/useMbiraMidi";
 import {
   DEFAULT_CLARITY,
+  OnePoleHP,
+  PeakingEQ,
   applyMixBusClarity,
   clampClarity,
   createBuzzShaper,
@@ -1967,7 +1971,9 @@ const REGISTER_OPTIONS: Array<{ value: number; label: string }> = [
 
 // Pre-render the complete multi-mbira song (Kushaura + Kutsinhira + optional Duriro/Dongonda + 6/8 Hosho) into ONE 22050 Hz mono PCM WAV
 // — supports independent instrument voices on Mbira 1 & Mbira 2!
-function buildSongLoopWavUrl(
+type SongLoopBuild = { url: string; pcm: Float32Array; sampleRate: number; stepSec: number; totalSec: number };
+
+function* buildSongLoopWavUrlGen(
   kushauraSteps: LessonStep[],
   kutsinhiraSteps: LessonStep[],
   tuning1: TuningDef,
@@ -1993,7 +1999,8 @@ function buildSongLoopWavUrl(
   pans: { p1: number; p2: number } = { p1: DEFAULT_PANS[1], p2: DEFAULT_PANS[2] },
   clarity: number = DEFAULT_CLARITY,
   hoshoBuzz: boolean = true
-): { url: string; pcm: Float32Array; sampleRate: number; stepSec: number; totalSec: number } {
+): LoopGen<SongLoopBuild> {
+  const maybeYield = createSampleYielder();
   const sampleRate = 22050;
   const stepSec = (60 / baseBpm) * (stage === "chords" ? 1.4 : 0.5);
   const count = Math.max(1, kushauraSteps.length);
@@ -2016,7 +2023,7 @@ function buildSongLoopWavUrl(
   const decayBoost = densityDecayBoost(boardCount, clarityAmt);
   const durScale = densityDurationScale(boardCount, clarityAmt);
 
-  const renderTrack = (
+  const renderTrack = function* (
     trackSteps: LessonStep[],
     trackTuning: TuningDef,
     trackRoot: string,
@@ -2026,7 +2033,7 @@ function buildSongLoopWavUrl(
     detuneCents: number,
     octaveShift: number = 0,
     pan: number = 0
-  ) => {
+  ) {
     if (level <= 0.01 || trackSteps.length === 0) return;
     const pg = panGains(pan);
     const detuneRatio = Math.pow(2, detuneCents / 1200) * Math.pow(2, octaveShift);
@@ -2082,6 +2089,7 @@ function buildSongLoopWavUrl(
             const v = s * gain * tail * endFade;
             mixL[pos] += v * pg.l;
             mixR[pos] += v * pg.r;
+            yield* maybeYield();
           }
         } else {
           const noteDur =
@@ -2109,16 +2117,17 @@ function buildSongLoopWavUrl(
             const v = sample * attack * gain * ringEnv;
             mixL[pos] += v * pg.l;
             mixR[pos] += v * pg.r;
+            yield* maybeYield();
           }
         }
       }
     }
   };
 
-  renderTrack(kushauraSteps, tuning1, rootPitch1, voices.v1, mixLevels.kushaura, 0, 0, 0, pans.p1);
-  renderTrack(kutsinhiraSteps, tuning2, rootPitch2, voices.v2, mixLevels.kutsinhira, kutsinhiraOffsetSteps, 4, 0, pans.p2);
+  yield* renderTrack(kushauraSteps, tuning1, rootPitch1, voices.v1, mixLevels.kushaura, 0, 0, 0, pans.p1);
+  yield* renderTrack(kutsinhiraSteps, tuning2, rootPitch2, voices.v2, mixLevels.kutsinhira, kutsinhiraOffsetSteps, 4, 0, pans.p2);
   for (const tr of extraTracks) {
-    renderTrack(tr.steps, tr.tuning, tr.root, tr.voice, tr.level, tr.offsetSteps, tr.detuneCents, tr.octaveShift, tr.pan ?? 0);
+    yield* renderTrack(tr.steps, tr.tuning, tr.root, tr.voice, tr.level, tr.offsetSteps, tr.detuneCents, tr.octaveShift, tr.pan ?? 0);
   }
 
   if (mixLevels.hosho > 0.01) {
@@ -2143,11 +2152,28 @@ function buildSongLoopWavUrl(
         const hv = shaped.sample * env * (isAccent ? 0.28 : isSlap ? 0.2 : 0.13) * mixLevels.hosho;
         mixL[pos] += hv;
         mixR[pos] += hv;
+        yield* maybeYield();
       }
     }
   }
 
-  applyMixBusClarity(mixL, mixR, sampleRate, boardCount, clarityAmt);
+  {
+    const c = clarityAmt / 100;
+    const mudCutDb = -(1.4 + 2.6 * c + Math.max(0, boardCount - 2) * (0.45 + 0.35 * c));
+    const presenceDb = 0.6 + 1.5 * c;
+    const mudL = new PeakingEQ(285, 0.85, mudCutDb, sampleRate);
+    const mudR = new PeakingEQ(285, 0.85, mudCutDb, sampleRate);
+    const airL = new PeakingEQ(3400, 0.7, presenceDb, sampleRate);
+    const airR = new PeakingEQ(3400, 0.7, presenceDb, sampleRate);
+    const subL = new OnePoleHP(48 + 18 * c, sampleRate);
+    const subR = new OnePoleHP(48 + 18 * c, sampleRate);
+    const n = Math.min(mixL.length, mixR.length);
+    for (let i = 0; i < n; i++) {
+      mixL[i] = airL.process(mudL.process(subL.process(mixL[i])));
+      mixR[i] = airR.process(mudR.process(subR.process(mixR[i])));
+      yield* maybeYield();
+    }
+  }
   const mixDrive = mixDriveFor(loudness, boardCount, clarityAmt);
   let peak = 0.0001;
   // Soft-knee clip each channel, then normalise both by the shared peak (keeps the stereo image intact).
@@ -2158,6 +2184,7 @@ function buildSongLoopWavUrl(
     mixR[i] = sr;
     const a = Math.max(Math.abs(sl), Math.abs(sr));
     if (a > peak) peak = a;
+    yield* maybeYield();
   }
 
   const ceiling = loudness === "normal" ? 0.78 : 0.94;
@@ -2165,12 +2192,14 @@ function buildSongLoopWavUrl(
   for (let i = 0; i < totalSamples; i++) {
     mixL[i] = Math.max(-1, Math.min(1, mixL[i] * norm));
     mixR[i] = Math.max(-1, Math.min(1, mixR[i] * norm));
+    yield* maybeYield();
   }
   // Interleaved stereo PCM (L, R, L, R …)
   const mix = new Float32Array(totalSamples * 2);
   for (let i = 0; i < totalSamples; i++) {
     mix[i * 2] = mixL[i];
     mix[i * 2 + 1] = mixR[i];
+    yield* maybeYield();
   }
 
   // Tile 6 seamless cycles into the fallback <audio> WAV so even native player playback has 0ms seams for >1 min
@@ -2200,6 +2229,7 @@ function buildSongLoopWavUrl(
     const baseByte = 44 + r * totalSamples * 4;
     for (let i = 0; i < totalSamples * 2; i++) {
       view.setInt16(baseByte + i * 2, Math.round(mix[i] * 32767), true);
+      yield* maybeYield();
     }
   }
   return {
@@ -2209,6 +2239,12 @@ function buildSongLoopWavUrl(
     stepSec,
     totalSec,
   };
+}
+
+function buildSongLoopWavUrl(
+  ...args: Parameters<typeof buildSongLoopWavUrlGen>
+): SongLoopBuild {
+  return runLoopGenSync(buildSongLoopWavUrlGen(...args));
 }
 
 // Live Web Audio mbira tine synthesizer (4 harmonics + metallic overtone + optional machachara buzz)
@@ -3292,6 +3328,9 @@ export default function App({ sharedPayload }: { sharedPayload?: string | null }
 
   const audioCtxRef = useRef<AudioContext | null>(null);
   const playSessionRef = useRef(0);
+  const mixRebuildTimerRef = useRef<number | null>(null);
+  const pendingSongWavRef = useRef<null | (() => void)>(null);
+  const songWavFlushRef = useRef(false);
   const masterBusRef = useRef<AudioNode | null>(null);
   const masterMudRef = useRef<BiquadFilterNode | null>(null);
   const masterPresenceRef = useRef<BiquadFilterNode | null>(null);
@@ -3688,6 +3727,11 @@ export default function App({ sharedPayload }: { sharedPayload?: string | null }
 
   const stopSongAudio = useCallback(() => {
     playSessionRef.current += 1;
+    if (mixRebuildTimerRef.current !== null) {
+      window.clearTimeout(mixRebuildTimerRef.current);
+      mixRebuildTimerRef.current = null;
+    }
+    pendingSongWavRef.current = null;
     if (audioWatchdogRef.current !== null) {
       window.clearTimeout(audioWatchdogRef.current);
       audioWatchdogRef.current = null;
@@ -4398,6 +4442,21 @@ export default function App({ sharedPayload }: { sharedPayload?: string | null }
   const guitarKeyNow =
     guitarStateKey(guitarSettingsNow, guitarAvailabilityNow.available) + (guitarBankTick && guitarsActive(guitarSettingsNow, guitarAvailabilityNow.available) ? "|gb" + guitarBankTick : "");
 
+  const rebuildInBackground = (): boolean =>
+    demoPlayingRef.current &&
+    (webAudioSrcRef.current !== null || (songAudioRef.current !== null && !songAudioRef.current.paused));
+
+  const revokeLoopUrl = (url: string | null | undefined) => {
+    if (!url) return;
+    if (url === activeSongMetaRef.current.url) return;
+    if (preparedSongRef.current?.url === url) return;
+    try {
+      URL.revokeObjectURL(url);
+    } catch {
+      // ignore
+    }
+  };
+
   /** Add the guitars on top of a finished v5.2 loop. Returns the loop unchanged when no guitar sounds. */
   const applyGuitars = (
     built: { url: string; pcm: Float32Array; sampleRate: number; stepSec: number },
@@ -4418,6 +4477,47 @@ export default function App({ sharedPayload }: { sharedPayload?: string | null }
         stepSec: built.stepSec,
       });
       if (guitarUrlRef.current && guitarUrlRef.current !== activeSongMetaRef.current.url) {
+        URL.revokeObjectURL(guitarUrlRef.current);
+      }
+      guitarUrlRef.current = mixed.url;
+      return { url: mixed.url, pcm: mixed.pcm };
+    } catch {
+      return built;
+    }
+  };
+
+  const applyGuitarsSliced = async (
+    built: { url: string; pcm: Float32Array; sampleRate: number; stepSec: number },
+    stepsLen: number,
+    alive: () => boolean
+  ): Promise<{ url: string; pcm: Float32Array } | null> => {
+    const g = guitarRef.current;
+    if (!guitarsActive(g, guitarAvailRef.current)) return built;
+    if (stepsLen % 48 !== 0) return built;
+    const wantE = g.electricOn && g.electricVol > 0;
+    const wantA = g.acousticOn && g.acousticVol > 0;
+    if ((wantE && !guitarBankReady("electric")) || (wantA && !guitarBankReady("acoustic"))) return built;
+    try {
+      const mixed = await runLoopGenSliced(
+        mixGuitarsIntoLoopGen(built.pcm, {
+          settings: g,
+          pitchHz: guitarPitchRef.current,
+          highLinesOn: variationRef.current.highLines,
+          sampleRate: built.sampleRate,
+          stepSec: built.stepSec,
+        }),
+        alive
+      );
+      if (!mixed) return null;
+      if (!alive()) {
+        URL.revokeObjectURL(mixed.url);
+        return null;
+      }
+      if (
+        guitarUrlRef.current &&
+        guitarUrlRef.current !== activeSongMetaRef.current.url &&
+        guitarUrlRef.current !== mixed.url
+      ) {
         URL.revokeObjectURL(guitarUrlRef.current);
       }
       guitarUrlRef.current = mixed.url;
@@ -4482,12 +4582,9 @@ export default function App({ sharedPayload }: { sharedPayload?: string | null }
     const effSong2 = linkSong2 ? songId : song2Id;
     const key = `${songId}|${effSong2}|${stageForPlay}|${phraseFilter}|${tuning.id}|${rootPitch}|${tuning2.id}|${rootPitch2}|${voice1}|${voice2}|${traditionalCents ? 1 : 0}|${buzzOn ? 1 : 0}|${loudness}|${kushauraVol}|${kutsinhiraVol}|${hoshoVol}|hp:${hoshoPattern}|${orchKey(songId, orchRef.current)}|${realSamplesReady ? 1 : 0}|vm:${variationKey(variation)}|p12:${parts12Ref.current.p1},${parts12Ref.current.p2}|c:${Math.round(clarity)}|hb:${hoshoBuzzOn ? 1 : 0}|r:${referenceHz.toFixed(1)}${guitarKeyNow}`;
     if (preparedSongRef.current?.key === key) return;
-    if (demoPlayingRef.current) {
-      seamlessSwapRef.current = true;
-      window.setTimeout(() => {
-        seamlessSwapRef.current = false;
-      }, 3000);
-    }
+    // While a loop is playing, mixer rebuilds happen in slices inside startSongWav.
+    // A second full pre-build here would only block the page.
+    if (demoPlayingRef.current) return;
     const timer = window.setTimeout(() => {
       const variedPrep = varyPair(
         buildSongSteps(songId, stageForPlay, "kushaura", phraseFilter),
@@ -4628,6 +4725,35 @@ export default function App({ sharedPayload }: { sharedPayload?: string | null }
       const s2 = overrideSong2 ?? (linkSong2 ? songId : song2Id);
       const key = `${songId}|${s2}|${nextStage}|${phraseFilter}|${tuning.id}|${rootPitch}|${t2.id}|${r2}|${v1}|${v2}|${traditionalCents ? 1 : 0}|${buzzOn ? 1 : 0}|${nextLoudness}|${nextKush}|${nextKuts}|${nextHosho}|hp:${hoshoPatternRef.current}|${orchKey(songId, orchRef.current)}|${realSamplesReady ? 1 : 0}|vm:${variationKey(variationRef.current)}|p12:${parts12Ref.current.p1},${parts12Ref.current.p2}|c:${Math.round(clarityRef.current)}|hb:${hoshoBuzzOnRef.current ? 1 : 0}|r:${getReferenceHz().toFixed(1)}${guitarStateKey(guitarRef.current, guitarAvailRef.current)}${guitarBankTick && guitarStateKey(guitarRef.current, guitarAvailRef.current) ? "|gb" + guitarBankTick : ""}`;
 
+      // Rapid mixer moves while a loop is already sounding: keep only the latest setting.
+      if (rebuildInBackground() && !songWavFlushRef.current) {
+        pendingSongWavRef.current = () => {
+          songWavFlushRef.current = true;
+          startSongWav(
+            nextStage,
+            nextLoudness,
+            nextKush,
+            nextKuts,
+            nextHosho,
+            overrideT2,
+            overrideR2,
+            overrideV1,
+            overrideV2,
+            overrideSong2
+          );
+        };
+        playSessionRef.current += 1;
+        if (mixRebuildTimerRef.current !== null) window.clearTimeout(mixRebuildTimerRef.current);
+        mixRebuildTimerRef.current = window.setTimeout(() => {
+          mixRebuildTimerRef.current = null;
+          const run = pendingSongWavRef.current;
+          pendingSongWavRef.current = null;
+          run?.();
+        }, 40);
+        return;
+      }
+      songWavFlushRef.current = false;
+
       // Unlock iOS AudioSession + AudioContext synchronously inside the user tap gesture
       const ctx = ensureAudio();
       const playSession = ++playSessionRef.current;
@@ -4641,6 +4767,28 @@ export default function App({ sharedPayload }: { sharedPayload?: string | null }
       let baseBpm: number;
       let kushSteps: LessonStep[];
       let kutsSteps: LessonStep[];
+      let slicedRebuild = false;
+      let commitLoop = () => {};
+
+      const commitPrepared = (
+        built: SongLoopBuild,
+        mixed: { url: string; pcm: Float32Array }
+      ) => {
+        const previousPrepared = preparedSongRef.current?.url;
+        preparedSongRef.current = {
+          key,
+          url: mixed.url,
+          pcm: mixed.pcm,
+          sampleRate: built.sampleRate,
+          totalSec: built.totalSec,
+          stepSec: built.stepSec,
+          baseBpm,
+          steps: kushSteps,
+          kutsinhiraSteps: kutsSteps,
+        };
+        setPreparedSongUrl(mixed.url);
+        if (previousPrepared && previousPrepared !== mixed.url) revokeLoopUrl(previousPrepared);
+      };
 
       if (preparedSongRef.current && preparedSongRef.current.key === key) {
         ({ url, pcm, sampleRate, totalSec, stepSec, baseBpm, steps: kushSteps, kutsinhiraSteps: kutsSteps } =
@@ -4670,7 +4818,7 @@ export default function App({ sharedPayload }: { sharedPayload?: string | null }
         );
         if (kushSteps.length === 0) return;
         baseBpm = 105;
-        const built = buildSongLoopWavUrl(
+        const loopArgs: Parameters<typeof buildSongLoopWavUrlGen> = [
           kushSteps,
           kutsSteps,
           tuning,
@@ -4693,8 +4841,49 @@ export default function App({ sharedPayload }: { sharedPayload?: string | null }
           isExactSong(s2) ? 0 : 0.5,
           { p1: pansRef.current[1], p2: pansRef.current[2] },
           clarityRef.current,
-          hoshoBuzzOnRef.current
-        );
+          hoshoBuzzOnRef.current,
+        ];
+        const alive = () => playSession === playSessionRef.current && demoPlayingRef.current;
+        if (rebuildInBackground()) {
+          const stepsLen = kushSteps.length;
+          void (async () => {
+            let builtUrl: string | null = null;
+            let mixedUrl: string | null = null;
+            try {
+              const built = await runLoopGenSliced(buildSongLoopWavUrlGen(...loopArgs), alive);
+              if (!built) return;
+              builtUrl = built.url;
+              if (!alive()) {
+                revokeLoopUrl(built.url);
+                return;
+              }
+              const mixed = await applyGuitarsSliced(
+                { url: built.url, pcm: built.pcm, sampleRate: built.sampleRate, stepSec: built.stepSec },
+                stepsLen,
+                alive
+              );
+              if (!mixed || !alive()) {
+                if (mixed && mixed.url !== built.url) revokeLoopUrl(mixed.url);
+                revokeLoopUrl(built.url);
+                return;
+              }
+              mixedUrl = mixed.url;
+              url = mixed.url;
+              pcm = mixed.pcm;
+              sampleRate = built.sampleRate;
+              totalSec = built.totalSec;
+              stepSec = built.stepSec;
+              commitPrepared(built, mixed);
+              if (built.url !== mixed.url) revokeLoopUrl(built.url);
+              commitLoop();
+            } catch {
+              if (mixedUrl && mixedUrl !== builtUrl) revokeLoopUrl(mixedUrl);
+              if (builtUrl) revokeLoopUrl(builtUrl);
+            }
+          })();
+          slicedRebuild = true;
+        } else {
+        const built = buildSongLoopWavUrl(...loopArgs);
         url = built.url;
         pcm = built.pcm;
         sampleRate = built.sampleRate;
@@ -4703,20 +4892,13 @@ export default function App({ sharedPayload }: { sharedPayload?: string | null }
         const withGuitarsStart = applyGuitars({ url, pcm, sampleRate, stepSec }, kushSteps.length);
         url = withGuitarsStart.url;
         pcm = withGuitarsStart.pcm;
-        preparedSongRef.current = {
-          key,
-          url,
-          pcm,
-          sampleRate,
-          totalSec,
-          stepSec,
-          baseBpm,
-          steps: kushSteps,
-          kutsinhiraSteps: kutsSteps,
-        };
-        setPreparedSongUrl(url);
+        commitPrepared(built, withGuitarsStart);
+        }
       }
 
+      commitLoop = () => {
+      if (playSession !== playSessionRef.current) return;
+      const previousActiveUrl = activeSongMetaRef.current.url;
       if (audioWatchdogRef.current !== null) {
         window.clearTimeout(audioWatchdogRef.current);
         audioWatchdogRef.current = null;
@@ -4872,6 +5054,9 @@ export default function App({ sharedPayload }: { sharedPayload?: string | null }
       } else {
         startHtmlAudioFallback();
       }
+      if (previousActiveUrl && previousActiveUrl !== url) revokeLoopUrl(previousActiveUrl);
+      };
+      if (!slicedRebuild) commitLoop();
     },
     [
       ensureAudio,
@@ -5660,6 +5845,12 @@ export default function App({ sharedPayload }: { sharedPayload?: string | null }
 
   useEffect(() => {
     return () => {
+      playSessionRef.current += 1;
+      if (mixRebuildTimerRef.current !== null) {
+        window.clearTimeout(mixRebuildTimerRef.current);
+        mixRebuildTimerRef.current = null;
+      }
+      pendingSongWavRef.current = null;
       if (audioWatchdogRef.current !== null) {
         window.clearTimeout(audioWatchdogRef.current);
       }

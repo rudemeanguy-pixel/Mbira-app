@@ -47,7 +47,7 @@ await version.waitFor({ timeout: 20000 });
 const versionText = (await version.innerText()).trim();
 const versionData = await version.getAttribute("data-version");
 if (versionText !== "v5.3") await fail(`version label was ${versionText}`);
-if (versionData !== "5.3.0") await fail(`version data was ${versionData}`);
+if (versionData !== "5.3.1") await fail(`version data was ${versionData}`);
 
 const song = page.getByRole("button", { name: "Mbavarira (Mavembe) (P2)" });
 await song.waitFor({ timeout: 20000 });

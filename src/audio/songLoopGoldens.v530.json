@@ -1,0 +1,14 @@
+[
+  { "mbiras": 1, "highLines": false, "guitars": false, "bytes": 7257644, "wavSha256": "bec2598a297237490d4c322d336520d2ded95c58d8190fbdcc48f0ca229cc97d", "pcmSha256": "877d9d6d5993bc85c4934a4eccdc204981ace945d57de62f7a03c8881b54ec24" },
+  { "mbiras": 1, "highLines": false, "guitars": true, "bytes": 7257644, "wavSha256": "e6a867af704f929015410117c9a3d5a43060e884c1afc14a646ef1d7f1580f68", "pcmSha256": "22b54ff17dc11d5d2a96ad927bed880a3c3950e59fafab132b64f94e2022d0af" },
+  { "mbiras": 1, "highLines": true, "guitars": false, "bytes": 7257644, "wavSha256": "6df4e0be4eb87dfc933b28ceade834907f106d8e495702e0738018775a0b1d59", "pcmSha256": "488b3fd64375ca6f89221330a5289d3e8881a78b98f522a78b7e2b32a8d7397e" },
+  { "mbiras": 1, "highLines": true, "guitars": true, "bytes": 7257644, "wavSha256": "06322aeb13d3f58615cc4193a233a053d3cf35b7ebf24ae448311aa4d13c2a92", "pcmSha256": "ebba17d536a0f86df216035c44544354708b27658f6c73053712a98cafab6a72" },
+  { "mbiras": 6, "highLines": false, "guitars": false, "bytes": 7257644, "wavSha256": "77b7d4a262923bf2a15aafbf691faf5dc31ff1de911939d0f8ed6e2f4d34e7ac", "pcmSha256": "bf9e8170ef415120ca4878b76598197cacb47a945c8cc39d7f3c287c36439a07" },
+  { "mbiras": 6, "highLines": false, "guitars": true, "bytes": 7257644, "wavSha256": "7811c9fd9e0a9dba2424360206b26ddee08d394b79d9e1c3b5826c1ad5e841d7", "pcmSha256": "2fce4f4b7a1f1c3745826583177d9789930604ec168a9e33919f6a6307b7a8b7" },
+  { "mbiras": 6, "highLines": true, "guitars": false, "bytes": 14515244, "wavSha256": "4a97de887accd5f173b87d62d1d218b3b2d8a111ffd895c4ff96d4409f29f845", "pcmSha256": "2434291451b38d6f1442f8b66eff34f1a0398b265a3c07daed52dc101d4766c8" },
+  { "mbiras": 6, "highLines": true, "guitars": true, "bytes": 14515244, "wavSha256": "696efd071d4259617eb4272c95b7e2036d99f9ff6abd70de24a3d3b074f45cc8", "pcmSha256": "d4cb459e1e7e3d718c2afc751e0b65f78232cdb04083d43bb5d788f31a2c22ae" },
+  { "mbiras": 10, "highLines": false, "guitars": false, "bytes": 7257644, "wavSha256": "005594f332e11ec6eb60fea5e9b1a3713d3faa5a205e1d329e0118094ca2b56c", "pcmSha256": "ebeabaedc6a973faab36509fae8f657bae6047f06aeeb9fe87f1d78888bc450a" },
+  { "mbiras": 10, "highLines": false, "guitars": true, "bytes": 7257644, "wavSha256": "5980b8431d04308975f063fda2a030fa743bde0093f25f909d92ce64a52d38ef", "pcmSha256": "cfb818e6a3a30fca6ba3e98aaa37e015c6552518799ae8f29e073645900cf691" },
+  { "mbiras": 10, "highLines": true, "guitars": false, "bytes": 14515244, "wavSha256": "7aba351024320f019754387458cd7a4d12ca98eace20a9df6be0cb7d31693ffa", "pcmSha256": "44b3000ebc8cccf2d5c2f27a5ff28aaa57d40a262276d0e4c07e7708611481ec" },
+  { "mbiras": 10, "highLines": true, "guitars": true, "bytes": 14515244, "wavSha256": "633e28de1f2b587d1abdf890c0b3bb535d4e589887482964bdf2f5cb6e5a5196", "pcmSha256": "8d8f9540ba5f0227fdf7fadf7d3c2e2b1abe3e3ebdf8908c54b1994cc7c66a05" }
+]
