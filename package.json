@@ -9,6 +9,7 @@
     "build": "tsc --noEmit && vite build",
     "preview": "vite preview",
     "typecheck": "tsc --noEmit",
+    "test": "node --experimental-strip-types src/lib/mixShare.test.ts",
     "cap:sync": "npx cap sync android"
   },
   "dependencies": {

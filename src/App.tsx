@@ -9,6 +9,8 @@ import { stopAllInstrumentAudio } from "./lib/audioGate";
 import { useGrokTheme } from "./lib/canvasShim";
 import { ReferencePitchControl } from "./components/ReferencePitchControl";
 import { loadActiveInstrument, saveActiveInstrument } from "./lib/instrumentStorage";
+import { decodeMixShare, readMixPayloadFromLocation, urlWithInstrument } from "./lib/mixShare";
+import { setReferenceHz } from "./lib/referencePitch";
 
 const INSTRUMENTS = [
   { id: "mbira", hash: "#mbira", label: "Mbira", title: "Playable Mbira" },
@@ -24,40 +26,47 @@ type InstrumentId = (typeof INSTRUMENTS)[number]["id"];
 const INSTRUMENT_IDS = INSTRUMENTS.map((item) => item.id);
 
 function readHash(): InstrumentId | null {
-  const raw = window.location.hash.replace(/^#/, "").trim().toLowerCase();
+  const raw = window.location.hash.replace(/^#/, "").split("?")[0].trim().toLowerCase();
   const match = INSTRUMENTS.find((item) => item.id === raw);
   return match ? match.id : null;
 }
 
-function readInitialInstrument(): InstrumentId {
-  return readHash() ?? loadActiveInstrument(INSTRUMENT_IDS, "mbira");
+function readBoot(): { instrument: InstrumentId; payload: string | null } {
+  if (typeof window === "undefined") return { instrument: "mbira", payload: null };
+  const payload = readMixPayloadFromLocation(window.location);
+  if (payload) {
+    const decoded = decodeMixShare(payload);
+    if (decoded.ok) {
+      setReferenceHz(decoded.state.referenceHz);
+      return { instrument: "mbira", payload };
+    }
+  }
+  return { instrument: readHash() ?? loadActiveInstrument(INSTRUMENT_IDS, "mbira"), payload: null };
 }
 
 export default function App() {
   const theme = useGrokTheme();
-  const [instrument, setInstrument] = useState<InstrumentId>(() =>
-    typeof window === "undefined" ? "mbira" : readInitialInstrument()
-  );
+  const [boot] = useState(readBoot);
+  const [instrument, setInstrument] = useState<InstrumentId>(boot.instrument);
   const [installEvent, setInstallEvent] = useState<BeforeInstallPromptEvent | null>(null);
   const [installed, setInstalled] = useState(false);
 
   useEffect(() => {
     const sync = () => {
       const next = readHash() ?? loadActiveInstrument(INSTRUMENT_IDS, "mbira");
+      const nextUrl = urlWithInstrument(window.location.href, next);
+      const current = `${window.location.pathname}${window.location.search}${window.location.hash}`;
+      if (nextUrl !== current) window.history.replaceState(null, "", nextUrl);
       setInstrument(next);
       saveActiveInstrument(next);
     };
-    if (!window.location.hash) {
-      const initial = readInitialInstrument();
-      window.history.replaceState(null, "", `#${initial}`);
-      setInstrument(initial);
-      saveActiveInstrument(initial);
-    } else {
-      saveActiveInstrument(readInitialInstrument());
-    }
+    const nextUrl = urlWithInstrument(window.location.href, boot.instrument);
+    const current = `${window.location.pathname}${window.location.search}${window.location.hash}`;
+    if (nextUrl !== current) window.history.replaceState(null, "", nextUrl);
+    saveActiveInstrument(boot.instrument);
     window.addEventListener("hashchange", sync);
     return () => window.removeEventListener("hashchange", sync);
-  }, []);
+  }, [boot.instrument]);
 
   useEffect(() => {
     const onPrompt = (event: BeforeInstallPromptEvent) => {
@@ -85,7 +94,9 @@ export default function App() {
     if (id === instrument) return;
     stopAllInstrumentAudio();
     saveActiveInstrument(id);
-    window.location.hash = id;
+    const nextUrl = urlWithInstrument(window.location.href, id);
+    const current = `${window.location.pathname}${window.location.search}${window.location.hash}`;
+    if (nextUrl !== current) window.history.replaceState(null, "", nextUrl);
     setInstrument(id);
   };
 
@@ -170,7 +181,7 @@ export default function App() {
       </div>
 
       <main aria-label={active.title}>
-        {instrument === "mbira" ? <PlayableMbira /> : null}
+        {instrument === "mbira" ? <PlayableMbira sharedPayload={boot.payload} /> : null}
         {instrument === "njari" ? <PlayableNjari /> : null}
         {instrument === "matepe" ? <PlayableMatepe /> : null}
         {instrument === "nyunga-nyunga" ? <PlayableNyungaNyunga /> : null}

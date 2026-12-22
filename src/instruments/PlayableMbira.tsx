@@ -15,8 +15,9 @@ import {
   type PointerEvent,
 } from "grok/canvas";
 import { resumeAudioContext, unlockAudioContext, unlockAudioFromGesture } from "../lib/audioGate";
-import { getReferenceHz, hzToNearestMidi, scaleConcertHz, useReferenceHz } from "../lib/referencePitch";
+import { getReferenceHz, hzToNearestMidi, scaleConcertHz, setReferenceHz, useReferenceHz } from "../lib/referencePitch";
 import { PercentSlider } from "../components/PercentSlider";
+import { ShareMixPanel } from "../components/ShareMixPanel";
 import {
   asBoolean,
   asEnum,
@@ -25,8 +26,10 @@ import {
   asRecord,
   clearInstrumentState,
   loadInstrumentState,
+  saveInstrumentState,
   useDebouncedInstrumentPersist,
 } from "../lib/instrumentStorage";
+import { decodeMixShare, readMixPayloadFromLocation, type MixShareState } from "../lib/mixShare";
 import {
   DEFAULT_CLARITY,
   applyMixBusClarity,
@@ -2902,10 +2905,131 @@ function loadPlayableMbiraState(): PlayableMbiraPersisted {
   return loadInstrumentState("mbira", sanitizePlayableMbiraState(null), sanitizePlayableMbiraState);
 }
 
-export default function App() {
+function persistedFromShare(state: MixShareState): PlayableMbiraPersisted {
+  const [m1, m2, m3, m4, m5, m6] = state.slots;
+  return {
+    mix: {
+      songId: m1.song as SongId,
+      song2Id: m2.song as SongId,
+      song3Id: m3.song as SongId,
+      song4Id: m4.song as SongId,
+      linkSong2: m2.linked,
+      linkSong3: m3.linked,
+      linkSong4: m4.linked,
+      tuningId: m1.tuning,
+      tuning2Id: m2.tuning,
+      tuning3Id: m3.tuning,
+      tuning4Id: m4.tuning,
+      rootPitch: m1.root,
+      rootPitch2: m2.root,
+      rootPitch3: m3.root,
+      rootPitch4: m4.root,
+      traditionalCents: state.traditionalCents,
+      layout: state.layout,
+      extraBassPref: state.extraBass,
+      demoBpm: state.bpm,
+      partMode: state.partMode,
+      part1: m1.part as OrchestraPart,
+      part2: m2.part as OrchestraPart,
+      part3: m3.part as OrchestraPart,
+      part4: m4.part as OrchestraPart,
+      phraseFilter: state.phrase,
+      lessonStage: state.stage,
+      appMode: state.mode,
+      dualBoards: state.dualBoards,
+      kushauraVol: m1.volume,
+      kutsinhiraVol: m2.volume,
+      hoshoVol: state.hosho.volume,
+      soloVol: state.soloVol,
+      m3Added: m3.enabled,
+      m4Added: m4.enabled,
+      m3Vol: m3.volume,
+      m4Vol: m4.volume,
+      reg3: m3.offset,
+      reg4: m4.offset,
+      voice1: m1.voice as InstrumentVoice,
+      voice2: m2.voice as InstrumentVoice,
+      voice3: m3.voice as InstrumentVoice,
+      voice4: m4.voice as InstrumentVoice,
+      extras: {
+        5: {
+          added: m5.enabled,
+          vol: m5.volume,
+          tuningId: m5.tuning,
+          root: m5.root,
+          reg: m5.offset,
+          song: m5.song as SongId,
+          linked: m5.linked,
+          part: m5.part as OrchestraPart,
+          voice: m5.voice as InstrumentVoice,
+        },
+        6: {
+          added: m6.enabled,
+          vol: m6.volume,
+          tuningId: m6.tuning,
+          root: m6.root,
+          reg: m6.offset,
+          song: m6.song as SongId,
+          linked: m6.linked,
+          part: m6.part as OrchestraPart,
+          voice: m6.voice as InstrumentVoice,
+        },
+      },
+      pans: { 1: m1.pan, 2: m2.pan, 3: m3.pan, 4: m4.pan, 5: m5.pan, 6: m6.pan },
+      buzzOn: state.buzz,
+      loudness: state.loudness,
+      hoshoOn: state.hosho.on,
+      variation: { ...state.variation },
+    },
+    clarity: state.clarity,
+    showLabels: state.showLabels,
+    octaveColors: state.octaveColors,
+    hoshoBuzzOn: state.hosho.buzz,
+    hoshoPattern: state.hosho.pattern as HoshoPatternId,
+    focusMbira: state.focus,
+    variationOpen: state.variationOpen,
+  };
+}
+
+let consumedSharePayload: string | null = null;
+let shareReplay: { payload: string; persisted: PlayableMbiraPersisted; banner: string; open: boolean } | null = null;
+
+function resolveMbiraBoot(sharedPayload: string | null | undefined): { persisted: PlayableMbiraPersisted; banner: string | null } {
+  const payload =
+    sharedPayload === undefined
+      ? typeof window === "undefined"
+        ? null
+        : readMixPayloadFromLocation(window.location)
+      : sharedPayload;
+  if (shareReplay?.open && payload === shareReplay.payload) {
+    shareReplay = { ...shareReplay, open: false };
+    return { persisted: shareReplay.persisted, banner: shareReplay.banner };
+  }
+  if (payload && consumedSharePayload === payload) {
+    return { persisted: loadPlayableMbiraState(), banner: null };
+  }
+  if (payload) {
+    const decoded = decodeMixShare(payload);
+    if (decoded.ok) {
+      const persisted = persistedFromShare(decoded.state);
+      const banner = decoded.state.title || "Shared beat";
+      saveInstrumentState("mbira", persisted);
+      consumedSharePayload = payload;
+      shareReplay = { payload, persisted, banner, open: true };
+      queueMicrotask(() => {
+        if (shareReplay?.payload === payload) shareReplay = { ...shareReplay, open: false };
+      });
+      return { persisted, banner };
+    }
+  }
+  return { persisted: loadPlayableMbiraState(), banner: null };
+}
+
+export default function App({ sharedPayload }: { sharedPayload?: string | null } = {}) {
   const theme = useGrokTheme();
   const referenceHz = useReferenceHz();
-  const [boot] = useState<PlayableMbiraPersisted>(() => loadPlayableMbiraState());
+  const [bootPack] = useState(() => resolveMbiraBoot(sharedPayload));
+  const [boot] = useState<PlayableMbiraPersisted>(bootPack.persisted);
   const bootMix = boot.mix;
   const [layout, setLayout] = useState<"9" | "22">(bootMix.layout);
   const [extraBassPref, setExtraBassPref] = useState<"auto" | "on" | "off">(bootMix.extraBassPref);
@@ -3045,6 +3169,9 @@ export default function App() {
   const [redoCount, setRedoCount] = useState<number>(0);
   const [historyPending, setHistoryPending] = useState<boolean>(false);
   const [historyEpoch, setHistoryEpoch] = useState<number>(0);
+  const [shareOpen, setShareOpen] = useState(false);
+  const [sharedBanner, setSharedBanner] = useState<string | null>(bootPack.banner);
+  const shareRootRef = useRef<HTMLDivElement | null>(null);
   const undoStackRef = useRef<MixSongSnapshot[]>([]);
   const redoStackRef = useRef<MixSongSnapshot[]>([]);
   const committedSnapshotRef = useRef<MixSongSnapshot | null>(null);
@@ -4888,6 +5015,31 @@ export default function App() {
   };
 
   const clarityRefreshTimerRef = useRef<number | null>(null);
+  const applySharedMix = (state: MixShareState) => {
+    const current = liveSnapshotRef.current;
+    if (current) {
+      undoStackRef.current = [...undoStackRef.current, cloneMixSongSnapshot(current)].slice(-MIX_HISTORY_LIMIT);
+      redoStackRef.current = [];
+      syncHistoryCounts();
+    }
+    const persisted = persistedFromShare(state);
+    applyMixSongSnapshot(persisted.mix);
+    clarityRef.current = persisted.clarity;
+    setClarity(persisted.clarity);
+    setShowLabels(persisted.showLabels);
+    setOctaveColors(persisted.octaveColors);
+    hoshoBuzzOnRef.current = persisted.hoshoBuzzOn;
+    setHoshoBuzzOn(persisted.hoshoBuzzOn);
+    hoshoCacheRef.current = {};
+    hoshoPatternRef.current = persisted.hoshoPattern;
+    setHoshoPattern(persisted.hoshoPattern);
+    setFocusMbira(persisted.focusMbira);
+    setVariationOpen(persisted.variationOpen);
+    setReferenceHz(state.referenceHz);
+    setSharedBanner(state.title.trim() || "Shared beat");
+    setShareOpen(false);
+  };
+
   const applyClarity = (value: number) => {
     const next = clampClarity(value);
     clarityRef.current = next;
@@ -5943,6 +6095,96 @@ export default function App() {
 
   const mbiraSvg = renderMbiraBoard(1);
 
+  useEffect(() => {
+    if (!shareOpen) return;
+    const onPointer = (event: MouseEvent) => {
+      if (!shareRootRef.current?.contains(event.target as Node)) setShareOpen(false);
+    };
+    document.addEventListener("mousedown", onPointer);
+    return () => document.removeEventListener("mousedown", onPointer);
+  }, [shareOpen]);
+
+  const buildShareState = (title: string): MixShareState => ({
+    title: title.replace(/[\u0000-\u001F\u007F]/g, " ").replace(/\s+/g, " ").trim().slice(0, 80),
+    bpm: demoBpm,
+    mode: appMode,
+    partMode,
+    stage: lessonStage,
+    phrase: phraseFilter,
+    traditionalCents,
+    layout,
+    extraBass: extraBassPref,
+    loudness,
+    buzz: buzzOn,
+    clarity: Math.round(clarity),
+    showLabels,
+    octaveColors,
+    dualBoards,
+    soloVol,
+    focus: focusMbira,
+    variationOpen,
+    referenceHz,
+    variation: { ...variation },
+    hosho: { on: hoshoOn, volume: hoshoVol, pattern: hoshoPattern, buzz: hoshoBuzzOn },
+    slots: [
+      { enabled: kushauraVol > 0, song: songId, linked: true, tuning: tuningId, root: rootPitch, voice: voice1, volume: kushauraVol, pan: pans[1], part: part1, offset: 0 },
+      { enabled: kutsinhiraVol > 0, song: song2Id, linked: linkSong2, tuning: tuning2Id, root: rootPitch2, voice: voice2, volume: kutsinhiraVol, pan: pans[2], part: part2, offset: 0 },
+      { enabled: m3Added, song: song3Id, linked: linkSong3, tuning: tuning3Id, root: rootPitch3, voice: voice3, volume: m3Vol, pan: pans[3], part: part3, offset: reg3 },
+      { enabled: m4Added, song: song4Id, linked: linkSong4, tuning: tuning4Id, root: rootPitch4, voice: voice4, volume: m4Vol, pan: pans[4], part: part4, offset: reg4 },
+      {
+        enabled: extras[5].added,
+        song: extras[5].song,
+        linked: extras[5].linked,
+        tuning: extras[5].tuningId,
+        root: extras[5].root,
+        voice: extras[5].voice,
+        volume: extras[5].vol,
+        pan: pans[5],
+        part: extras[5].part,
+        offset: extras[5].reg,
+      },
+      {
+        enabled: extras[6].added,
+        song: extras[6].song,
+        linked: extras[6].linked,
+        tuning: extras[6].tuningId,
+        root: extras[6].root,
+        voice: extras[6].voice,
+        volume: extras[6].vol,
+        pan: pans[6],
+        part: extras[6].part,
+        offset: extras[6].reg,
+      },
+    ],
+  } satisfies MixShareState);
+
+  const renderShareMix = () => (
+    <div ref={shareRootRef} style={{ position: "relative", display: "inline-flex" }}>
+      <button
+        type="button"
+        data-testid="share-mix-button"
+        aria-expanded={shareOpen}
+        onClick={() => setShareOpen((open) => !open)}
+        style={{
+          minHeight: 40,
+          padding: "8px 14px",
+          borderRadius: 10,
+          border: "1px solid #F59E0B",
+          background: shareOpen ? "#B45309" : theme.bg.elevated,
+          color: shareOpen ? "#FFFFFF" : theme.text.primary,
+          fontSize: 13,
+          fontWeight: 800,
+          cursor: "pointer",
+        }}
+      >
+        Share Mix
+      </button>
+      <ShareMixPanel open={shareOpen} onClose={() => setShareOpen(false)} buildState={buildShareState} onApply={applySharedMix} />
+    </div>
+  );
+
+  const shareSnapshot = buildShareState("");
+
   if (sidewaysMode) {
     return (
       <div
@@ -6259,6 +6501,100 @@ export default function App() {
   return (
     <Page title="Playable Mbira" width="wide">
       <div style={{ width: "100%", maxWidth: "100%", boxSizing: "border-box" }}>
+      <div
+        hidden
+        data-testid="mix-snapshot"
+        data-song={shareSnapshot.slots[0].song}
+        data-tuning={shareSnapshot.slots[0].tuning}
+        data-root={shareSnapshot.slots[0].root}
+        data-bpm={shareSnapshot.bpm}
+        data-mode={shareSnapshot.mode}
+        data-voice1={shareSnapshot.slots[0].voice}
+        data-m1-vol={shareSnapshot.slots[0].volume}
+        data-m2-on={shareSnapshot.slots[1].enabled ? "1" : "0"}
+        data-m2-vol={shareSnapshot.slots[1].volume}
+        data-m2-voice={shareSnapshot.slots[1].voice}
+        data-m2-song={shareSnapshot.slots[1].linked ? shareSnapshot.slots[0].song : shareSnapshot.slots[1].song}
+        data-m3-on={shareSnapshot.slots[2].enabled ? "1" : "0"}
+        data-m3-voice={shareSnapshot.slots[2].voice}
+        data-m4-on={shareSnapshot.slots[3].enabled ? "1" : "0"}
+        data-m4-voice={shareSnapshot.slots[3].voice}
+        data-m5-on={shareSnapshot.slots[4].enabled ? "1" : "0"}
+        data-m5-voice={shareSnapshot.slots[4].voice}
+        data-m6-on={shareSnapshot.slots[5].enabled ? "1" : "0"}
+        data-m6-voice={shareSnapshot.slots[5].voice}
+        data-hosho={shareSnapshot.hosho.on ? "1" : "0"}
+        data-hosho-vol={shareSnapshot.hosho.volume}
+        data-hosho-pattern={shareSnapshot.hosho.pattern}
+        data-hz={shareSnapshot.referenceHz}
+      />
+      {sharedBanner ? (
+        <div
+          data-testid="shared-mix-banner"
+          role="status"
+          style={{
+            display: "flex",
+            alignItems: "center",
+            gap: 8,
+            minHeight: 44,
+            marginBottom: 10,
+            padding: "8px 12px",
+            borderRadius: 10,
+            background: theme.bg.elevated,
+            border: "1px solid #F59E0B",
+            color: theme.text.primary,
+          }}
+        >
+          <span
+            style={{
+              flex: 1,
+              minWidth: 0,
+              fontSize: 13,
+              fontWeight: 800,
+              whiteSpace: "nowrap",
+              overflow: "hidden",
+              textOverflow: "ellipsis",
+            }}
+          >
+            Loaded shared mix: {sharedBanner} — Tap Play
+          </span>
+          <button
+            type="button"
+            data-testid="shared-mix-play"
+            onClick={togglePlaySong}
+            style={{
+              minHeight: 32,
+              padding: "6px 12px",
+              borderRadius: 8,
+              border: "none",
+              background: "#16A34A",
+              color: "#FFFFFF",
+              fontSize: 12.5,
+              fontWeight: 800,
+              cursor: "pointer",
+            }}
+          >
+            Play
+          </button>
+          <button
+            type="button"
+            aria-label="Dismiss shared mix banner"
+            onClick={() => setSharedBanner(null)}
+            style={{
+              minWidth: 32,
+              minHeight: 32,
+              borderRadius: 8,
+              border: `1px solid ${theme.border.strong}`,
+              background: theme.bg.subtle,
+              color: theme.text.primary,
+              fontWeight: 800,
+              cursor: "pointer",
+            }}
+          >
+            ✕
+          </button>
+        </div>
+      ) : null}
       {/* Clean top-level Mode Switcher: Solo Player Mode vs Teacher & Mixing Station */}
       <div
         style={{
@@ -6383,8 +6719,9 @@ export default function App() {
               border: `1px solid ${theme.border.subtle}`,
             }}
           >
-            <div style={{ gridColumn: "1 / -1", display: "flex", justifyContent: "flex-start" }}>
+            <div style={{ gridColumn: "1 / -1", display: "flex", justifyContent: "flex-start", gap: 8, flexWrap: "wrap" }}>
               {renderMixHistoryButtons()}
+              {renderShareMix()}
             </div>
             <Select
               label="Mbira Tuning"
@@ -6611,7 +6948,7 @@ export default function App() {
             >
               − Slower
             </button>
-            <span style={{ minWidth: 56, textAlign: "center" }}>{demoBpm} BPM</span>
+            <span data-testid="bpm-readout" style={{ minWidth: 56, textAlign: "center" }}>{demoBpm} BPM</span>
             <button
               type="button"
               onClick={() => setDemoBpm((b) => Math.min(180, b + 10))}
@@ -6629,6 +6966,7 @@ export default function App() {
               + Faster
             </button>
           </div>
+          {renderShareMix()}
           <button
             type="button"
             onClick={cycleLoudness}
@@ -8628,6 +8966,8 @@ export default function App() {
               <button
                 key={s.id}
                 type="button"
+                data-song-id={s.id}
+                aria-pressed={songId === s.id}
                 onClick={() => handleSongChange(s.id)}
                 style={{
                   padding: "5px 9px",
@@ -8723,6 +9063,7 @@ export default function App() {
             </button>
             <button
               type="button"
+              data-testid="hosho-toggle"
               onClick={() => setHoshoOn((h) => !h)}
               style={{
                 padding: "5px 10px",
