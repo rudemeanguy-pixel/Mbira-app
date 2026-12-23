@@ -42,6 +42,8 @@ const SONGS = [
   "shumbayemukwasha",
   "guruswa",
   "nhemamusasayepasi",
+  "marehwarehwa_style",
+  "mawungira_enharira",
 ] as const;
 
 const TUNINGS = [
@@ -325,7 +327,7 @@ export function sanitizeMixShareState(input: unknown): MixShareState {
   const focus = clampInt(rec.focus, defaults.focus, 1, 10);
   return {
     title: sanitizeTitle(rec.title),
-    bpm: clampInt(rec.bpm, defaults.bpm, 40, 180),
+    bpm: clampInt(rec.bpm, defaults.bpm, 40, 200),
     mode: pickEnum(rec.mode, MODES, defaults.mode),
     partMode: pickEnum(rec.partMode, PART_MODES, defaults.partMode),
     stage: pickEnum(rec.stage, STAGES, defaults.stage),

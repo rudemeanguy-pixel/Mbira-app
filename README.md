@@ -115,7 +115,9 @@ Playable Mbira, Njari, and Nyunga Nyunga embed ten CC0 studio Mbira dzaVadzimu r
 
 These recordings come from the **Versilian Community Sample Library (VCSL)**, instrument set *Mbira dzaVadzimu Nyamaropa, Zimbabwe, Low B* — real single-key studio plucks, released as **CC0**. See `public/samples/manifest.json` for per-sample source URLs.
 
-The optional guitar accompaniment (v5.3 candidate, Karigamombe, off by default) uses FreePats **Electric Guitar FSBS (clean)** and **Spanish classical guitar** samples, released as **CC0**. See `public/samples/guitar/CREDITS.txt`. The guitar parts are original parts written in the style of Thomas Mapfumo and Oliver Mtukudzi, not transcriptions. Guitar samples load only when a guitar is switched on.
+The optional guitar accompaniment (Karigamombe, off by default) uses FreePats **Electric Guitar FSBS (clean)** and **Spanish classical guitar** samples, released as **CC0**. See `public/samples/guitar/CREDITS.txt`. The guitar parts are original parts written in the style of Thomas Mapfumo and Oliver Mtukudzi, not transcriptions. Guitar samples load only when a guitar is switched on.
+
+Playable Mbira also has a separate studied-song box, and the same two pieces are in the main song list. **Marehwarehwa style** is an original mbira, hosho and guitar part in that style, not a transcription of the recording. Mbira and hosho play first; both guitars stay off until switched on in the studied-song box. **Mawungira Enharira (2007 video, title unknown)** is a best-effort reconstruction by ear of an unidentified song, with two mbira parts and hosho and no guitars. Credits and the recording links are shown with each piece.
 
 ## Research notes
 

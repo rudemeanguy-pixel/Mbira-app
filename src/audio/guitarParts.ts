@@ -592,6 +592,13 @@ function pickSample(bank: LoadedSample[], targetHz: number): LoadedSample {
   return best;
 }
 
+export interface GuitarPatternSet {
+  electricVoice1: number[][];
+  electricVoice2: number[][];
+  electricVoice2Fuller?: number[][];
+  acoustic: number[][];
+}
+
 export interface GuitarMixOptions {
   settings: GuitarSettings;
   /** Pitch of a scale degree / octave in Mbira 1's tuning, key and reference pitch. */
@@ -600,6 +607,8 @@ export interface GuitarMixOptions {
   stepSec: number;
   /** High Lines is on in the orchestra: thin Guitar 2 so it does not mask the high-line players. */
   highLinesOn?: boolean;
+  /** Optional song-specific parts. Karigamombe keeps GUITAR_PATTERNS when this is omitted. */
+  patterns?: GuitarPatternSet;
 }
 
 export interface GuitarMixReport {
@@ -712,6 +721,7 @@ export function* mixGuitarsIntoLoopGen(
   };
 
   const s = o.settings;
+  const patterns = o.patterns ?? GUITAR_PATTERNS;
   const cycleSteps = 48;
   const loopSteps = Math.round(frames / (o.stepSec * sr));
   const repeats = loopSteps >= cycleSteps && loopSteps % cycleSteps === 0 ? loopSteps / cycleSteps : 1;
@@ -723,7 +733,7 @@ export function* mixGuitarsIntoLoopGen(
     const evs2: PartEvent[] = [];
     const thin = !!o.highLinesOn;
     for (let r = 0; r < repeats; r++) {
-      for (const e of GUITAR_PATTERNS.electricVoice1) {
+      for (const e of patterns.electricVoice1) {
         const hz = o.pitchHz(e[1], e[2]);
         evs1.push({
           pulse: e[0] + r * cycleSteps,
@@ -735,7 +745,7 @@ export function* mixGuitarsIntoLoopGen(
       }
       // A slightly fuller answer on every 4th cycle, only when the loop holds whole groups of 4 cycles.
       const fuller = repeats % 4 === 0 && r % 4 === 3;
-      for (const e of GUITAR_PATTERNS.electricVoice2) {
+      for (const e of patterns.electricVoice2) {
         const top = e[2] >= 3;
         if (thin && top) continue; // keep Guitar 2 out of the high-line register
         const hz = o.pitchHz(e[1], e[2]);
@@ -748,7 +758,7 @@ export function* mixGuitarsIntoLoopGen(
         });
       }
       if (fuller && !thin) {
-        for (const e of GUITAR_PATTERNS.electricVoice2Fuller) {
+        for (const e of patterns.electricVoice2Fuller ?? []) {
           const hz = o.pitchHz(e[1], e[2]);
           evs2.push({
             pulse: e[0] + r * cycleSteps,
@@ -768,7 +778,7 @@ export function* mixGuitarsIntoLoopGen(
     const bank = bankCache.acoustic;
     const evs: PartEvent[] = [];
     for (let r = 0; r < repeats; r++) {
-      for (const e of GUITAR_PATTERNS.acoustic) {
+      for (const e of patterns.acoustic) {
         const hz = o.pitchHz(e[1], e[2]);
         const thumb = e[4] === 1;
         evs.push({

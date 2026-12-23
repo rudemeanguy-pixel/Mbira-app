@@ -175,7 +175,7 @@ check("unknown values still keep the valid voice", illegalSong.state.slots[0].vo
 check("volume is clamped", illegalSong.state.slots[0].volume === 400);
 
 const bpmOnly = decodeMixShare(encodeMixShare({ bpm: 999, referenceHz: 400, hosho: { pattern: "nope", volume: -5 } }));
-check("bpm and pitch clamp", bpmOnly.ok && bpmOnly.state.bpm === 180 && bpmOnly.state.referenceHz === 428);
+check("bpm and pitch clamp", bpmOnly.ok && bpmOnly.state.bpm === 200 && bpmOnly.state.referenceHz === 428);
 check("bad hosho pattern falls back and volume clamps", bpmOnly.state.hosho.pattern === "classic" && bpmOnly.state.hosho.volume === 0);
 
 function bytesOf(json: string): string {

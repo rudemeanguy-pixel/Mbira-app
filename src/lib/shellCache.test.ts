@@ -19,9 +19,9 @@ function check(name: string, cond: boolean): void {
   }
 }
 
-check("package.json version is 5.3.1", pkg.version === "5.3.1");
-check("in-app version matches package.json", APP_VERSION === pkg.version && APP_VERSION_LABEL === "v5.3");
-check("service worker cache is v5.3.1", sw.includes('const CACHE = "mbira-app-v5.3.1";'));
+check("package.json version is 5.4.0", pkg.version === "5.4.0");
+check("in-app version matches package.json", APP_VERSION === pkg.version && APP_VERSION_LABEL === "v5.4");
+check("service worker cache is v5.4.0", sw.includes('const CACHE = "mbira-app-v5.4.0";'));
 check("service worker skipWaiting", sw.includes("self.skipWaiting()"));
 check("service worker clients.claim", sw.includes("self.clients.claim()"));
 check("activate deletes old caches", /caches\.delete\(/.test(sw) && sw.includes("key !== CACHE"));
