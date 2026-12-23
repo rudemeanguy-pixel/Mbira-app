@@ -133,7 +133,7 @@ export function guitarStateKey(s: GuitarSettings, available: boolean): string {
   return "|g:" + e + "," + a;
 }
 
-// Previous electric pattern (v5.3 candidate before the Marehwarehwa-study rewrite), kept so it can be restored.
+// Previous electric pattern (v5.3 candidate before the chimurenga guitar rewrite), kept so it can be restored.
 export const GUITAR_PATTERNS_ELECTRIC_PREVIOUS = {
   electricVoice1: [
     [0.5, 0, 1, 0.9, 0],
@@ -242,7 +242,7 @@ export const GUITAR_PATTERNS: {
   electricVoice2Fuller: number[][];
   acoustic: number[][];
 } = {
-  // v5.3 rewrite after the Marehwarehwa study (study Section 8): Guitar 1 = right, tight palm-muted
+  // v5.3 chimurenga rewrite: Guitar 1 = right, tight palm-muted
   // ostinato on off-beat half pulses, low-mid/mid register, same shape on every chord. Guitar 2 = left,
   // sparse higher answering line with space, landing answers late in each 12-pulse bar.
   // Original notes written for Karigamombe's own chords (1 3 5 | 1 3 6 | 1 4 6 | 2 4 6).
@@ -680,7 +680,7 @@ export function* mixGuitarsIntoLoopGen(
     }
   };
 
-  // Guitar 1 right (+0.28), Guitar 2 left (-0.30), like the stereo layout in the Marehwarehwa study.
+  // Guitar 1 right (+0.28), Guitar 2 left (-0.30).
   // The pair together is normalised to the same bed-relative level the single electric part had.
   const renderElectricPair = function* (evs1: PartEvent[], evs2: PartEvent[], level: number) {
     const make = function* (events: PartEvent[], pan: number, gain: number) {

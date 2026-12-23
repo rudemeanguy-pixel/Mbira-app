@@ -1,8 +1,5 @@
-import { PercentSlider } from "./PercentSlider";
 import {
-  STUDIED_GUITAR_DEFAULT_VOLUME,
   STUDIED_SONGS,
-  type StudiedGuitarSettings,
   type StudiedSong,
 } from "../audio/studiedSongs";
 
@@ -17,36 +14,20 @@ export function StudiedSongBox({
   song,
   playing,
   loading,
-  guitars,
   loadError,
   onSelect,
   onPlay,
   onStop,
-  onGuitars,
 }: {
   theme: ThemeLike;
   song: StudiedSong;
   playing: boolean;
   loading: boolean;
-  guitars: StudiedGuitarSettings;
   loadError: boolean;
   onSelect: (id: string) => void;
   onPlay: () => void;
   onStop: () => void;
-  onGuitars: (next: Partial<StudiedGuitarSettings>) => void;
 }) {
-  const switchBtn = (on: boolean, color: string, border: string) =>
-    ({
-      position: "relative" as const,
-      width: 42,
-      height: 22,
-      borderRadius: 999,
-      border: "1px solid " + border,
-      background: on ? color : theme.bg.subtle,
-      cursor: "pointer",
-      padding: 0,
-    });
-
   return (
     <div
       data-studied-song-box="true"
@@ -112,111 +93,11 @@ export function StudiedSongBox({
       </div>
       <div style={{ gridColumn: "1 / -1", fontSize: 13, fontWeight: 800, color: theme.text.primary }}>{song.title}</div>
       <div data-studied-song-honesty="true" style={{ gridColumn: "1 / -1", fontSize: 12, color: theme.text.secondary }}>
-        {song.honesty}{" "}
-        {song.guitars
-          ? "The mbira is the focus: mbira and hosho play first. Both guitars stay off until you switch them on."
-          : "Two mbira parts and hosho. This entry has no guitar parts."}
+        {song.honesty} Two mbira parts and hosho. This entry has no guitar parts.
       </div>
-      {song.guitars && (
-      <>
-      <div
-        data-guitar-part="studied-electric"
-        style={{ display: "flex", flexDirection: "column", gap: 4 }}
-      >
-        <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", fontSize: 12, fontWeight: 700, gap: 6 }}>
-          <span style={{ color: "#F472B6" }}>Electric Guitar · chimurenga</span>
-          <div style={{ display: "flex", alignItems: "center", gap: 6 }}>
-            <span style={{ fontSize: 11, color: theme.text.secondary, minWidth: 32, textAlign: "right" }}>
-              {guitars.electricOn && guitars.electricVol > 0 ? guitars.electricVol + "%" : "Off"}
-            </span>
-            <button
-              type="button"
-              role="switch"
-              aria-checked={guitars.electricOn}
-              aria-label="Toggle studied song Electric Guitar · chimurenga"
-              onClick={() =>
-                onGuitars({
-                  electricOn: !guitars.electricOn,
-                  ...(!guitars.electricOn && guitars.electricVol === 0 ? { electricVol: STUDIED_GUITAR_DEFAULT_VOLUME } : {}),
-                })
-              }
-              style={switchBtn(guitars.electricOn, "#BE185D", "#F472B6")}
-            >
-              <span
-                style={{
-                  position: "absolute",
-                  top: 2,
-                  left: guitars.electricOn ? 22 : 2,
-                  width: 16,
-                  height: 16,
-                  borderRadius: "50%",
-                  background: "#FFFFFF",
-                  boxShadow: "0 1px 3px rgba(0,0,0,0.35)",
-                }}
-              />
-            </button>
-          </div>
-        </div>
-        <PercentSlider
-          aria-label="Studied song Electric Guitar · chimurenga volume"
-          min={0}
-          max={100}
-          step={5}
-          value={guitars.electricVol}
-          onChange={(next) => onGuitars({ electricVol: next })}
-          accentColor="#F472B6"
-        />
-      </div>
-      <div data-guitar-part="studied-acoustic" style={{ display: "flex", flexDirection: "column", gap: 4 }}>
-        <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", fontSize: 12, fontWeight: 700, gap: 6 }}>
-          <span style={{ color: "#FBBF24" }}>Acoustic Guitar · Tuku style</span>
-          <div style={{ display: "flex", alignItems: "center", gap: 6 }}>
-            <span style={{ fontSize: 11, color: theme.text.secondary, minWidth: 32, textAlign: "right" }}>
-              {guitars.acousticOn && guitars.acousticVol > 0 ? guitars.acousticVol + "%" : "Off"}
-            </span>
-            <button
-              type="button"
-              role="switch"
-              aria-checked={guitars.acousticOn}
-              aria-label="Toggle studied song Acoustic Guitar · Tuku style"
-              onClick={() =>
-                onGuitars({
-                  acousticOn: !guitars.acousticOn,
-                  ...(!guitars.acousticOn && guitars.acousticVol === 0 ? { acousticVol: STUDIED_GUITAR_DEFAULT_VOLUME } : {}),
-                })
-              }
-              style={switchBtn(guitars.acousticOn, "#B45309", "#FBBF24")}
-            >
-              <span
-                style={{
-                  position: "absolute",
-                  top: 2,
-                  left: guitars.acousticOn ? 22 : 2,
-                  width: 16,
-                  height: 16,
-                  borderRadius: "50%",
-                  background: "#FFFFFF",
-                  boxShadow: "0 1px 3px rgba(0,0,0,0.35)",
-                }}
-              />
-            </button>
-          </div>
-        </div>
-        <PercentSlider
-          aria-label="Studied song Acoustic Guitar · Tuku style volume"
-          min={0}
-          max={100}
-          step={5}
-          value={guitars.acousticVol}
-          onChange={(next) => onGuitars({ acousticVol: next })}
-          accentColor="#FBBF24"
-        />
-      </div>
-      </>
-      )}
       {loadError && (
         <div style={{ gridColumn: "1 / -1", fontSize: 11, color: theme.text.secondary }}>
-          Guitar sounds could not be loaded. The mbira plays without them.
+          The studied song could not be prepared. Try Play again.
         </div>
       )}
       <div data-studied-song-credit="true" style={{ gridColumn: "1 / -1", fontSize: 10, color: theme.text.secondary }}>

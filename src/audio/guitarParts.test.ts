@@ -80,7 +80,7 @@ clearGuitarSettings();
 const afterReset = loadGuitarSettings();
 check("Factory Reset clears guitar settings to off", !afterReset.electricOn && !afterReset.acousticOn && afterReset.electricVol === 70);
 
-// Marehwarehwa-study rewrite: Guitar 1 ostinato, Guitar 2 sparse answers, previous pattern kept
+// Chimurenga rewrite: Guitar 1 ostinato, Guitar 2 sparse answers, previous pattern kept
 {
   const g1 = GUITAR_PATTERNS.electricVoice1;
   const g2 = GUITAR_PATTERNS.electricVoice2;

@@ -28,7 +28,6 @@ import {
   bigGroupHighLinesActive,
 } from "../audio/highLineGroup";
 import {
-  MAREHWAREHWA_STYLE,
   MAWUNGIRA_ENHARIRA,
   STUDIED_SONGS,
   libraryBpmForSong,
@@ -36,10 +35,7 @@ import {
   clearStudiedSongStore,
   loadStudiedSongStore,
   saveStudiedSongStore,
-  studiedGuitarsActive,
-  studiedGuitarsFor,
   studiedSongById,
-  type StudiedGuitarSettings,
   type StudiedSongStore,
 } from "../audio/studiedSongs";
 import { StudiedSongBox } from "../components/StudiedSongBox";
@@ -553,7 +549,6 @@ type SongId =
   | "shumbayemukwasha"
   | "guruswa"
   | "nhemamusasayepasi"
-  | "marehwarehwa_style"
   | "mawungira_enharira";
 type PartMode = "kushaura" | "kutsinhira";
 
@@ -581,7 +576,6 @@ const SONG_LIST: Array<{ id: SongId; label: string; prog: string }> = [
   { id: "shumbayemukwasha", label: "Shumba Yemukwasha", prog: "P3" },
   { id: "guruswa", label: "Guruswa", prog: "P3" },
   { id: "nhemamusasayepasi", label: "Nhemamusasa Yepasi", prog: "P5" },
-  { id: "marehwarehwa_style", label: "Marehwarehwa style (inspired by Thomas Mapfumo)", prog: "Study" },
   { id: "mawungira_enharira", label: "Mawungira Enharira (2007 video, title unknown)", prog: "Study" },
 ];
 
@@ -648,7 +642,6 @@ const SONG_CHORDS: Record<SongId, ChordSlot[]> = {
   guruswa: makeProgressionChords([3, 5, 7, 3, 5, 1, 3, 6, 1, 4, 6, 1]), // Prog. 3
   nhemamusasayepasi: makeProgressionChords([5, 7, 2, 5, 7, 3, 5, 1, 3, 6, 1, 3]), // Prog. 5
   // Study entries play exact pulse patterns. These chord rows only satisfy the shared song table.
-  marehwarehwa_style: makeProgressionChords([1, 3, 6, 6, 4, 6, 1, 3, 5, 5, 3, 5]),
   mawungira_enharira: makeProgressionChords([1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1]),
 };
 
@@ -678,7 +671,6 @@ const SONG_STUDY_NOTES: Partial<Record<SongId, { tuning: string; masters: string
   guruswa: { tuning: "Nemakonde, Gandanga/Mavembe", masters: "Forward Kwenda", note: "Uses the Taireva structure" },
   nhemamusasayepasi: { tuning: "Nyamaropa", masters: "Muda Magaya", note: "Nhemamusasa Yekutanga / Yepasi variant" },
   mbavarira_mahealani: { tuning: "A Gandanga (measured from her recording)", masters: "Māhealani Uchiyama", note: "The Sky That Covers Us All (2013)" },
-  marehwarehwa_style: { tuning: "Nyamaropa D", masters: "Thomas Mapfumo & the Blacks Unlimited", note: "Original part in this style, not a transcription. Mbira and hosho; guitars stay in the studied-song box and off by default." },
   mawungira_enharira: { tuning: "Gandanga G", masters: "Mawungira Enharira", note: "Best-effort reconstruction by ear, title unknown. Two mbira parts and hosho, no guitars." },
 };
 
@@ -716,7 +708,7 @@ function compatibleSongsForPartner(
   const matches = SONG_LIST.filter(
     (s) =>
       (s.id !== "mbavarira_mahealani" || s1 === "mbavarira_mahealani") &&
-      ((s1 !== "marehwarehwa_style" && s1 !== "mawungira_enharira" && s.id !== "marehwarehwa_style" && s.id !== "mawungira_enharira") || s.id === s1) &&
+      ((s1 !== "mawungira_enharira" && s.id !== "mawungira_enharira") || s.id === s1) &&
       songsHarmonicallyMatch(s1, t1, r1, s.id, tP, rP)
   );
   if (matches.length > 0) return matches;
@@ -827,12 +819,6 @@ const EXACT_SONGS: Partial<Record<SongId, ExactSong>> = {
     kutsinhira: { label: "Bass Variation 1b / Full", pulses: [["L4"], ["B5", "R1", "R4"], ["B2"], ["R4"], ["L2", "R6"], ["B4"], ["B1", "R2"], ["R6"], ["L5"], ["B6", "R1"], ["B2", "R6"], [], ["L4"], ["B5"], ["L1"], [], ["L2", "R6"], [], ["B1", "R2"], ["R6"], ["L4"], ["B5", "R2"], ["B3", "R5"], [], ["L4"], ["B5", "R1", "R4"], ["B7"], ["R4"], ["L4", "R7"], [], ["B1", "R3"], ["R7"], ["L4"], ["B5", "R2"], ["B3", "R5"], [], ["L5"], ["B6", "R5"], ["B3"], ["R5"], ["L4", "R7"], [], ["B1", "R3"], ["R6"], ["L4"], ["B5", "R2"], ["B3", "R5"], []] },
     middle: { label: "Middle Variation 1a / Full", pulses: [["R1", "R4"], ["L4"], [], ["L4"], ["R1", "R4"], ["L2", "R2"], [], ["R2"], ["R1", "R4"], ["L5"], ["R2"], ["L5"], ["R1", "R4"], ["L4"], [], ["L4"], ["R1", "R4"], ["L2", "R2"], [], ["R2"], ["L3", "R5"], ["L4"], ["R5"], ["L4"], ["L3", "R4"], ["L4"], ["R4"], ["L4"], ["L3", "R5"], ["L4"], ["R4"], ["R3"], ["L3", "R2"], ["L6"], ["R2"], ["L6"], ["L3", "R5"], ["L5"], ["R5"], ["L5"], ["L3", "R5"], ["L4"], ["R4"], ["R3"], ["L4", "R2"], ["L6"], ["R2"], ["L6"]] }, // Middle Variation 1a / Full
     bass: { label: "Bass Variation 2b / Full", pulses: [["R1"], ["L4", "R7"], ["L4"], ["R7"], ["L2"], ["R6"], ["L1"], ["R2"], ["R1"], ["B6"], ["L5"], ["R6"], ["R1"], ["L4", "R7"], ["L4"], ["R7"], ["L2"], ["R7"], ["L1"], ["R2", "R7"], ["L3"], ["L1", "R6"], ["L3"], ["R5"], ["R1"], ["L4", "R7"], ["L4"], ["R7"], ["L3"], ["R7"], ["B7"], ["R7"], ["L3"], ["L1", "R6"], ["L3"], ["R5"], ["L5"], ["B6", "R5"], ["B6"], ["R5"], ["L3", "R5"], [], ["B7", "R4"], ["R3"], ["L3"], ["L1", "R2"], ["R2"], ["R2"]] }, // Bass Variation 2b / Full
-  },
-  marehwarehwa_style: {
-    source: MAREHWAREHWA_STYLE.credit.url,
-    credit: MAREHWAREHWA_STYLE.credit.text,
-    kushaura: { label: "Kushaura · original part, not a transcription", pulses: MAREHWAREHWA_STYLE.kushaura },
-    kutsinhira: { label: "Kutsinhira · original part, not a transcription", pulses: MAREHWAREHWA_STYLE.kutsinhira },
   },
   mawungira_enharira: {
     source: MAWUNGIRA_ENHARIRA.credit.url,
@@ -3814,19 +3800,13 @@ export default function App({ sharedPayload }: { sharedPayload?: string | null }
     }));
 
   const playStudiedSong = useCallback(async () => {
-    const song = studiedSongById(studiedSongIdRef.current) ?? MAREHWAREHWA_STYLE;
+    const song = studiedSongById(studiedSongIdRef.current) ?? MAWUNGIRA_ENHARIRA;
     const session = ++studiedSessionRef.current;
     stopSongAudio();
     setStudiedLoading(true);
     setStudiedLoadError(false);
     const tuningDef = TUNINGS.find((t) => t.id === song.tuningId) ?? TUNINGS[0];
-      const g = studiedGuitarsFor(studiedStoreRef.current, song.id);
-    const guitarSong = Boolean(song.guitars);
     try {
-      if (guitarSong && studiedGuitarsActive(g)) {
-        if (g.electricOn && g.electricVol > 0) await loadGuitarBank("electric");
-        if (g.acousticOn && g.acousticVol > 0) await loadGuitarBank("acoustic");
-      }
       if (session !== studiedSessionRef.current) return;
       const highOctave = song.kutsinhiraOctave ?? 0;
       const secondSteps = pulsesToSteps(song.kutsinhira, "Second mbira");
@@ -3875,30 +3855,7 @@ export default function App({ sharedPayload }: { sharedPayload?: string | null }
         () => session === studiedSessionRef.current
       );
       if (!built || session !== studiedSessionRef.current) return;
-      let url = built.url;
-      if (guitarSong && song.guitars && studiedGuitarsActive(g)) {
-        const mixed = await runLoopGenSliced(
-          mixGuitarsIntoLoopGen(built.pcm, {
-            settings: {
-              electricOn: g.electricOn,
-              electricVol: g.electricVol,
-              acousticOn: g.acousticOn,
-              acousticVol: g.acousticVol,
-            },
-            pitchHz: (degree, octave) => computeFrequency(tuningDef, song.root, degree, octave, song.traditionalCents).freq,
-            sampleRate: built.sampleRate,
-            stepSec: built.stepSec,
-            patterns: song.guitars,
-          }),
-          () => session === studiedSessionRef.current
-        );
-        if (!mixed || session !== studiedSessionRef.current) {
-          if (mixed) URL.revokeObjectURL(mixed.url);
-          return;
-        }
-        url = mixed.url;
-        URL.revokeObjectURL(built.url);
-      }
+      const url = built.url;
       if (studiedUrlRef.current) URL.revokeObjectURL(studiedUrlRef.current);
       studiedUrlRef.current = url;
       const audio = studiedAudioRef.current ?? new Audio();
@@ -3920,20 +3877,6 @@ export default function App({ sharedPayload }: { sharedPayload?: string | null }
       if (session === studiedSessionRef.current) setStudiedLoading(false);
     }
   }, [stopSongAudio]);
-
-  const updateStudiedGuitars = (next: Partial<StudiedGuitarSettings>) => {
-    const songIdNow = studiedSongIdRef.current;
-    const current = studiedGuitarsFor(studiedStoreRef.current, songIdNow);
-    const merged = { ...current, ...next };
-    const store: StudiedSongStore = {
-      selectedId: songIdNow,
-      guitars: { ...studiedStoreRef.current.guitars, [songIdNow]: merged },
-    };
-    studiedStoreRef.current = store;
-    setStudiedStore(store);
-    saveStudiedSongStore(store);
-    if (studiedPlaying || studiedLoading) void playStudiedSong();
-  };
 
   useEffect(() => {
     return () => {
@@ -9261,15 +9204,14 @@ export default function App({ sharedPayload }: { sharedPayload?: string | null }
               </div>
             )}
             <div style={{ gridColumn: "1 / -1", fontSize: 10, color: theme.text.secondary }}>
-              Chimurenga electric: two original guitars (right palm-muted ostinato, left answering line) after the Marehwarehwa guitar roles, written for Karigamombe. Acoustic: Tuku style. Guitar sounds: FreePats (CC0).
+              Chimurenga electric: two original guitars (right palm-muted ostinato, left answering line), written for Karigamombe. Acoustic: Tuku style. Guitar sounds: FreePats (CC0).
             </div>
           </div>
           <StudiedSongBox
             theme={theme}
-            song={studiedSongById(studiedSongId) ?? MAREHWAREHWA_STYLE}
+            song={studiedSongById(studiedSongId) ?? MAWUNGIRA_ENHARIRA}
             playing={studiedPlaying}
             loading={studiedLoading}
-            guitars={studiedGuitarsFor(studiedStore, studiedSongId)}
             loadError={studiedLoadError}
             onSelect={(id) => {
               if (!STUDIED_SONGS.some((s) => s.id === id)) return;
@@ -9284,7 +9226,6 @@ export default function App({ sharedPayload }: { sharedPayload?: string | null }
               void playStudiedSong();
             }}
             onStop={stopStudiedSong}
-            onGuitars={updateStudiedGuitars}
           />
           {/* Variations tab: flavors of the selected song, locked to its 48-pulse chord core */}
           <div
