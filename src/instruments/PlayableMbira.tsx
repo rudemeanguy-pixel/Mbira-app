@@ -29,7 +29,10 @@ import {
 } from "../audio/highLineGroup";
 import {
   MAREHWAREHWA_STYLE,
+  MAWUNGIRA_ENHARIRA,
   STUDIED_SONGS,
+  libraryBpmForSong,
+  studiedSongByLibraryId,
   clearStudiedSongStore,
   loadStudiedSongStore,
   saveStudiedSongStore,
@@ -549,7 +552,9 @@ type SongId =
   | "karimugomba"
   | "shumbayemukwasha"
   | "guruswa"
-  | "nhemamusasayepasi";
+  | "nhemamusasayepasi"
+  | "marehwarehwa_style"
+  | "mawungira_enharira";
 type PartMode = "kushaura" | "kutsinhira";
 
 const SONG_LIST: Array<{ id: SongId; label: string; prog: string }> = [
@@ -576,6 +581,8 @@ const SONG_LIST: Array<{ id: SongId; label: string; prog: string }> = [
   { id: "shumbayemukwasha", label: "Shumba Yemukwasha", prog: "P3" },
   { id: "guruswa", label: "Guruswa", prog: "P3" },
   { id: "nhemamusasayepasi", label: "Nhemamusasa Yepasi", prog: "P5" },
+  { id: "marehwarehwa_style", label: "Marehwarehwa style (inspired by Thomas Mapfumo)", prog: "Study" },
+  { id: "mawungira_enharira", label: "Mawungira Enharira (2007 video, title unknown)", prog: "Study" },
 ];
 
 const DEGREE_COLORS = [
@@ -640,6 +647,9 @@ const SONG_CHORDS: Record<SongId, ChordSlot[]> = {
   shumbayemukwasha: makeProgressionChords([3, 5, 7, 3, 5, 1, 3, 6, 1, 4, 6, 1]), // Prog. 3
   guruswa: makeProgressionChords([3, 5, 7, 3, 5, 1, 3, 6, 1, 4, 6, 1]), // Prog. 3
   nhemamusasayepasi: makeProgressionChords([5, 7, 2, 5, 7, 3, 5, 1, 3, 6, 1, 3]), // Prog. 5
+  // Study entries play exact pulse patterns. These chord rows only satisfy the shared song table.
+  marehwarehwa_style: makeProgressionChords([1, 3, 6, 6, 4, 6, 1, 3, 5, 5, 3, 5]),
+  mawungira_enharira: makeProgressionChords([1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1]),
 };
 
 // Personal study reference only: masters whose lesson versions of each song are listed on the
@@ -668,6 +678,8 @@ const SONG_STUDY_NOTES: Partial<Record<SongId, { tuning: string; masters: string
   guruswa: { tuning: "Nemakonde, Gandanga/Mavembe", masters: "Forward Kwenda", note: "Uses the Taireva structure" },
   nhemamusasayepasi: { tuning: "Nyamaropa", masters: "Muda Magaya", note: "Nhemamusasa Yekutanga / Yepasi variant" },
   mbavarira_mahealani: { tuning: "A Gandanga (measured from her recording)", masters: "Māhealani Uchiyama", note: "The Sky That Covers Us All (2013)" },
+  marehwarehwa_style: { tuning: "Nyamaropa D", masters: "Thomas Mapfumo & the Blacks Unlimited", note: "Original part in this style, not a transcription. Mbira and hosho; guitars stay in the studied-song box and off by default." },
+  mawungira_enharira: { tuning: "Gandanga G", masters: "Mawungira Enharira", note: "Best-effort reconstruction by ear, title unknown. Two mbira parts and hosho, no guitars." },
 };
 
 
@@ -704,6 +716,7 @@ function compatibleSongsForPartner(
   const matches = SONG_LIST.filter(
     (s) =>
       (s.id !== "mbavarira_mahealani" || s1 === "mbavarira_mahealani") &&
+      ((s1 !== "marehwarehwa_style" && s1 !== "mawungira_enharira" && s.id !== "marehwarehwa_style" && s.id !== "mawungira_enharira") || s.id === s1) &&
       songsHarmonicallyMatch(s1, t1, r1, s.id, tP, rP)
   );
   if (matches.length > 0) return matches;
@@ -814,6 +827,18 @@ const EXACT_SONGS: Partial<Record<SongId, ExactSong>> = {
     kutsinhira: { label: "Bass Variation 1b / Full", pulses: [["L4"], ["B5", "R1", "R4"], ["B2"], ["R4"], ["L2", "R6"], ["B4"], ["B1", "R2"], ["R6"], ["L5"], ["B6", "R1"], ["B2", "R6"], [], ["L4"], ["B5"], ["L1"], [], ["L2", "R6"], [], ["B1", "R2"], ["R6"], ["L4"], ["B5", "R2"], ["B3", "R5"], [], ["L4"], ["B5", "R1", "R4"], ["B7"], ["R4"], ["L4", "R7"], [], ["B1", "R3"], ["R7"], ["L4"], ["B5", "R2"], ["B3", "R5"], [], ["L5"], ["B6", "R5"], ["B3"], ["R5"], ["L4", "R7"], [], ["B1", "R3"], ["R6"], ["L4"], ["B5", "R2"], ["B3", "R5"], []] },
     middle: { label: "Middle Variation 1a / Full", pulses: [["R1", "R4"], ["L4"], [], ["L4"], ["R1", "R4"], ["L2", "R2"], [], ["R2"], ["R1", "R4"], ["L5"], ["R2"], ["L5"], ["R1", "R4"], ["L4"], [], ["L4"], ["R1", "R4"], ["L2", "R2"], [], ["R2"], ["L3", "R5"], ["L4"], ["R5"], ["L4"], ["L3", "R4"], ["L4"], ["R4"], ["L4"], ["L3", "R5"], ["L4"], ["R4"], ["R3"], ["L3", "R2"], ["L6"], ["R2"], ["L6"], ["L3", "R5"], ["L5"], ["R5"], ["L5"], ["L3", "R5"], ["L4"], ["R4"], ["R3"], ["L4", "R2"], ["L6"], ["R2"], ["L6"]] }, // Middle Variation 1a / Full
     bass: { label: "Bass Variation 2b / Full", pulses: [["R1"], ["L4", "R7"], ["L4"], ["R7"], ["L2"], ["R6"], ["L1"], ["R2"], ["R1"], ["B6"], ["L5"], ["R6"], ["R1"], ["L4", "R7"], ["L4"], ["R7"], ["L2"], ["R7"], ["L1"], ["R2", "R7"], ["L3"], ["L1", "R6"], ["L3"], ["R5"], ["R1"], ["L4", "R7"], ["L4"], ["R7"], ["L3"], ["R7"], ["B7"], ["R7"], ["L3"], ["L1", "R6"], ["L3"], ["R5"], ["L5"], ["B6", "R5"], ["B6"], ["R5"], ["L3", "R5"], [], ["B7", "R4"], ["R3"], ["L3"], ["L1", "R2"], ["R2"], ["R2"]] }, // Bass Variation 2b / Full
+  },
+  marehwarehwa_style: {
+    source: MAREHWAREHWA_STYLE.credit.url,
+    credit: MAREHWAREHWA_STYLE.credit.text,
+    kushaura: { label: "Kushaura · original part, not a transcription", pulses: MAREHWAREHWA_STYLE.kushaura },
+    kutsinhira: { label: "Kutsinhira · original part, not a transcription", pulses: MAREHWAREHWA_STYLE.kutsinhira },
+  },
+  mawungira_enharira: {
+    source: MAWUNGIRA_ENHARIRA.credit.url,
+    credit: MAWUNGIRA_ENHARIRA.credit.text,
+    kushaura: { label: "Middle part · best-effort reconstruction by ear", pulses: MAWUNGIRA_ENHARIRA.kushaura },
+    kutsinhira: { label: "High part · best-effort reconstruction by ear", pulses: MAWUNGIRA_ENHARIRA.kutsinhira },
   },
 };
 
@@ -2013,7 +2038,8 @@ function* buildSongLoopWavUrlGen(
   kutsinhiraOffsetSteps: number = 0.5,
   pans: { p1: number; p2: number } = { p1: DEFAULT_PANS[1], p2: DEFAULT_PANS[2] },
   clarity: number = DEFAULT_CLARITY,
-  hoshoBuzz: boolean = true
+  hoshoBuzz: boolean = true,
+  kutsinhiraOctave: number = 0
 ): LoopGen<SongLoopBuild> {
   const maybeYield = createSampleYielder();
   const sampleRate = 22050;
@@ -2140,7 +2166,7 @@ function* buildSongLoopWavUrlGen(
   };
 
   yield* renderTrack(kushauraSteps, tuning1, rootPitch1, voices.v1, mixLevels.kushaura, 0, 0, 0, pans.p1);
-  yield* renderTrack(kutsinhiraSteps, tuning2, rootPitch2, voices.v2, mixLevels.kutsinhira, kutsinhiraOffsetSteps, 4, 0, pans.p2);
+  yield* renderTrack(kutsinhiraSteps, tuning2, rootPitch2, voices.v2, mixLevels.kutsinhira, kutsinhiraOffsetSteps, 4, kutsinhiraOctave, pans.p2);
   for (const tr of extraTracks) {
     yield* renderTrack(tr.steps, tr.tuning, tr.root, tr.voice, tr.level, tr.offsetSteps, tr.detuneCents, tr.octaveShift, tr.pan ?? 0);
   }
@@ -2946,7 +2972,7 @@ function sanitizeMbiraMix(raw: unknown): MixSongSnapshot {
     traditionalCents: asBoolean(rec.traditionalCents, fallback.traditionalCents),
     layout: asEnum(rec.layout, ["9", "22"] as const, fallback.layout),
     extraBassPref: asEnum(rec.extraBassPref, ["auto", "on", "off"] as const, fallback.extraBassPref),
-    demoBpm: asNumber(rec.demoBpm, fallback.demoBpm, 40, 180),
+    demoBpm: asNumber(rec.demoBpm, fallback.demoBpm, 40, 200),
     partMode: asEnum(rec.partMode, ["kushaura", "kutsinhira"] as const, fallback.partMode),
     part1: sanitizeMbiraPart(rec.part1, fallback.part1),
     part2: sanitizeMbiraPart(rec.part2, fallback.part2),
@@ -4091,6 +4117,27 @@ export default function App({ sharedPayload }: { sharedPayload?: string | null }
           setRootPitch2("A");
         }
       }
+      const studied = studiedSongByLibraryId(nextSong);
+      if (studied) {
+        setTuningId(studied.tuningId);
+        setRootPitch(studied.root);
+        setTraditionalCents(studied.traditionalCents);
+        setDemoBpm(studied.bpm);
+        setLayout("22");
+        if (linkSong2) {
+          setTuning2Id(studied.tuningId);
+          setRootPitch2(studied.root);
+        }
+        setKutsinhiraVol((v) => (v <= 0 ? 85 : v));
+        setHoshoOn(true);
+        setHoshoVol((v) => (v <= 0 ? 70 : v));
+        const boxId = studied.id;
+        setStudiedSongId(boxId);
+        const store = { ...studiedStoreRef.current, selectedId: boxId };
+        studiedStoreRef.current = store;
+        setStudiedStore(store);
+        saveStudiedSongStore(store);
+      }
       setLessonStepIdx(0);
     },
     [stopSongAudio, linkSong2]
@@ -4768,7 +4815,7 @@ export default function App({ sharedPayload }: { sharedPayload?: string | null }
         rootPitch2
       );
       if (kushSteps.length === 0) return;
-      const baseBpm = 105;
+      const baseBpm = libraryBpmForSong(songId) ?? 105;
       const built = buildSongLoopWavUrl(
         kushSteps,
         kutsSteps,
@@ -4792,7 +4839,8 @@ export default function App({ sharedPayload }: { sharedPayload?: string | null }
         isExactSong(effSong2) ? 0 : 0.5,
         { p1: pansRef.current[1], p2: pansRef.current[2] },
         clarityRef.current,
-        hoshoBuzzOn
+        hoshoBuzzOn,
+        effSong2 === "mawungira_enharira" ? 1 : 0
       );
       if (
         preparedSongRef.current?.url &&
@@ -4976,7 +5024,7 @@ export default function App({ sharedPayload }: { sharedPayload?: string | null }
           r2
         );
         if (kushSteps.length === 0) return;
-        baseBpm = 105;
+        baseBpm = libraryBpmForSong(songId) ?? 105;
         const loopArgs: Parameters<typeof buildSongLoopWavUrlGen> = [
           kushSteps,
           kutsSteps,
@@ -5001,6 +5049,7 @@ export default function App({ sharedPayload }: { sharedPayload?: string | null }
           { p1: pansRef.current[1], p2: pansRef.current[2] },
           clarityRef.current,
           hoshoBuzzOnRef.current,
+          s2 === "mawungira_enharira" ? 1 : 0,
         ];
         const alive = () => playSession === playSessionRef.current && demoPlayingRef.current;
         if (rebuildInBackground()) {
@@ -7023,7 +7072,7 @@ export default function App({ sharedPayload }: { sharedPayload?: string | null }
               <button
                 type="button"
                 aria-label="Faster"
-                onClick={() => setDemoBpm((b) => Math.min(180, b + 10))}
+                onClick={() => setDemoBpm((b) => Math.min(200, b + 10))}
                 style={{
                   padding: "2px 8px",
                   borderRadius: 999,
@@ -7742,7 +7791,7 @@ export default function App({ sharedPayload }: { sharedPayload?: string | null }
             <span data-testid="bpm-readout" style={{ minWidth: 56, textAlign: "center" }}>{demoBpm} BPM</span>
             <button
               type="button"
-              onClick={() => setDemoBpm((b) => Math.min(180, b + 10))}
+              onClick={() => setDemoBpm((b) => Math.min(200, b + 10))}
               style={{
                 padding: "6px 10px",
                 borderRadius: 7,
@@ -10113,7 +10162,7 @@ export default function App({ sharedPayload }: { sharedPayload?: string | null }
               <input
                 type="range"
                 min={40}
-                max={180}
+                max={200}
                 step={5}
                 value={demoBpm}
                 onChange={(e) => setDemoBpm(Number(e.target.value))}
@@ -10121,7 +10170,7 @@ export default function App({ sharedPayload }: { sharedPayload?: string | null }
               />
               <button
                 type="button"
-                onClick={() => setDemoBpm((b) => Math.min(180, b + 10))}
+                onClick={() => setDemoBpm((b) => Math.min(200, b + 10))}
                 style={{
                   padding: "2px 8px",
                   borderRadius: 6,
@@ -10150,6 +10199,28 @@ export default function App({ sharedPayload }: { sharedPayload?: string | null }
               {SONG_LIST.find((x) => x.id === songId)?.prog ?? ""} · lesson tuning{" "}
               {SONG_STUDY_NOTES[songId]?.tuning} · masters: {SONG_STUDY_NOTES[songId]?.masters}
               {SONG_STUDY_NOTES[songId]?.note ? " · " + SONG_STUDY_NOTES[songId]?.note : ""}
+            </div>
+          )}
+          {studiedSongByLibraryId(songId) && (
+            <div
+              data-library-study-credit="true"
+              style={{
+                fontSize: 11,
+                color: theme.text.secondary,
+                margin: "-4px 0 10px 2px",
+                lineHeight: 1.4,
+              }}
+            >
+              {studiedSongByLibraryId(songId)?.honesty}{" "}
+              {studiedSongByLibraryId(songId)?.credit.text}{" "}
+              <a
+                href={studiedSongByLibraryId(songId)?.credit.url}
+                target="_blank"
+                rel="noreferrer"
+                style={{ color: theme.text.primary }}
+              >
+                {studiedSongByLibraryId(songId)?.credit.linkLabel}
+              </a>
             </div>
           )}
           <div style={{ display: "inline-flex", alignItems: "center", gap: 6 }}>

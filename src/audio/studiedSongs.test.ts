@@ -36,8 +36,10 @@ check("Marehwarehwa kushaura keys are valid", pulsesAreValid(MAREHWAREHWA_STYLE.
 check("Marehwarehwa kutsinhira keys are valid", pulsesAreValid(MAREHWAREHWA_STYLE.kutsinhira));
 check("studied guitars factory is off", STUDIED_GUITAR_FACTORY.electricOn === false && STUDIED_GUITAR_FACTORY.acousticOn === false);
 check("studied guitar store starts silent", !studiedGuitarsActive(studiedGuitarsFor(factoryStudiedSongStore(), MAREHWAREHWA_STYLE.id)));
-check("Marehwarehwa is not in SONG_LIST", !songList.includes("marehwarehwa") && !songList.includes(MAREHWAREHWA_STYLE.id));
+check("Marehwarehwa is in SONG_LIST", songList.includes('id: "marehwarehwa_style"') && songList.includes("not a transcription") === false);
+check("Marehwarehwa library label names the style", songList.includes("Marehwarehwa style (inspired by Thomas Mapfumo)"));
 check("Marehwarehwa stays in its own box", MAREHWAREHWA_STYLE.placement === "box");
+check("Marehwarehwa library id matches the song list", MAREHWAREHWA_STYLE.libraryId === "marehwarehwa_style");
 check("honesty label says not a transcription", /not a transcription/i.test(MAREHWAREHWA_STYLE.honesty + MAREHWAREHWA_STYLE.credit.text));
 check("credit names the recording", MAREHWAREHWA_STYLE.credit.text.includes("Marehwarehwa") && MAREHWAREHWA_STYLE.credit.text.includes("Thomas Mapfumo"));
 check("recording link is on the entry", MAREHWAREHWA_STYLE.credit.url === "https://www.youtube.com/watch?v=cv69HX8481E");
@@ -48,8 +50,13 @@ check("Mawungira middle keys are valid", pulsesAreValid(MAWUNGIRA_ENHARIRA.kusha
 check("Mawungira high keys are valid", pulsesAreValid(MAWUNGIRA_ENHARIRA.kutsinhira));
 check("Mawungira is Gandanga on G", MAWUNGIRA_ENHARIRA.tuningId === "gandanga" && MAWUNGIRA_ENHARIRA.root === "G");
 check("Mawungira has no guitars", MAWUNGIRA_ENHARIRA.guitars === undefined);
-check("Mawungira is not in SONG_LIST", !songList.includes("mawungira") && !songList.includes(MAWUNGIRA_ENHARIRA.id));
+check("Mawungira is in SONG_LIST", songList.includes('id: "mawungira_enharira"'));
+check("Mawungira library label says the title is unknown", songList.includes("Mawungira Enharira (2007 video, title unknown)"));
 check("Mawungira stays in the studied-song box", MAWUNGIRA_ENHARIRA.placement === "box" && STUDIED_SONGS.some((s) => s.id === MAWUNGIRA_ENHARIRA.id));
+check("Mawungira library id matches the song list", MAWUNGIRA_ENHARIRA.libraryId === "mawungira_enharira");
+check("library playback uses the studied pulses", mbiraSrc.includes("pulses: MAREHWAREHWA_STYLE.kushaura") && mbiraSrc.includes("pulses: MAWUNGIRA_ENHARIRA.kushaura"));
+check("library credits stay verbatim", mbiraSrc.includes("credit: MAREHWAREHWA_STYLE.credit.text") && mbiraSrc.includes("credit: MAWUNGIRA_ENHARIRA.credit.text"));
+check("startup song list still begins with Bangiza", songList.trim().startsWith('{ id: "bangiza"'));
 check("Mawungira title says the song is unknown", /title unknown/i.test(MAWUNGIRA_ENHARIRA.title));
 check("Mawungira honesty says reconstruction by ear", /reconstruction by ear/i.test(MAWUNGIRA_ENHARIRA.honesty));
 check("Mawungira credit names the group and uploader", MAWUNGIRA_ENHARIRA.credit.text.includes("Mawungira Enharira") && MAWUNGIRA_ENHARIRA.credit.text.includes("Yukiko Nakamura"));

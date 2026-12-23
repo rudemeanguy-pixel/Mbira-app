@@ -1,7 +1,7 @@
 /**
  * Studied-song box entries. These are original parts written in a style, not
- * transcriptions, and they stay out of the main song list so they cannot be
- * mixed with partner mbiras.
+ * transcriptions. The same parts also appear in the main song list, with the
+ * honesty label and the source credit kept on the entry.
  *
  * Add a later studied song by appending another StudiedSong. Do not invent
  * notes for a song that has not been studied yet.
@@ -56,6 +56,8 @@ export type StudiedSongGuitars = {
 
 export type StudiedSong = {
   id: string;
+  /** Main-library song id. The studied-song box keeps its own id. */
+  libraryId: string;
   title: string;
   pickLabel: string;
   honesty: string;
@@ -297,6 +299,7 @@ function acousticFromChords(chords: Array<{ root: number; third: number; fifth: 
 
 export const MAREHWAREHWA_STYLE: StudiedSong = {
   id: "marehwarehwa-style",
+  libraryId: "marehwarehwa_style",
   title: "Marehwarehwa style (inspired by Thomas Mapfumo)",
   pickLabel: "Marehwarehwa style",
   honesty: "Original mbira, hosho and guitar parts in this style, not a transcription.",
@@ -430,6 +433,7 @@ const MAWUNGIRA_HIGH: string[][] = [
 
 export const MAWUNGIRA_ENHARIRA: StudiedSong = {
   id: "mawungira-enharira-2007",
+  libraryId: "mawungira_enharira",
   title: "Mawungira Enharira (2007 video, title unknown)",
   pickLabel: "Mawungira Enharira (2007 video, title unknown)",
   honesty: "Best-effort reconstruction by ear. The song title is unknown. Guessed notes from the study are left out.",
@@ -457,6 +461,14 @@ export const STUDIED_SONGS: StudiedSong[] = [MAREHWAREHWA_STYLE, MAWUNGIRA_ENHAR
 
 export function studiedSongById(id: string): StudiedSong | undefined {
   return STUDIED_SONGS.find((s) => s.id === id);
+}
+
+export function studiedSongByLibraryId(libraryId: string): StudiedSong | undefined {
+  return STUDIED_SONGS.find((s) => s.libraryId === libraryId);
+}
+
+export function libraryBpmForSong(songId: string): number | null {
+  return studiedSongByLibraryId(songId)?.bpm ?? null;
 }
 
 function clampVol(v: unknown, fallback: number): number {
