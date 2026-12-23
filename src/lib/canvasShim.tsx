@@ -147,7 +147,7 @@ export function Section({
   children,
 }: {
   heading?: string;
-  caption?: string;
+  caption?: ReactNode;
   actions?: ReactNode;
   children?: ReactNode;
   id?: string;
@@ -164,7 +164,7 @@ export function Section({
         </div>
       )}
       {caption ? (
-        <p style={{ margin: "0 0 10px", color: theme.text.secondary, fontSize: 12.5, lineHeight: 1.4 }}>{caption}</p>
+        <div style={{ margin: "0 0 10px", color: theme.text.secondary, fontSize: 12.5, lineHeight: 1.4 }}>{caption}</div>
       ) : null}
       {children}
     </section>

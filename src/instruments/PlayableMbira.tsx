@@ -40,6 +40,8 @@ import {
 } from "../audio/studiedSongs";
 import { StudiedSongBox } from "../components/StudiedSongBox";
 import { ShareMixPanel } from "../components/ShareMixPanel";
+import { OrchestraRootControl } from "../components/OrchestraRootControl";
+import { isOrchestraRoot, semitoneDelta, transposeRoot } from "../lib/orchestraRoot";
 import {
   asBoolean,
   asEnum,
@@ -3165,6 +3167,7 @@ export default function App({ sharedPayload }: { sharedPayload?: string | null }
   const [showLabels, setShowLabels] = useState<boolean>(boot.showLabels);
   const [activeKeys, setActiveKeys] = useState<Record<string, number>>({});
   const [lastPlayed, setLastPlayed] = useState<string>("Tap any tine or press keys to play");
+  const lastPlayedNoteRef = useRef<{ kind: "slot" | "lesson"; slot: MbiraSlot; spec: KeySpec } | null>(null);
   const [sidewaysMode, setSidewaysMode] = useState<boolean>(false);
   const [songId, setSongId] = useState<SongId>(bootMix.songId);
   const [partMode, setPartMode] = useState<PartMode>(bootMix.partMode);
@@ -3982,6 +3985,7 @@ export default function App({ sharedPayload }: { sharedPayload?: string | null }
     setVariationCycleNow(0);
     setDualBoards(false);
     setAppMode("teacher");
+    lastPlayedNoteRef.current = null;
     setLastPlayed("Reset to factory defaults — tap any tine to play");
   }, [stopSongAudio]);
 
@@ -4012,6 +4016,9 @@ export default function App({ sharedPayload }: { sharedPayload?: string | null }
     rootPitch,
     tuning2Id,
     rootPitch2,
+    rootPitch3,
+    rootPitch4,
+    EXTRA_SLOTS.map((n) => extras[n].root).join(","),
     phraseFilter,
     lessonStage,
     partMode,
@@ -4132,6 +4139,55 @@ export default function App({ sharedPayload }: { sharedPayload?: string | null }
       setRootPitch(found.defaultRoot);
     }
   }, []);
+
+  // Shift every Mixing Station mbira by the same interval so cross-tuned partners
+  // keep their relative keys (Gandanga A + Nyamaropa G becomes Gandanga C + Nyamaropa Bb).
+  const applyOrchestraRoot = useCallback(
+    (nextRoot: string) => {
+      if (!isOrchestraRoot(nextRoot) || nextRoot === rootPitch) return;
+      const delta = semitoneDelta(rootPitch, nextRoot);
+      const nextR2 = transposeRoot(rootPitch2, delta);
+      const nextR3 = transposeRoot(rootPitch3, delta);
+      const nextR4 = transposeRoot(rootPitch4, delta);
+      const nextExtras = cloneExtras(extrasRef.current);
+      EXTRA_SLOTS.forEach((n) => {
+        nextExtras[n] = { ...nextExtras[n], root: transposeRoot(nextExtras[n].root, delta) };
+      });
+      extrasRef.current = nextExtras;
+      orchRef.current = { ...orchRef.current, r3: nextR3, r4: nextR4 };
+      setRootPitch(nextRoot);
+      setRootPitch2(nextR2);
+      setRootPitch3(nextR3);
+      setRootPitch4(nextR4);
+      setExtras(nextExtras);
+    },
+    [rootPitch, rootPitch2, rootPitch3, rootPitch4]
+  );
+
+  // Keep the last-played note/frequency readout in the new key after a root change.
+  useEffect(() => {
+    const last = lastPlayedNoteRef.current;
+    if (!last) return;
+    if (last.kind === "lesson") {
+      const { freq, noteName } = computeFrequency(tuning, rootPitch, last.spec.degree, last.spec.octave, traditionalCents);
+      setLastPlayed(`${last.spec.label} · ${noteName} (${freq.toFixed(1)} Hz)`);
+      return;
+    }
+    const slot = last.slot;
+    const ex = isExtraSlot(slot) ? extras[slot] : null;
+    const boardTuning =
+      slot === 2 ? tuning2 : slot === 3 ? tuning3 : slot === 4 ? tuning4 : ex ? TUNINGS.find((item) => item.id === ex.tuningId) ?? TUNINGS[0] : tuning;
+    const boardRoot = slot === 2 ? rootPitch2 : slot === 3 ? rootPitch3 : slot === 4 ? rootPitch4 : ex ? ex.root : rootPitch;
+    const boardReg = slot === 3 ? reg3 : slot === 4 ? reg4 : ex ? ex.reg : 0;
+    const { freq, noteName } = computeFrequency(
+      boardTuning,
+      boardRoot,
+      last.spec.degree,
+      last.spec.octave + boardReg,
+      traditionalCents
+    );
+    setLastPlayed(`Mbira ${slot} · ${last.spec.label} · ${noteName} (${freq.toFixed(1)} Hz)`);
+  }, [rootPitch, rootPitch2, rootPitch3, rootPitch4, extras, tuning, tuning2, tuning3, tuning4, traditionalCents, referenceHz, reg3, reg4]);
 
   const ensureAudio = useCallback((): AudioContext | null => {
     if (typeof window === "undefined") return null;
@@ -4445,6 +4501,7 @@ export default function App({ sharedPayload }: { sharedPayload?: string | null }
         const setBoardActive = board === 2 ? setKutsinhiraActiveKeys : setActiveKeys;
         setBoardActive((prev) => ({ ...prev, [spec.id]: stamp }));
       }
+      lastPlayedNoteRef.current = { kind: "slot", slot, spec };
       setLastPlayed(`Mbira ${slot} · ${spec.label} · ${noteName} (${freq.toFixed(1)} Hz)`);
       if (!fromMidiIn) {
         const outNote = concertNearestMidi({
@@ -4557,6 +4614,7 @@ export default function App({ sharedPayload }: { sharedPayload?: string | null }
         }
         const stamp = Date.now();
         setActiveKeys((a) => ({ ...a, [found.id]: stamp }));
+        lastPlayedNoteRef.current = { kind: "lesson", slot: 1, spec: found };
         setLastPlayed(`${found.label} · ${noteName} (${freq.toFixed(1)} Hz)`);
         window.setTimeout(() => {
           setActiveKeys((a) => {
@@ -7471,10 +7529,20 @@ export default function App({ sharedPayload }: { sharedPayload?: string | null }
 
       <Section
         heading={appMode === "player" ? "Solo Mbira Dzavadzimu" : "Mbira Teacher & Mixing Station"}
-        caption={`${tuning.label} · Root ${rootPitch}`}
+        caption={
+          <span
+            data-testid="orchestra-root-caption"
+            style={{ display: "inline-flex", flexWrap: "wrap", alignItems: "center", gap: 6 }}
+          >
+            <span>{tuning.label}</span>
+            <span aria-hidden="true">·</span>
+            <OrchestraRootControl root={rootPitch} defaultRoot={tuning.defaultRoot} onChange={applyOrchestraRoot} />
+          </span>
+        }
       >
         {/* Last-played readout: fixed height so tapping notes never shifts the layout */}
         <div
+          data-testid="last-played"
           style={{
             height: 18,
             lineHeight: "18px",
@@ -7515,7 +7583,7 @@ export default function App({ sharedPayload }: { sharedPayload?: string | null }
             <Select
               label="Root Pitch"
               value={rootPitch}
-              onChange={(val: string) => setRootPitch(val)}
+              onChange={applyOrchestraRoot}
               options={ROOT_OPTIONS}
             />
             <Select
@@ -10447,7 +10515,7 @@ export default function App({ sharedPayload }: { sharedPayload?: string | null }
           <Select
             label="Root Pitch"
             value={rootPitch}
-            onChange={(val: string) => setRootPitch(val)}
+            onChange={applyOrchestraRoot}
             options={ROOT_OPTIONS}
           />
         </div>
