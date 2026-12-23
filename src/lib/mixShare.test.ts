@@ -260,6 +260,31 @@ const tenBack = decodeMixShare(encodeMixShare(ten));
 same("M7-M10 round-trip through a share link", tenBack.state, ten);
 check("focus on M9 survives", tenBack.state.focus === 9);
 
+const mareh = defaultMixShareState();
+mareh.slots[0] = { ...mareh.slots[0], song: "marehwarehwa_style", tuning: "nyamaropa", root: "D" };
+mareh.slots[1] = { ...mareh.slots[1], song: "marehwarehwa_style", tuning: "nyamaropa", root: "D" };
+mareh.bpm = 178;
+mareh.traditionalCents = true;
+const marehBack = decodeMixShare(encodeMixShare(mareh));
+same("Marehwarehwa mix round-trips through a share link", marehBack.state, mareh);
+check("Marehwarehwa share keeps Nyamaropa D", marehBack.state.slots[0].song === "marehwarehwa_style" && marehBack.state.slots[0].root === "D");
+
+const mawu = defaultMixShareState();
+mawu.slots[0] = { ...mawu.slots[0], song: "mawungira_enharira", tuning: "gandanga", root: "G" };
+mawu.slots[1] = { ...mawu.slots[1], song: "mawungira_enharira", tuning: "gandanga", root: "G" };
+mawu.bpm = 189;
+mawu.traditionalCents = true;
+const mawuBack = decodeMixShare(encodeMixShare(mawu));
+same("Mawungira mix round-trips through a share link", mawuBack.state, mawu);
+
+const unknownSong = decodeMixShare(bytesOf(JSON.stringify({ v: 1, k: { "1": { s: "not-a-song" } } })));
+check("unknown share song falls back to Mbavarira", unknownSong.ok === true && unknownSong.state.slots[0].song === "mbavarira");
+const nhemamusasaShare = defaultMixShareState();
+nhemamusasaShare.slots[0] = { ...nhemamusasaShare.slots[0], song: "nhemamusasa" };
+nhemamusasaShare.slots[1] = { ...nhemamusasaShare.slots[1], song: "nhemamusasa" };
+const nhemamusasaBack = decodeMixShare(encodeMixShare(nhemamusasaShare));
+check("Nhemamusasa share keeps the song and has no guitar field", nhemamusasaBack.state.slots[0].song === "nhemamusasa" && !("guitars" in (wireJson(encodeMixShare(nhemamusasaShare)) as Record<string, unknown>)));
+
 if (failed > 0) {
   throw new Error(`${failed} mixShare test${failed === 1 ? "" : "s"} failed`);
 }

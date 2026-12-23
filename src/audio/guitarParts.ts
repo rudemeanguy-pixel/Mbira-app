@@ -34,8 +34,19 @@ export const GUITAR_FACTORY: GuitarSettings = {
   acousticVol: GUITAR_DEFAULT_VOLUME,
 };
 
-/** Songs the guitar parts are written for. */
-export const GUITAR_SONGS: readonly string[] = ["karigamombe"];
+/**
+ * Songs whose guitar layers were written for that song's own 48-pulse cycle.
+ * Karigamombe parts follow Prog. 1 (1 3 5 | 1 3 6 | 1 4 6 | 2 4 6).
+ * Marehwarehwa parts follow 1 3 6 6 4 6 1 3 5 5 3 5.
+ * Other repertoire songs fail a chord-tone audit against those parts, so the
+ * mixer stays locked rather than letting a foreign guitar line sound.
+ */
+export const GUITAR_SONGS: readonly string[] = ["karigamombe", "marehwarehwa_style"];
+
+export const GUITAR_SONG_LABEL: Record<string, string> = {
+  karigamombe: "Karigamombe",
+  marehwarehwa_style: "Marehwarehwa",
+};
 
 export interface GuitarAvailabilityInput {
   songId: string;
@@ -52,13 +63,18 @@ export interface GuitarAvailability {
   reason: string;
 }
 
+export function guitarSongLabel(songId: string): string {
+  return GUITAR_SONG_LABEL[songId] ?? songId;
+}
+
 export function guitarAvailability(i: GuitarAvailabilityInput): GuitarAvailability {
   if (!GUITAR_SONGS.includes(i.songId)) {
-    return { available: false, reason: "Guitar parts are written for Karigamombe only, for now." };
+    return { available: false, reason: "Locked · Karigamombe or Marehwarehwa only" };
   }
+  const songLabel = guitarSongLabel(i.songId);
   const mbira2Audible = i.mbira2Vol === undefined ? true : i.mbira2Vol > 0;
   if (mbira2Audible && !i.linkSong2 && i.song2Id !== i.songId) {
-    return { available: false, reason: "Guitar parts need Mbira 2 on Karigamombe too." };
+    return { available: false, reason: "Guitar parts need Mbira 2 on " + songLabel + " too." };
   }
   if (i.phraseFilter > 0) {
     return { available: false, reason: "Guitar parts play the full 4-phrase cycle. Choose All phrases." };
@@ -67,6 +83,12 @@ export function guitarAvailability(i: GuitarAvailabilityInput): GuitarAvailabili
     return { available: false, reason: "Guitar parts play with the full pattern, not the chords-only drill." };
   }
   return { available: true, reason: "" };
+}
+
+/** Force guitar switches off in the sounding mix when the active song cannot take them. */
+export function mutedGuitarSettings(s: GuitarSettings, available: boolean): GuitarSettings {
+  if (available) return s;
+  return { ...s, electricOn: false, acousticOn: false };
 }
 
 function clampVol(v: unknown, fallback: number): number {
