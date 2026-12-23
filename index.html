@@ -19,6 +19,15 @@
     <link rel="icon" type="image/png" sizes="192x192" href="./icons/icon-192.png" />
     <link rel="apple-touch-icon" href="./icons/apple-touch-icon.png" />
     <title>Playable Mbira Suite</title>
+    <script>
+      if (location.hostname === "rudemeanguy-pixel.github.io") {
+        const s = document.createElement("script");
+        s.async = true;
+        s.src = "https://gc.zgo.at/count.js";
+        s.dataset.goatcounter = "https://mbira-app.goatcounter.com/count";
+        document.head.appendChild(s);
+      }
+    </script>
   </head>
   <body>
     <div id="root"></div>
