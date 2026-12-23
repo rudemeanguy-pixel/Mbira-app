@@ -7,6 +7,7 @@ import {
   guitarStateKey,
   guitarsActive,
   loadGuitarSettings,
+  mutedGuitarSettings,
   sanitizeGuitarSettings,
   saveGuitarSettings,
   GUITAR_PATTERNS,
@@ -46,8 +47,15 @@ check("guitars-off cache key suffix is empty (v5.2 key unchanged)", guitarStateK
 // availability
 const base = { songId: "karigamombe", song2Id: "karigamombe", linkSong2: true, phraseFilter: 0, chordsStage: false };
 check("available on Karigamombe", guitarAvailability(base).available);
+check("available on Marehwarehwa", guitarAvailability({ ...base, songId: "marehwarehwa_style", song2Id: "marehwarehwa_style" }).available);
 const other = guitarAvailability({ ...base, songId: "nyamaropa", song2Id: "nyamaropa" });
-check("unavailable on Nyamaropa", !other.available && other.reason.includes("Karigamombe"));
+check("unavailable on Nyamaropa", !other.available && other.reason.includes("Locked"));
+const nhemamusasa = guitarAvailability({ ...base, songId: "nhemamusasa", song2Id: "nhemamusasa" });
+check("unavailable on Nhemamusasa", !nhemamusasa.available && nhemamusasa.reason.includes("Locked"));
+const mawungira = guitarAvailability({ ...base, songId: "mawungira_enharira", song2Id: "mawungira_enharira" });
+check("unavailable on Mawungira Enharira", !mawungira.available && mawungira.reason.includes("Locked"));
+const marehPartner = guitarAvailability({ ...base, songId: "marehwarehwa_style", song2Id: "nhemamusasa", linkSong2: false, mbira2Vol: 85 });
+check("unavailable when Mbira 2 plays another song over Marehwarehwa", !marehPartner.available && marehPartner.reason.includes("Mbira 2"));
 const partner = guitarAvailability({ ...base, linkSong2: false, song2Id: "nhemamusasa" });
 check("unavailable when Mbira 2 plays another song", !partner.available && partner.reason.includes("Mbira 2"));
 check("available when Mbira 2 unlinked on another song but silent", guitarAvailability({ ...base, linkSong2: false, song2Id: "taireva", mbira2Vol: 0 }).available);
@@ -58,6 +66,7 @@ check("unavailable in single-phrase drill", !drill.available && drill.reason.inc
 const onButUnavailable = { electricOn: true, electricVol: 70, acousticOn: true, acousticVol: 70 };
 check("switched-on guitars stay silent where unavailable", !guitarsActive(onButUnavailable, false) && guitarStateKey(onButUnavailable, false) === "");
 check("switched-on guitars sound where available", guitarsActive(onButUnavailable, true));
+check("locked mute clears persisted on switches", mutedGuitarSettings(onButUnavailable, false).electricOn === false && mutedGuitarSettings(onButUnavailable, false).acousticOn === false);
 check("on with volume 0 is silent", !guitarsActive({ ...onButUnavailable, electricVol: 0, acousticVol: 0 }, true));
 
 // persistence

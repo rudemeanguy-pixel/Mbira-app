@@ -8,7 +8,7 @@ A standalone Vite + React + TypeScript app with six playable instruments, an ins
 
 | Hash | Instrument |
 | --- | --- |
-| `#mbira` | Playable Mbira dzaVadzimu — 23 songs, Mbavarira, Cross-Tuning Mixer Station, latched Variations tab with High Lines. Fresh startup and Factory Reset open **Mbavarira** on a single classic **Mbira (No Buzzer)**; **Mbira (With Buzzer)**, extra boards, and the other songs stay selectable. |
+| `#mbira` | Playable Mbira dzaVadzimu — 25 songs, Mbavarira, Cross-Tuning Mixer Station, latched Variations tab with High Lines. Fresh startup and Factory Reset open **Mbavarira** on a single classic **Mbira (No Buzzer)**; **Mbira (With Buzzer)**, extra boards, and the other songs stay selectable. |
 | `#njari` | Playable Njari Mbira — two-board Kushaura + Kutsinhira view, bottom-right bass row |
 | `#matepe` | Playable Matepe Mbira |
 | `#nyunga-nyunga` | Playable Nyunga Nyunga Mbira |
@@ -115,9 +115,9 @@ Playable Mbira, Njari, and Nyunga Nyunga embed ten CC0 studio Mbira dzaVadzimu r
 
 These recordings come from the **Versilian Community Sample Library (VCSL)**, instrument set *Mbira dzaVadzimu Nyamaropa, Zimbabwe, Low B* — real single-key studio plucks, released as **CC0**. See `public/samples/manifest.json` for per-sample source URLs.
 
-The optional guitar accompaniment (Karigamombe, off by default) uses FreePats **Electric Guitar FSBS (clean)** and **Spanish classical guitar** samples, released as **CC0**. See `public/samples/guitar/CREDITS.txt`. The guitar parts are original parts written in the style of Thomas Mapfumo and Oliver Mtukudzi, not transcriptions. Guitar samples load only when a guitar is switched on.
+The optional guitar accompaniment uses FreePats **Electric Guitar FSBS (clean)** and **Spanish classical guitar** samples, released as **CC0**. See `public/samples/guitar/CREDITS.txt`. The guitar parts are original parts written in the style of Thomas Mapfumo and Oliver Mtukudzi, not transcriptions. Guitar samples load only when a guitar is switched on. The mixer dials unlock on **Karigamombe** (Karigamombe guitar parts) and **Marehwarehwa style** (Marehwarehwa guitar parts). On every other song the same dials stay locked and silent.
 
-Playable Mbira also has a separate studied-song box, and the same piece is in the main song list. **Mawungira Enharira (2007 video, title unknown)** is a best-effort reconstruction by ear of an unidentified song, with two mbira parts and hosho and no guitars. Credits and the recording link are shown with the piece.
+**Marehwarehwa style** and **Mawungira Enharira (2007 video, title unknown)** sit in the main song list with the rest of the repertoire. **Marehwarehwa style** is an original mbira, hosho and guitar part in that style, not a transcription of the recording. Mbira and hosho play first; both guitars stay off until switched on in the mixer. **Mawungira Enharira (2007 video, title unknown)** is a best-effort reconstruction by ear of an unidentified song, with two mbira parts and hosho and no guitars. Credits and the recording links are shown with each piece.
 
 ## Research notes
 

@@ -42,6 +42,7 @@ const SONGS = [
   "shumbayemukwasha",
   "guruswa",
   "nhemamusasayepasi",
+  "marehwarehwa_style",
   "mawungira_enharira",
 ] as const;
 
