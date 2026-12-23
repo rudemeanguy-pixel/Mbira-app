@@ -1,73 +1,47 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useState } from "react";
 import PlayableMbira from "./instruments/PlayableMbira";
-import PlayableNjari from "./instruments/PlayableNjari";
-import PlayableMatepe from "./instruments/PlayableMatepe";
-import PlayableNyungaNyunga from "./instruments/PlayableNyungaNyunga";
-import PlayableNgoni from "./instruments/PlayableNgoni";
-import PlayableElectricMbira from "./instruments/PlayableElectricMbira";
-import { stopAllInstrumentAudio } from "./lib/audioGate";
 import { useGrokTheme } from "./lib/canvasShim";
 import { ReferencePitchControl } from "./components/ReferencePitchControl";
-import { loadActiveInstrument, saveActiveInstrument } from "./lib/instrumentStorage";
+import { saveActiveInstrument } from "./lib/instrumentStorage";
 import { APP_VERSION, APP_VERSION_LABEL } from "./lib/appVersion";
+import { APP_INSTRUMENT_ID, resolveMbiraOnlyInstrument } from "./lib/appInstrument";
 import { decodeMixShare, readMixPayloadFromLocation, urlWithInstrument } from "./lib/mixShare";
 import { setReferenceHz } from "./lib/referencePitch";
 
-const INSTRUMENTS = [
-  { id: "mbira", hash: "#mbira", label: "Mbira", title: "Playable Mbira" },
-  { id: "njari", hash: "#njari", label: "Njari", title: "Playable Njari" },
-  { id: "matepe", hash: "#matepe", label: "Matepe", title: "Playable Matepe" },
-  { id: "nyunga-nyunga", hash: "#nyunga-nyunga", label: "Nyunga Nyunga", title: "Playable Nyunga Nyunga" },
-  { id: "ngoni", hash: "#ngoni", label: "Ngoni", title: "Playable Ngoni" },
-  { id: "electric-mbira", hash: "#electric-mbira", label: "Electric Mbira", title: "Playable Electric Mbira" },
-] as const;
-
-type InstrumentId = (typeof INSTRUMENTS)[number]["id"];
-
-const INSTRUMENT_IDS = INSTRUMENTS.map((item) => item.id);
-
-function readHash(): InstrumentId | null {
-  const raw = window.location.hash.replace(/^#/, "").split("?")[0].trim().toLowerCase();
-  const match = INSTRUMENTS.find((item) => item.id === raw);
-  return match ? match.id : null;
-}
-
-function readBoot(): { instrument: InstrumentId; payload: string | null } {
-  if (typeof window === "undefined") return { instrument: "mbira", payload: null };
+function readBoot(): { payload: string | null } {
+  if (typeof window === "undefined") return { payload: null };
   const payload = readMixPayloadFromLocation(window.location);
   if (payload) {
     const decoded = decodeMixShare(payload);
     if (decoded.ok) {
       setReferenceHz(decoded.state.referenceHz);
-      return { instrument: "mbira", payload };
+      return { payload };
     }
   }
-  return { instrument: readHash() ?? loadActiveInstrument(INSTRUMENT_IDS, "mbira"), payload: null };
+  return { payload: null };
 }
 
 export default function App() {
   const theme = useGrokTheme();
   const [boot] = useState(readBoot);
-  const [instrument, setInstrument] = useState<InstrumentId>(boot.instrument);
   const [installEvent, setInstallEvent] = useState<BeforeInstallPromptEvent | null>(null);
   const [installed, setInstalled] = useState(false);
 
   useEffect(() => {
     const sync = () => {
-      const next = readHash() ?? loadActiveInstrument(INSTRUMENT_IDS, "mbira");
+      const next = resolveMbiraOnlyInstrument(window.location.hash);
       const nextUrl = urlWithInstrument(window.location.href, next);
       const current = `${window.location.pathname}${window.location.search}${window.location.hash}`;
       if (nextUrl !== current) window.history.replaceState(null, "", nextUrl);
-      setInstrument(next);
       saveActiveInstrument(next);
     };
-    const nextUrl = urlWithInstrument(window.location.href, boot.instrument);
+    const nextUrl = urlWithInstrument(window.location.href, APP_INSTRUMENT_ID);
     const current = `${window.location.pathname}${window.location.search}${window.location.hash}`;
     if (nextUrl !== current) window.history.replaceState(null, "", nextUrl);
-    saveActiveInstrument(boot.instrument);
+    saveActiveInstrument(APP_INSTRUMENT_ID);
     window.addEventListener("hashchange", sync);
     return () => window.removeEventListener("hashchange", sync);
-  }, [boot.instrument]);
+  }, []);
 
   useEffect(() => {
     const onPrompt = (event: BeforeInstallPromptEvent) => {
@@ -85,21 +59,6 @@ export default function App() {
       window.removeEventListener("appinstalled", onInstalled);
     };
   }, []);
-
-  const active = useMemo(
-    () => INSTRUMENTS.find((item) => item.id === instrument) ?? INSTRUMENTS[0],
-    [instrument]
-  );
-
-  const switchTo = (id: InstrumentId) => {
-    if (id === instrument) return;
-    stopAllInstrumentAudio();
-    saveActiveInstrument(id);
-    const nextUrl = urlWithInstrument(window.location.href, id);
-    const current = `${window.location.pathname}${window.location.search}${window.location.hash}`;
-    if (nextUrl !== current) window.history.replaceState(null, "", nextUrl);
-    setInstrument(id);
-  };
 
   const install = async () => {
     if (!installEvent) return;
@@ -119,6 +78,7 @@ export default function App() {
       }}
     >
       <div
+        data-testid="app-top-bar"
         style={{
           position: "sticky",
           top: 0,
@@ -150,31 +110,7 @@ export default function App() {
         >
           {APP_VERSION_LABEL}
         </span>
-        <nav style={{ display: "flex", flexWrap: "wrap", gap: 6, flex: 1 }}>
-          {INSTRUMENTS.map((item) => {
-            const selected = item.id === instrument;
-            return (
-              <button
-                key={item.id}
-                type="button"
-                onClick={() => switchTo(item.id)}
-                aria-current={selected ? "page" : undefined}
-                style={{
-                  borderRadius: 999,
-                  border: selected ? "2px solid #F59E0B" : `1px solid ${theme.border.strong}`,
-                  background: selected ? "#B45309" : theme.bg.subtle,
-                  color: selected ? "#FFFFFF" : theme.text.primary,
-                  padding: "6px 10px",
-                  fontSize: 12.5,
-                  fontWeight: 800,
-                  cursor: "pointer",
-                }}
-              >
-                {item.label}
-              </button>
-            );
-          })}
-        </nav>
+        <div style={{ flex: 1 }} />
         <ReferencePitchControl />
         {installEvent && !installed ? (
           <button
@@ -198,13 +134,8 @@ export default function App() {
         ) : null}
       </div>
 
-      <main aria-label={active.title}>
-        {instrument === "mbira" ? <PlayableMbira sharedPayload={boot.payload} /> : null}
-        {instrument === "njari" ? <PlayableNjari /> : null}
-        {instrument === "matepe" ? <PlayableMatepe /> : null}
-        {instrument === "nyunga-nyunga" ? <PlayableNyungaNyunga /> : null}
-        {instrument === "ngoni" ? <PlayableNgoni /> : null}
-        {instrument === "electric-mbira" ? <PlayableElectricMbira /> : null}
+      <main aria-label="Playable Mbira">
+        <PlayableMbira sharedPayload={boot.payload} />
       </main>
     </div>
   );

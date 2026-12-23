@@ -1,14 +1,14 @@
 {
   "name": "mbira-app",
   "private": true,
-  "version": "5.4.0",
+  "version": "5.6.0",
   "type": "module",
-  "description": "Playable Mbira Suite — six Shona and related instruments as a web app, PWA, and Android APK.",
+  "description": "Playable Mbira — Shona Mbira dzaVadzimu with hosho, Karigamombe guitars, and a Mixing Station, as a web app, PWA, and Android APK.",
   "scripts": {
     "dev": "vite",
     "build": "tsc --noEmit && vite build",
     "preview": "vite preview",
-    "test": "node --experimental-strip-types src/lib/mixShare.test.ts && node --experimental-strip-types --test src/lib/midiEngine.test.ts && node --experimental-strip-types src/lib/qrCode.test.ts && node --experimental-strip-types src/lib/shellCache.test.ts && node --experimental-strip-types src/lib/orchestraRoot.test.ts && node --experimental-strip-types src/audio/guitarParts.test.ts && node --experimental-strip-types src/audio/orchestraRoles.test.ts && node --experimental-strip-types src/audio/loopRenderSlice.test.ts && node --experimental-strip-types src/audio/songLoopIdentity.test.ts && node --experimental-strip-types src/audio/highLineGroup.test.ts && node --experimental-strip-types src/audio/studiedSongs.test.ts",
+    "test": "node --experimental-strip-types src/lib/mixShare.test.ts && node --experimental-strip-types --test src/lib/midiEngine.test.ts && node --experimental-strip-types src/lib/qrCode.test.ts && node --experimental-strip-types src/lib/shellCache.test.ts && node --experimental-strip-types src/lib/appInstrument.test.ts && node --experimental-strip-types src/lib/orchestraRoot.test.ts && node --experimental-strip-types src/audio/guitarParts.test.ts && node --experimental-strip-types src/audio/orchestraRoles.test.ts && node --experimental-strip-types src/audio/loopRenderSlice.test.ts && node --experimental-strip-types src/audio/songLoopIdentity.test.ts && node --experimental-strip-types src/audio/highLineGroup.test.ts && node --experimental-strip-types src/audio/studiedSongs.test.ts",
     "typecheck": "tsc --noEmit",
     "cap:sync": "npx cap sync android"
   },

@@ -1,7 +1,7 @@
 {
-  "name": "Playable Mbira Suite",
+  "name": "Playable Mbira",
   "short_name": "Mbira App",
-  "description": "Six playable instruments: Mbira dzaVadzimu, Njari, Matepe, Nyunga Nyunga, Ngoni, and 37-key Electric Mbira.",
+  "description": "Playable Shona Mbira dzaVadzimu with hosho, Karigamombe guitars, and a Mixing Station.",
   "start_url": "./",
   "scope": "./",
   "display": "standalone",

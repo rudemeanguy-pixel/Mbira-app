@@ -56,6 +56,7 @@ import {
 import { decodeMixShare, readMixPayloadFromLocation, type MixShareState, type MixSlotShare } from "../lib/mixShare";
 import {
   clearGuitarSettings,
+  forceMuteGuitarSettings,
   guitarAvailability,
   guitarBankReady,
   guitarStateKey,
@@ -66,6 +67,8 @@ import {
   mixGuitarsIntoLoopGen,
   saveGuitarSettings,
   GUITAR_DEFAULT_VOLUME,
+  GUITAR_LOCK_LABEL,
+  type GuitarAvailabilityInput,
   type GuitarSettings,
 } from "../audio/guitarParts";
 import { createSampleYielder, runLoopGenSliced, runLoopGenSync, type LoopGen } from "../audio/loopRenderSlice";
@@ -3286,6 +3289,14 @@ export default function App({ sharedPayload }: { sharedPayload?: string | null }
     acousticVol: guitarAcousticVol,
   };
   const guitarAvailRef = useRef<boolean>(false);
+  const guitarAvailInputRef = useRef<GuitarAvailabilityInput>({
+    songId: "mbavarira",
+    song2Id: "mbavarira",
+    linkSong2: true,
+    phraseFilter: 0,
+    chordsStage: false,
+    mbira2Vol: 0,
+  });
   const guitarPitchRef = useRef<(degree: number, octave: number) => number>(() => 0);
   const guitarUrlRef = useRef<string | null>(null);
   const guitarRestartRef = useRef<(() => void) | null>(null);
@@ -4053,6 +4064,14 @@ export default function App({ sharedPayload }: { sharedPayload?: string | null }
       // Keep playing: if the song loop is running, the selection-change effect swaps in the new
       // song at the same beat position instead of stopping (no need to re-press Play).
       if (!demoPlayingRef.current) stopSongAudio();
+      // Update guitar lock immediately so a rapid song switch cannot mix Karigamombe guitars
+      // into the next song before React re-renders.
+      guitarAvailInputRef.current = {
+        ...guitarAvailInputRef.current,
+        songId: nextSong,
+        song2Id: linkSong2 ? nextSong : guitarAvailInputRef.current.song2Id,
+      };
+      guitarAvailRef.current = guitarAvailability(guitarAvailInputRef.current).available;
       setSongId(nextSong);
       if (linkSong2) {
         setSong2Id(nextSong);
@@ -4629,14 +4648,16 @@ export default function App({ sharedPayload }: { sharedPayload?: string | null }
     [ensureAudio, tuning, rootPitch, traditionalCents, buzzOn, loudness, voice1, soloVol, realSamplesReady, clarity, referenceHz]
   );
 
-  const guitarAvailabilityNow = guitarAvailability({
+  const guitarAvailabilityInput: GuitarAvailabilityInput = {
     songId,
     song2Id,
     linkSong2,
     phraseFilter,
     chordsStage: false,
     mbira2Vol: kutsinhiraVol,
-  });
+  };
+  guitarAvailInputRef.current = guitarAvailabilityInput;
+  const guitarAvailabilityNow = guitarAvailability(guitarAvailabilityInput);
   guitarAvailRef.current = guitarAvailabilityNow.available;
   guitarPitchRef.current = (degree: number, octave: number) =>
     computeFrequency(tuning, rootPitch, degree, octave, traditionalCents).freq;
@@ -4669,8 +4690,10 @@ export default function App({ sharedPayload }: { sharedPayload?: string | null }
     built: { url: string; pcm: Float32Array; sampleRate: number; stepSec: number },
     stepsLen: number
   ): { url: string; pcm: Float32Array } => {
-    const g = guitarRef.current;
-    if (!guitarsActive(g, guitarAvailRef.current)) return built;
+    const available = guitarAvailability(guitarAvailInputRef.current).available;
+    guitarAvailRef.current = available;
+    const g = forceMuteGuitarSettings(guitarRef.current, available);
+    if (!guitarsActive(g, available)) return built;
     if (stepsLen % 48 !== 0) return built;
     const wantE = g.electricOn && g.electricVol > 0;
     const wantA = g.acousticOn && g.acousticVol > 0;
@@ -4698,8 +4721,10 @@ export default function App({ sharedPayload }: { sharedPayload?: string | null }
     stepsLen: number,
     alive: () => boolean
   ): Promise<{ url: string; pcm: Float32Array } | null> => {
-    const g = guitarRef.current;
-    if (!guitarsActive(g, guitarAvailRef.current)) return built;
+    const available = guitarAvailability(guitarAvailInputRef.current).available;
+    guitarAvailRef.current = available;
+    const g = forceMuteGuitarSettings(guitarRef.current, available);
+    if (!guitarsActive(g, available)) return built;
     if (stepsLen % 48 !== 0) return built;
     const wantE = g.electricOn && g.electricVol > 0;
     const wantA = g.acousticOn && g.acousticVol > 0;
@@ -4720,6 +4745,10 @@ export default function App({ sharedPayload }: { sharedPayload?: string | null }
         URL.revokeObjectURL(mixed.url);
         return null;
       }
+      if (!guitarAvailability(guitarAvailInputRef.current).available) {
+        if (mixed.url !== built.url) URL.revokeObjectURL(mixed.url);
+        return built;
+      }
       if (
         guitarUrlRef.current &&
         guitarUrlRef.current !== activeSongMetaRef.current.url &&
@@ -4737,9 +4766,13 @@ export default function App({ sharedPayload }: { sharedPayload?: string | null }
   // Lazy-load guitar samples only once a guitar is switched on.
   useEffect(() => {
     const jobs: Promise<void>[] = [];
-    if (!guitarAvailRef.current) return;
-    if (guitarElectricOn && !guitarBankReady("electric")) jobs.push(loadGuitarBank("electric"));
-    if (guitarAcousticOn && !guitarBankReady("acoustic")) jobs.push(loadGuitarBank("acoustic"));
+    if (!guitarAvailability(guitarAvailInputRef.current).available) return;
+    const live = forceMuteGuitarSettings(
+      { electricOn: guitarElectricOn, electricVol: guitarElectricVol, acousticOn: guitarAcousticOn, acousticVol: guitarAcousticVol },
+      true
+    );
+    if (live.electricOn && !guitarBankReady("electric")) jobs.push(loadGuitarBank("electric"));
+    if (live.acousticOn && !guitarBankReady("acoustic")) jobs.push(loadGuitarBank("acoustic"));
     if (jobs.length === 0) return;
     let cancelled = false;
     Promise.all(jobs)
@@ -4769,6 +4802,7 @@ export default function App({ sharedPayload }: { sharedPayload?: string | null }
   }, [guitarElectricOn, guitarElectricVol, guitarAcousticOn, guitarAcousticVol]);
 
   const updateGuitars = (next: Partial<GuitarSettings>) => {
+    if (!guitarAvailability(guitarAvailInputRef.current).available) return;
     if (next.electricOn !== undefined) setGuitarElectricOn(next.electricOn);
     if (next.electricVol !== undefined) setGuitarElectricVol(next.electricVol);
     if (next.acousticOn !== undefined) setGuitarAcousticOn(next.acousticOn);
@@ -4931,7 +4965,9 @@ export default function App({ sharedPayload }: { sharedPayload?: string | null }
       const v1 = overrideV1 ?? voice1;
       const v2 = overrideV2 ?? voice2;
       const s2 = overrideSong2 ?? (linkSong2 ? songId : song2Id);
-      const key = `${songId}|${s2}|${nextStage}|${phraseFilter}|${tuning.id}|${rootPitch}|${t2.id}|${r2}|${v1}|${v2}|${traditionalCents ? 1 : 0}|${buzzOn ? 1 : 0}|${nextLoudness}|${nextKush}|${nextKuts}|${nextHosho}|hp:${hoshoPatternRef.current}|${orchKey(songId, orchRef.current)}|${realSamplesReady ? 1 : 0}|vm:${variationKey(variationRef.current)}|p12:${parts12Ref.current.p1},${parts12Ref.current.p2}|c:${Math.round(clarityRef.current)}|hb:${hoshoBuzzOnRef.current ? 1 : 0}|r:${getReferenceHz().toFixed(1)}${guitarStateKey(guitarRef.current, guitarAvailRef.current)}${guitarBankTick && guitarStateKey(guitarRef.current, guitarAvailRef.current) ? "|gb" + guitarBankTick : ""}`;
+      const guitarAvailableNow = guitarAvailability(guitarAvailInputRef.current).available;
+      guitarAvailRef.current = guitarAvailableNow;
+      const key = `${songId}|${s2}|${nextStage}|${phraseFilter}|${tuning.id}|${rootPitch}|${t2.id}|${r2}|${v1}|${v2}|${traditionalCents ? 1 : 0}|${buzzOn ? 1 : 0}|${nextLoudness}|${nextKush}|${nextKuts}|${nextHosho}|hp:${hoshoPatternRef.current}|${orchKey(songId, orchRef.current)}|${realSamplesReady ? 1 : 0}|vm:${variationKey(variationRef.current)}|p12:${parts12Ref.current.p1},${parts12Ref.current.p2}|c:${Math.round(clarityRef.current)}|hb:${hoshoBuzzOnRef.current ? 1 : 0}|r:${getReferenceHz().toFixed(1)}${guitarStateKey(guitarRef.current, guitarAvailableNow)}${guitarBankTick && guitarStateKey(guitarRef.current, guitarAvailableNow) ? "|gb" + guitarBankTick : ""}`;
 
       // Rapid mixer moves while a loop is already sounding: keep only the latest setting.
       if (rebuildInBackground() && !songWavFlushRef.current) {
@@ -9134,6 +9170,7 @@ export default function App({ sharedPayload }: { sharedPayload?: string | null }
           {/* Chimurenga guitars (v5.3 candidate): original parts for Karigamombe, off by default */}
           <div
             data-guitar-station="true"
+            data-guitar-locked={guitarAvailabilityNow.available ? "0" : "1"}
             style={{
               gridColumn: "1 / -1",
               display: "grid",
@@ -9149,6 +9186,11 @@ export default function App({ sharedPayload }: { sharedPayload?: string | null }
             <div style={{ gridColumn: "1 / -1", fontSize: 11, fontWeight: 800, color: theme.text.primary }}>
               Guitars · chimurenga electric and Tuku-style acoustic (Karigamombe)
             </div>
+            {!guitarAvailabilityNow.available && (
+              <div data-guitar-unavailable="true" data-guitar-lock-label="true" style={{ gridColumn: "1 / -1", fontSize: 11, fontWeight: 800, color: theme.text.secondary }}>
+                {guitarAvailabilityNow.reason || GUITAR_LOCK_LABEL}
+              </div>
+            )}
           <div
             data-guitar-part="electric"
             data-guitar-available={guitarAvailabilityNow.available ? "1" : "0"}
@@ -9158,7 +9200,7 @@ export default function App({ sharedPayload }: { sharedPayload?: string | null }
               <span style={{ color: "#F472B6" }}>Electric Guitar · chimurenga</span>
               <div style={{ display: "flex", alignItems: "center", gap: 6 }}>
                 <span style={{ fontSize: 11, color: theme.text.secondary, minWidth: 32, textAlign: "right" }}>
-                  {!guitarAvailabilityNow.available ? "—" : guitarElectricOn && guitarElectricVol > 0 ? guitarElectricVol + "%" : "Off"}
+                  {!guitarAvailabilityNow.available ? "Locked" : guitarElectricOn && guitarElectricVol > 0 ? guitarElectricVol + "%" : "Off"}
                 </span>
                 <button
                   type="button"
@@ -9201,6 +9243,7 @@ export default function App({ sharedPayload }: { sharedPayload?: string | null }
               max={100}
               step={5}
               value={guitarElectricVol}
+              disabled={!guitarAvailabilityNow.available}
               onChange={(next) => updateGuitars({ electricVol: next })}
               accentColor="#F472B6"
             />
@@ -9214,7 +9257,7 @@ export default function App({ sharedPayload }: { sharedPayload?: string | null }
               <span style={{ color: "#FBBF24" }}>Acoustic Guitar · Tuku style</span>
               <div style={{ display: "flex", alignItems: "center", gap: 6 }}>
                 <span style={{ fontSize: 11, color: theme.text.secondary, minWidth: 32, textAlign: "right" }}>
-                  {!guitarAvailabilityNow.available ? "—" : guitarAcousticOn && guitarAcousticVol > 0 ? guitarAcousticVol + "%" : "Off"}
+                  {!guitarAvailabilityNow.available ? "Locked" : guitarAcousticOn && guitarAcousticVol > 0 ? guitarAcousticVol + "%" : "Off"}
                 </span>
                 <button
                   type="button"
@@ -9257,15 +9300,11 @@ export default function App({ sharedPayload }: { sharedPayload?: string | null }
               max={100}
               step={5}
               value={guitarAcousticVol}
+              disabled={!guitarAvailabilityNow.available}
               onChange={(next) => updateGuitars({ acousticVol: next })}
               accentColor="#FBBF24"
             />
           </div>
-            {!guitarAvailabilityNow.available && (
-              <div data-guitar-unavailable="true" style={{ gridColumn: "1 / -1", fontSize: 11, color: theme.text.secondary }}>
-                {guitarAvailabilityNow.reason}
-              </div>
-            )}
             {guitarLoadError && (
               <div style={{ gridColumn: "1 / -1", fontSize: 11, color: theme.text.secondary }}>
                 Guitar sounds could not be loaded. The mbira plays without them.
