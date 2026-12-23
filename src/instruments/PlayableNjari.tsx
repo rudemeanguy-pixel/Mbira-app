@@ -78,10 +78,10 @@ const ROOT_OPTIONS = [
 const TUNINGS: TuningDef[] = [
   {
     id: "njari_standard",
-    label: "Njari Standard (Karanga / Mashoko, Ionian-Mixolydian)",
+    label: "Tuning not verified for this instrument",
     defaultRoot: "D",
     cents: [0, 178, 355, 514, 694, 868, 1052],
-    note: "Classic Simon Mashoko / Karanga Njari tuning with bright, balanced heptatonic spacing.",
+    note: "Key-by-key pitches of the Grinnell njari are unpublished in the sources used.",
   },
   {
     id: "nyamaropa",
@@ -114,14 +114,10 @@ const TUNINGS: TuningDef[] = [
 ];
 
 // ============================================================================
-// 3. AUTHENTIC NJARI KEY LAYOUT (sympathetic-resonances.org/default/help/njari)
-//    Pitches rise from center outward on BOTH left and right sides!
-//    - Right side has TWO clearly layered manuals: RU (Upper, 7 keys) + RT/RI (Lower, 7 keys)
-//    - Left side has TWO layered manuals: LU (Upper, 7 keys) + B/LI (Lower/Bass, 8 keys)
-//    - Optional Makonde 32-key mode adds LT (Left Middle Thumb, 3 keys)
-// ============================================================================
-type ManualId = "LU" | "LT" | "B" | "LI" | "RU" | "RT" | "RI";
-type NjariLayoutId = "mashoko29" | "makonde32";
+// Grinnell College njari gallery #2: 27 keys. Pitch order is unverified.
+// Keys are numbered by position only. See docs/research/njari-instrument.md.
+type ManualId = "U" | "L";
+type NjariLayoutId = "grinnell27";
 
 interface NjariKeySpec {
   id: string;
@@ -130,8 +126,9 @@ interface NjariKeySpec {
   manual: ManualId;
   hand: "left" | "right";
   finger: "thumb" | "index";
-  degree: number; // 0..6 (scale degree 1..7)
-  octave: number; // -1 (bass), 0 (middle/lower), +1 (upper)
+  degree: number; // unused for pitch; kept so older helpers still type-check
+  octave: number;
+  practiceHz: number;
   topX: number; // clamped end, under the bridge pressure bar
   botX: number; // free playing tip center X
   botY: number; // free playing tip Y
@@ -141,156 +138,67 @@ interface NjariKeySpec {
   shortcut?: string;
 }
 
-// Board viewBox: 760 x 500, matching Playable Mbira dzaVadzimu's gwariva (760 x 470) plus a
-// little extra room for the Njari's extra bottom-right bass row and the machachara plate.
-// "Njari is just mbira with extra bass row on the bottom right."
-//  - Left lower bass row (LI7 LI6 LI5 B5 B4 B3 B2 B1)  -> same fan as Mbira Dzavadzimu left bass
-//  - Left upper row (LU7 .. LU1)                       -> half-key staggered, same as Mbira left upper
-//  - Right upper row (RU1 .. RU7)                      -> same fan as Mbira right manual
-//  - Right LOWER bass row (RT1 RT2 RT3 RT4 RI5 RI6 RI7) -> the extra Njari row under the right upper row
+// Fan follows the Grinnell gallery #2 photograph: shorter upper rank, longer lower rank,
+// longest tips near the centre. Key count 27 is the collection record (9 + 18).
 const NJ_TOP_Y = 26;
 
-function buildNjariKeys(layout: NjariLayoutId): NjariKeySpec[] {
+function buildNjariKeys(_layout: NjariLayoutId): NjariKeySpec[] {
   const keys: NjariKeySpec[] = [];
-
-  // --- LEFT LOWER BASS ROW: 8 keys, outer-left -> center, tips step DOWN toward the center ---
-  const lowerLeft: Array<{ id: string; manual: ManualId; degree: number; octave: number; finger: "thumb" | "index"; shortcut: string }> = [
-    { id: "LI7", manual: "LI", degree: 6, octave: 0, finger: "index", shortcut: "z" },
-    { id: "LI6", manual: "LI", degree: 5, octave: 0, finger: "index", shortcut: "x" },
-    { id: "LI5", manual: "LI", degree: 4, octave: 0, finger: "index", shortcut: "c" },
-    { id: "B5", manual: "B", degree: 4, octave: -1, finger: "thumb", shortcut: "a" },
-    { id: "B4", manual: "B", degree: 3, octave: -1, finger: "thumb", shortcut: "s" },
-    { id: "B3", manual: "B", degree: 2, octave: -1, finger: "thumb", shortcut: "d" },
-    { id: "B2", manual: "B", degree: 1, octave: -1, finger: "thumb", shortcut: "f" },
-    { id: "B1", manual: "B", degree: 0, octave: -1, finger: "thumb", shortcut: "g" },
-  ];
-  lowerLeft.forEach((d, idx) => {
-    const t = idx / (lowerLeft.length - 1);
+  const upperShortcuts = ["q", "w", "e", "r", "t", "y", "u", "i", "o"];
+  for (let idx = 0; idx < 9; idx++) {
+    const t = idx / 8;
+    const n = idx + 1;
     keys.push({
-      id: d.id,
-      label: d.id,
-      pitchLabel: d.manual === "B" ? `${d.degree + 1},` : `${d.degree + 1}`,
-      manual: d.manual,
-      hand: "left",
-      finger: d.finger,
-      degree: d.degree,
-      octave: d.octave,
-      topX: 76 + t * 304,
-      botX: 70 + t * 318,
-      botY: 346 + t * 52,
-      topW: 44 * 0.56,
-      botW: 44,
-      layer: "lower",
-      shortcut: d.shortcut,
-    });
-  });
-
-  // --- LEFT UPPER ROW: LU7 (outer-left) -> LU1 (center), staggered half a key left of the bass row ---
-  const luShortcuts = ["1", "q", "w", "e", "r", "t", "y"];
-  for (let idx = 0; idx < 7; idx++) {
-    const n = 7 - idx; // LU7 .. LU1
-    const t = idx / 6;
-    keys.push({
-      id: `LU${n}`,
-      label: `LU${n}`,
-      pitchLabel: `${n}'`,
-      manual: "LU",
-      hand: "left",
+      id: `U${n}`,
+      label: `U${n}`,
+      pitchLabel: "unverified",
+      manual: "U",
+      hand: idx < 4 ? "left" : "right",
       finger: "thumb",
-      degree: n - 1,
-      octave: 1,
-      topX: 50 + t * 304,
-      botX: 44 + t * 314,
-      botY: 222 + t * 44,
-      topW: 44 * 0.56,
-      botW: 44,
-      layer: "upper",
-      shortcut: luShortcuts[idx],
-    });
-  }
-
-  // --- RIGHT UPPER ROW: RU1 (center) -> RU7 (outer-right), tips step UP toward the outer edge ---
-  const ruShortcuts = ["u", "i", "o", "p", "[", "]", "0"];
-  for (let idx = 0; idx < 7; idx++) {
-    const t = idx / 6;
-    keys.push({
-      id: `RU${idx + 1}`,
-      label: `RU${idx + 1}`,
-      pitchLabel: `${idx + 1}'`,
-      manual: "RU",
-      hand: "right",
-      finger: "thumb",
-      degree: idx,
-      octave: 1,
-      topX: 414 + t * 308,
-      botX: 424 + t * 310,
-      botY: 294 - Math.pow(t, 0.85) * 92,
-      topW: 40 * 0.54,
-      botW: 40,
-      layer: "upper",
-      shortcut: ruShortcuts[idx],
-    });
-  }
-
-  // --- RIGHT LOWER BASS ROW (the extra Njari row): RT1..RT4 thumb + RI5..RI7 index, under the right upper row ---
-  // Half-key staggered to the right of the RU keys so every lower tip is clearly visible and tappable.
-  const rlShortcuts = ["h", "j", "k", "l", ";", "m", ","];
-  for (let idx = 0; idx < 7; idx++) {
-    const t = idx / 6;
-    const isIndex = idx >= 4;
-    keys.push({
-      id: isIndex ? `RI${idx + 1}` : `RT${idx + 1}`,
-      label: isIndex ? `RI${idx + 1}` : `RT${idx + 1}`,
-      pitchLabel: `${idx + 1}`,
-      manual: isIndex ? "RI" : "RT",
-      hand: "right",
-      finger: isIndex ? "index" : "thumb",
-      degree: idx,
+      degree: 0,
       octave: 0,
-      topX: 436 + t * 292,
-      botX: 446 + t * 272,
-      botY: 408 - t * 56,
-      topW: 40 * 0.54,
-      botW: 40,
-      layer: "lower",
-      shortcut: rlShortcuts[idx],
+      practiceHz: 220 * Math.pow(2, idx / 9),
+      topX: 78 + t * 600,
+      botX: 70 + t * 616,
+      botY: 214 + Math.abs(t - 0.5) * 18,
+      topW: 22,
+      botW: 28,
+      layer: "upper",
+      shortcut: upperShortcuts[idx],
     });
   }
-
-  // --- OPTIONAL MAKONDE LEFT MIDDLE THUMB ROW (LT1..LT3), shown between the left upper and bass rows ---
-  if (layout === "makonde32") {
-    for (let i = 0; i < 3; i++) {
-      const t = 1 - i * 0.16;
-      keys.push({
-        id: `LT${i + 1}`,
-        label: `LT${i + 1}`,
-        pitchLabel: `${i + 1}`,
-        manual: "LT",
-        hand: "left",
-        finger: "thumb",
-        degree: i,
-        octave: 0,
-        topX: 354 - i * 44 + 20,
-        botX: 358 - i * 44 + 14,
-        botY: 312 - i * 8,
-        topW: 40 * 0.56,
-        botW: 38,
-        layer: "mid",
-      });
-      void t;
-    }
+  const lowerShortcuts = ["a", "s", "d", "f", "g", "h", "j", "k", "l", "z", "x", "c", "v", "b", "n", "m", ",", "."];
+  for (let idx = 0; idx < 18; idx++) {
+    const t = idx / 17;
+    const n = idx + 1;
+    const centre = 1 - Math.abs(t - 0.5) * 2;
+    keys.push({
+      id: `L${n}`,
+      label: `L${n}`,
+      pitchLabel: "unverified",
+      manual: "L",
+      hand: idx < 9 ? "left" : "right",
+      finger: idx < 2 || idx > 15 ? "index" : "thumb",
+      degree: 0,
+      octave: 0,
+      practiceHz: 98 * Math.pow(2, (1 - centre) * 1.1),
+      topX: 64 + t * 628,
+      botX: 48 + t * 660,
+      botY: 318 + centre * 118,
+      topW: 18,
+      botW: 26,
+      layer: "lower",
+      shortcut: lowerShortcuts[idx],
+    });
   }
-
   return keys;
 }
 
 const NOTE_NAMES = ["C", "C#", "D", "Eb", "E", "F", "F#", "G", "G#", "A", "Bb", "B"];
 
-function computeKeyFreq(key: NjariKeySpec, tuning: TuningDef, rootPitch: string): number {
-  const baseMidi = ROOT_MIDI[rootPitch] ?? 50; // D3 default (146.8 Hz)
-  const rootHz = 440 * Math.pow(2, (baseMidi - 69) / 12);
-  const cents = tuning.cents[key.degree] ?? 0;
-  return scaleConcertHz(rootHz * Math.pow(2, key.octave + cents / 1200));
+function computeKeyFreq(key: NjariKeySpec, _tuning: TuningDef, _rootPitch: string): number {
+  // Practice pitch only. The photographed njari's key-by-key tuning is unpublished in the sources used.
+  return scaleConcertHz(key.practiceHz);
 }
 
 
@@ -459,7 +367,7 @@ function freqToNoteLabel(hz: number): string {
 //    Authentic Kushaura (lead) + Kutsinhira (interlocking response) parts
 //    making full use of BOTH upper (LU, RU) and lower (B, LI, RT, RI) manuals!
 // ============================================================================
-type NjariSongId = "chemutengure" | "nhemamusasa_njari" | "marenje";
+type NjariSongId = "none";
 
 interface NjariSong {
   id: NjariSongId;
@@ -480,68 +388,13 @@ function make48(events: Array<[number, string[]]>): string[][] {
 }
 
 const NJARI_SONGS: Record<NjariSongId, NjariSong> = {
-  chemutengure: {
-    id: "chemutengure",
-    title: "Chemutengure (paNjari)",
-    subtitle: "Iconic Karanga Njari classic — 1-5-4-1 bass cycle with sparkling upper-right RU melodies",
-    defaultBpm: 112,
-    kushaura: make48([
-      // Phrase 1 (1 - 3 - 5)
-      [0, ["B1", "RU5"]], [2, ["RT1"]], [3, ["RU3"]], [4, ["LU5"]], [6, ["B1", "RT3"]], [8, ["RU5"]], [9, ["RT1"]], [10, ["LU3"]],
-      // Phrase 2 (5 - 7 - 2)
-      [12, ["B5", "RU7"]], [14, ["RT2"]], [15, ["RU5"]], [16, ["LU7"]], [18, ["B5", "RI5"]], [20, ["RU2"]], [21, ["RT2"]], [22, ["LU5"]],
-      // Phrase 3 (4 - 6 - 1)
-      [24, ["B4", "RU6"]], [26, ["RT4"]], [27, ["RU4"]], [28, ["LU6"]], [30, ["B4", "RI6"]], [32, ["RU1"]], [33, ["RT4"]], [34, ["LU4"]],
-      // Phrase 4 (1 - 5 - 3 turnaround)
-      [36, ["B1", "RU5"]], [38, ["RT3"]], [39, ["RU3"]], [40, ["LU5"]], [42, ["B5", "RT2"]], [44, ["RU5"]], [45, ["RT1"]], [46, ["LI5"]],
-    ]),
-    kutsinhira: make48([
-      // Interlocking response (offset on off-beats + octave strums across RU & LU)
-      [1, ["RT3", "LU1"]], [3, ["B3"]], [5, ["RU1", "RI5"]], [7, ["LU3"]], [9, ["B1", "RU5"]], [11, ["RI7"]],
-      [13, ["RT2", "LU5"]], [15, ["B2"]], [17, ["RU7", "RI5"]], [19, ["LU2"]], [21, ["B5", "RU4"]], [23, ["LI7"]],
-      [25, ["RT4", "LU4"]], [27, ["B4"]], [29, ["RU6", "RI6"]], [31, ["LU1"]], [33, ["B4", "RU4"]], [35, ["RI6"]],
-      [37, ["RT1", "LU3"]], [39, ["B1"]], [41, ["RU5", "RI5"]], [43, ["LU2"]], [45, ["B5", "RU3"]], [47, ["RT1"]],
-    ]),
-  },
-  nhemamusasa_njari: {
-    id: "nhemamusasa_njari",
-    title: "Nhemamusasa paNjari",
-    subtitle: "Traditional 48-pulse Shona standard adapted for Njari's symmetrical upper & lower manuals",
-    defaultBpm: 118,
-    kushaura: make48([
-      // Cycle I: 1-3-5 -> 1-4-6
-      [0, ["B1", "RU1"]], [2, ["RT3"]], [3, ["RU5"]], [4, ["LU1"]], [6, ["B1", "RT4"]], [8, ["RU6"]], [9, ["RT1"]], [10, ["LU4"]],
-      // Cycle II: 2-4-6 -> 2-5-7
-      [12, ["B2", "RU2"]], [14, ["RT4"]], [15, ["RU6"]], [16, ["LU2"]], [18, ["B2", "RI5"]], [20, ["RU7"]], [21, ["RT2"]], [22, ["LU5"]],
-      // Cycle III: 3-5-7 -> 3-6-1
-      [24, ["B3", "RU3"]], [26, ["RI5"]], [27, ["RU7"]], [28, ["LU3"]], [30, ["B3", "RI6"]], [32, ["RU1"]], [33, ["RT3"]], [34, ["LU6"]],
-      // Cycle IV: 4-6-1 -> 5-7-2
-      [36, ["B4", "RU4"]], [38, ["RI6"]], [39, ["RU1"]], [40, ["LU4"]], [42, ["B5", "RI7"]], [44, ["RU2"]], [45, ["RI5"]], [46, ["LU7"]],
-    ]),
-    kutsinhira: make48([
-      [1, ["RU3", "LI5"]], [4, ["B1"]], [5, ["RT3", "LU5"]], [7, ["RI6"]], [10, ["B4"]], [11, ["RU4", "RT1"]],
-      [13, ["RU4", "LI6"]], [16, ["B2"]], [17, ["RT4", "LU6"]], [19, ["RI7"]], [22, ["B5"]], [23, ["RU5", "RT2"]],
-      [25, ["RU5", "LI7"]], [28, ["B3"]], [29, ["RI5", "LU7"]], [31, ["RU1"]], [34, ["B1"]], [35, ["RU6", "RT3"]],
-      [37, ["RU6", "LI6"]], [40, ["B4"]], [41, ["RI6", "LU1"]], [43, ["RU2"]], [46, ["B5"]], [47, ["RU7", "RI5"]],
-    ]),
-  },
-  marenje: {
-    id: "marenje",
-    title: "Marenje (Njari Dance)",
-    subtitle: "Driving celebratory Njari dance groove weaving B bass, RT/RI index runs, and RU/LU octaves",
-    defaultBpm: 126,
-    kushaura: make48([
-      [0, ["B1", "RU5"]], [2, ["RT1"]], [4, ["RU3", "LU1"]], [6, ["B3", "RI5"]], [8, ["RU5"]], [10, ["RT3"]],
-      [12, ["B4", "RU6"]], [14, ["RT4"]], [16, ["RU4", "LU4"]], [18, ["B4", "RI6"]], [20, ["RU6"]], [22, ["RT4"]],
-      [24, ["B5", "RU7"]], [26, ["RI5"]], [28, ["RU5", "LU5"]], [30, ["B5", "RI7"]], [32, ["RU2"]], [34, ["RI5"]],
-      [36, ["B1", "RU5"]], [38, ["RT3"]], [40, ["RU1", "LU5"]], [42, ["B5", "RT2"]], [44, ["RU5"]], [46, ["RT1"]],
-    ]),
-    kutsinhira: make48([
-      [1, ["RT3", "LU5"]], [3, ["RI5"]], [5, ["B1", "RU1"]], [7, ["LU3"]], [9, ["RT1", "RU3"]], [11, ["LI5"]],
-      [13, ["RT4", "LU6"]], [15, ["RI6"]], [17, ["B4", "RU1"]], [19, ["LU4"]], [21, ["RT4", "RU4"]], [23, ["LI6"]],
-      [25, ["RT2", "LU7"]], [27, ["RI7"]], [29, ["B5", "RU2"]], [31, ["LU5"]], [33, ["RI5", "RU5"]], [35, ["LI7"]],
-      [37, ["RT1", "LU3"]], [39, ["RI5"]], [41, ["B1", "RU3"]], [43, ["LU2"]], [45, ["RT2", "RU7"]], [47, ["RT3"]],
-    ]),
+  none: {
+    id: "none",
+    title: "No verified song",
+    subtitle: "No njari song on the previous page could be traced to a usable cited transcription.",
+    defaultBpm: 100,
+    kushaura: Array.from({ length: 48 }, () => []),
+    kutsinhira: Array.from({ length: 48 }, () => []),
   },
 };
 
@@ -552,7 +405,7 @@ const NJARI_SONGS: Record<NjariSongId, NjariSong> = {
 type VoiceId = "real_njari" | "timbila" | "warm_synth";
 
 const VOICE_OPTIONS: Array<{ value: VoiceId; label: string }> = [
-  { value: "real_njari", label: "Real Sampled Njari / Mbira (Studio CC0)" },
+  { value: "real_njari", label: "Mbira dzavadzimu studio samples, not a recorded njari" },
   { value: "timbila", label: "Chopi Timbila (Gourd Xylophone)" },
   { value: "warm_synth", label: "Warm Analog Synth" },
 ];
@@ -823,20 +676,20 @@ interface NjariPersisted {
 const NJARI_FACTORY: NjariPersisted = {
   appMode: "player",
   volumePct: 300,
-  layoutId: "mashoko29",
+  layoutId: "grinnell27",
   tuningId: "njari_standard",
   rootPitch: "D",
-  voice: "real_njari",
-  buzzOn: true,
+  voice: "warm_synth",
+  buzzOn: false,
   showLabels: true,
-  songId: "chemutengure",
+  songId: "none",
   bpm: 112,
   m1On: true,
   m1Vol: 95,
-  m1Voice: "real_njari",
+  m1Voice: "warm_synth",
   m2On: true,
   m2Vol: 80,
-  m2Voice: "real_njari",
+  m2Voice: "warm_synth",
   hoshoOn: true,
   hoshoVol: 65,
   useHtmlAudioBackup: false,
@@ -856,7 +709,7 @@ function sanitizeNjariState(raw: unknown): NjariPersisted {
   return {
     appMode: asEnum(rec.appMode, ["player", "teacher"] as const, NJARI_FACTORY.appMode),
     volumePct: asNumber(rec.volumePct, NJARI_FACTORY.volumePct, 0, 400),
-    layoutId: asEnum(rec.layoutId, ["mashoko29", "makonde32"] as const, NJARI_FACTORY.layoutId),
+    layoutId: asEnum(rec.layoutId, ["grinnell27"] as const, NJARI_FACTORY.layoutId),
     tuningId: asId(rec.tuningId, NJARI_TUNING_IDS, NJARI_FACTORY.tuningId),
     rootPitch: asId(rec.rootPitch, NJARI_ROOTS, NJARI_FACTORY.rootPitch),
     voice: asEnum(rec.voice, NJARI_VOICES, NJARI_FACTORY.voice),
@@ -1315,7 +1168,7 @@ export default function App() {
         triggerNoteAt(k2, m2Voice, 1.0, undefined, m2Tuning, m2Root);
         flashKey(key.id, 2);
         setLastPlayed(
-          `Njari 2 · ${key.label} (${key.pitchLabel}) · ${freqToNoteLabel(hz2)} · ${Math.round(hz2)} Hz`
+          `Njari 2 · ${key.label} · pitch unverified · practice tone ${Math.round(hz2)} Hz`
         );
         return;
       }
@@ -1324,7 +1177,7 @@ export default function App() {
       triggerNoteAt(key, voice, 1.0);
       flashKey(key.id, 1);
       setLastPlayed(
-        `${key.label} (${key.pitchLabel}) · ${freqToNoteLabel(hz)} · ${Math.round(hz)} Hz`
+        `${key.label} · pitch unverified · practice tone ${Math.round(hz)} Hz`
       );
     },
     [tuning, rootPitch, voice, triggerNoteAt, flashKey, m2Tuning, m2Root, m2Octave, m2Voice]
@@ -1563,27 +1416,27 @@ export default function App() {
     setAppMode("player");
     setSidewaysMode(false);
     setVolumePct(300);
-    setLayoutId("mashoko29");
+    setLayoutId("grinnell27");
     setTuningId("njari_standard");
     setRootPitch("D");
-    setVoice("real_njari");
-    setBuzzOn(true);
+    setVoice("warm_synth");
+    setBuzzOn(false);
     setShowLabels(true);
-    setSongId("chemutengure");
+    setSongId("none");
     setBpm(112);
     setM1On(true);
     setM1Vol(95);
-    setM1Voice("real_njari");
+    setM1Voice("warm_synth");
     setM2On(true);
     setM2Vol(80);
-    setM2Voice("real_njari");
+    setM2Voice("warm_synth");
     setHoshoOn(true);
     setHoshoVol(65);
     setUseHtmlAudioBackup(false);
     setCrossPresetId("same");
     setShowBoth(true);
     setBothLayout("auto");
-    setLastPlayed("Reset to factory Njari defaults (300% vol, Real Studio Samples)");
+    setLastPlayed("Reset to factory Njari defaults");
   }, [stopPlayback]);
 
   // --- SVG Njari Board Renderer ---
@@ -1615,11 +1468,11 @@ export default function App() {
       // Anchored pluck: the clamped top (NJ_TOP_Y) never moves; only the free tip deflects ~3px.
       const d = tinePath(k, isActive ? 3 : 0);
       const tipY = k.botY + (isActive ? 3 : 0);
-      const hz = computeKeyFreq(bOct !== 0 ? { ...k, octave: k.octave + bOct } : k, bTuning, bRoot);
-      const noteName = freqToNoteLabel(hz);
+      const hz = computeKeyFreq(k, bTuning, bRoot);
+      const noteName = "pitch unverified";
+      void bOct;
       const isUpper = k.layer !== "lower";
-      const isBass = k.manual === "B" || k.manual === "RT" || k.manual === "RI";
-      const labelFill = isActive ? "#1C1917" : isBass && k.manual === "B" ? "#0F172A" : "#0F172A";
+      const labelFill = isActive ? "#1C1917" : "#0F172A";
 
       const handlePointerDown = (e: PointerEvent<SVGGElement>) => {
         e.preventDefault();
@@ -1651,7 +1504,7 @@ export default function App() {
           {/* Forged steel tine with bevel highlight */}
           <path
             d={d}
-            fill={isActive ? `url(#njTineGold_${sfx})` : k.manual === "LT" ? `url(#njTineMid_${sfx})` : `url(#njTineSteel_${sfx})`}
+            fill={isActive ? `url(#njTineGold_${sfx})` : `url(#njTineSteel_${sfx})`}
             stroke={isActive ? "#FEF08A" : "#475569"}
             strokeWidth={isActive ? 2.4 : 1.1}
           />
@@ -1692,21 +1545,11 @@ export default function App() {
             <g pointerEvents="none">
               <text
                 x={k.botX}
-                y={tipY - 24}
-                textAnchor="middle"
-                fontSize={k.botW < 42 ? 9.5 : 10.5}
-                fontWeight={700}
-                fill={labelFill}
-              >
-                {noteName}
-              </text>
-              <text
-                x={k.botX}
                 y={tipY - 10}
                 textAnchor="middle"
-                fontSize={k.botW < 42 ? 8 : 8.5}
+                fontSize={11}
                 fontWeight={700}
-                fill={isActive ? "#451A03" : "#334155"}
+                fill={labelFill}
               >
                 {k.label}
               </text>
@@ -1725,7 +1568,7 @@ export default function App() {
         viewBox={`0 0 760 ${vbH}`}
         width="100%"
         height={fullHeight ? "100%" : undefined}
-        preserveAspectRatio={fullHeight ? "none" : "xMidYMid meet"}
+        preserveAspectRatio="xMidYMid meet"
         style={{
           width: "100%",
           height: fullHeight ? "100%" : "auto",
@@ -1807,8 +1650,7 @@ export default function App() {
           <line x1={724} y1={32} x2={732} y2={470} stroke="rgba(68, 34, 10, 0.35)" strokeWidth={4.5} strokeLinecap="round" />
           <line x1={30} y1={34} x2={24} y2={470} stroke="rgba(68, 34, 10, 0.3)" strokeWidth={4} strokeLinecap="round" />
           <line x1={26} y1={470} x2={734} y2={470} stroke="rgba(68, 34, 10, 0.3)" strokeWidth={3.5} />
-          {/* Sound hole, lower right */}
-          <circle cx={690} cy={440} r={20} fill={`url(#njSoundHole_${sfx})`} stroke="#6B3E1C" strokeWidth={3.5} />
+          {/* Gallery #2 has no dzavadzimu-style finger hole. */}
         </g>
 
         {/* Machachara: tin plate with bottle-cap buzzers along the bottom (decorative, never blocks touches) */}
@@ -1888,7 +1730,7 @@ export default function App() {
           }}
         >
           <div style={{ fontWeight: 800, fontSize: 15 }}>
-            Playable Njari Mbira · {layoutId === "mashoko29" ? "29-Key Classic" : "32-Key Makonde"} · {lastPlayed}
+            Grinnell njari · 27 keys · pitches unverified · {lastPlayed}
           </div>
           <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
             <button
@@ -1967,7 +1809,7 @@ export default function App() {
             </div>
           </div>
         ) : (
-          <div style={{ flex: 1, display: "flex", alignItems: "center", justifyContent: "center" }}>
+          <div style={{ flex: 1, minHeight: 0, display: "flex", alignItems: "center", justifyContent: "center", overflow: "hidden" }}>
             {renderBoardSvg(true)}
           </div>
         )}
@@ -1977,8 +1819,8 @@ export default function App() {
 
   return (
     <Page
-      title="Playable Njari Mbira"
-      summary="Authentic Shona Njari mbira with layered upper and lower manuals on both left and right sides, real CC0 Zimbabwean studio samples, Chopi Timbila, and a 48-pulse interlocking Mixing Station."
+      title="Playable Njari"
+      summary="Grinnell College njari, gallery #2, 27 keys. Maker, key-by-key pitches, and songs are unverified in the sources used. Njari layouts vary."
       width="wide"
     >
       {/* Top Bar: Mode Switch + Volume (0-400%, starting at 300%) + Factory Reset + Play Sideways */}
@@ -2136,18 +1978,10 @@ export default function App() {
       <Section
         heading={
           appMode === "player"
-            ? layoutId === "mashoko29"
-              ? "Solo Njari Mbira (29-Key Classic)"
-              : "Solo Njari Mbira (32-Key Makonde +LT)"
+            ? "Grinnell njari gallery #2 · 27 keys"
             : "Njari Teacher & Mixing Station"
         }
-        caption={`${tuning.label} · Root ${rootPitch} · ${
-          samplesReadyCount === REAL_MBIRA_SAMPLES.length
-            ? "10/10 Studio Samples Ready"
-            : samplesReadyCount > 0
-            ? `Loading Studio Samples (${samplesReadyCount}/10)`
-            : "Tap any key to unlock Studio Samples"
-        } · ${lastPlayed}`}
+        caption={`Pitches unverified · practice tones only · ${lastPlayed}`}
       >
         {/* Solo Player Controls */}
         <div
@@ -2168,8 +2002,7 @@ export default function App() {
             value={layoutId}
             onChange={(v: string) => setLayoutId(v as NjariLayoutId)}
             options={[
-              { value: "mashoko29", label: "29-Key Classic (Mashoko: LU+B/LI & RU+RT/RI)" },
-              { value: "makonde32", label: "32-Key Makonde (+LT Left Middle Thumb)" },
+              { value: "grinnell27", label: "Grinnell gallery #2 · 27 keys" },
             ]}
           />
           <Select
@@ -2177,22 +2010,6 @@ export default function App() {
             value={voice}
             onChange={(v: string) => setVoice(v as VoiceId)}
             options={VOICE_OPTIONS}
-          />
-          <Select
-            label="Tuning"
-            value={tuningId}
-            onChange={(v: string) => {
-              setTuningId(v);
-              const found = TUNINGS.find((t) => t.id === v);
-              if (found) setRootPitch(found.defaultRoot);
-            }}
-            options={TUNINGS.map((t) => ({ value: t.id, label: t.label }))}
-          />
-          <Select
-            label="Root Pitch"
-            value={rootPitch}
-            onChange={(v: string) => setRootPitch(v)}
-            options={ROOT_OPTIONS}
           />
           <div style={{ display: "flex", gap: 14, alignItems: "center", paddingBottom: 4 }}>
             <label style={{ display: "inline-flex", alignItems: "center", gap: 6, fontSize: 13, fontWeight: 600 }}>
@@ -2231,7 +2048,7 @@ export default function App() {
             >
               <div style={{ minWidth: 230, flex: 1 }}>
                 <Select
-                  label="Traditional Shona Njari Piece"
+                  label="Song"
                   value={songId}
                   onChange={(v: string) => {
                     const next = v as NjariSongId;
@@ -2301,16 +2118,8 @@ export default function App() {
                 border: `1px solid ${theme.border.subtle}`,
               }}
             >
-              <Select
-                label="Cross-Tuning Pairing (M2 vs M1)"
-                value={crossPreset.id}
-                onChange={(v: string) => setCrossPresetId(v)}
-                options={crossPresets.map((p) => ({ value: p.id, label: p.label }))}
-              />
               <Text>
-                {`M1 ${rootPitch} ${tuning.label.split(" (")[0]} + M2 ${m2Root} ${m2Tuning.label.split(" (")[0]}${
-                  m2Octave !== 0 ? " (octave lower)" : ""
-                }. Only documented pairings that share M1's scale are offered; M2's root is auto-aligned and its kutsinhira keys are relocated to sound the same pitches as on M1.`}
+                Cross-tuning is not offered. The key-by-key pitches of this njari are unverified, and no song transcription is included.
               </Text>
             </div>
 
@@ -2546,7 +2355,7 @@ export default function App() {
               >
                 <span style={{ color: "#FBBF24" }}>Njari 1 · Kushaura (Lead)</span>
                 <span style={{ fontWeight: 600, fontSize: 12 }}>
-                  {`${rootPitch} ${tuning.label.split(" (")[0]} · ${m1On ? "On" : "Off"} · Vol ${m1Vol}%${
+                  {`Practice tones · ${m1On ? "On" : "Off"} · Vol ${m1Vol}%${
                     currentPulse >= 0 && m1On
                       ? ` · now: ${(song.kushaura[currentPulse] ?? []).join(" + ") || "rest"}`
                       : ""
@@ -2608,9 +2417,19 @@ export default function App() {
       </Section>
 
       {/* Compact Layout Reference */}
-      <Section heading="Authentic Shona Njari Key Map">
+      <Section heading="Njari sources and what is unverified">
         <Text>
-          Njari is mbira with an extra bass row on the bottom right. Built on the Playable Mbira dzaVadzimu board: the left side has the top-left upper row (LU7–LU1) half-key staggered over the bottom-left bass row (LI7–LI5, B5–B1), and the right side has the upper-right row (RU1–RU7) with the extra bass row (RT1–RT4, RI5–RI7) underneath it on the bottom right. The 32-Key Makonde layout adds the left middle thumb row (LT1–LT3). Key names follow sympathetic-resonances.org/default/help/njari (Pitch+Octaves.1).</Text>
+          This board follows the Grinnell College njari in gallery #2, collection identifiers 6030 and 7107. The collection records 27 keys, a hardwood board with side walls, and a missing rattling plate. The maker is not named. The photograph shows shorter upper keys and longer lower keys, with the longest tips near the centre.
+        </Text>
+        <Text>
+          Key-by-key pitches of this instrument are not published in the sources used here. Keys are labelled by position only. The sound uses a practice pitch so the board can be played; that pitch is not a measured tuning of this njari. The collection gives only a rough range, about A2 to E5.
+        </Text>
+        <Text>
+          No song is included. The earlier njari pieces could not be traced to a transcription this app may use. Studio samples labelled here are mbira dzavadzimu recordings, not a recorded njari. The default sound is a synthesized tone.
+        </Text>
+        <Text>
+          Sources: Grinnell College Musical Instrument Collection, njari, https://omeka-s.grinnell.edu/s/MusicalInstruments/item/2670. Hugh Tracey, African Music 4/3 (1969), for history only. Photo notes: docs/research/instrument-photo-sources.md and docs/research/njari-instrument.md.
+        </Text>
       </Section>
     </Page>
   );
