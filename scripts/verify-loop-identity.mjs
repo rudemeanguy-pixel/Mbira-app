@@ -106,7 +106,7 @@ for (const golden of goldens) {
   const context = await browser.newContext();
   await context.addInitScript(SEED_SRC);
   const page = await context.newPage();
-  await page.goto(baseUrl, { waitUntil: "networkidle" });
+  await page.goto(baseUrl, { waitUntil: "load" });
   await page.getByRole("button", { name: /PLAY / }).waitFor({ timeout: 30000 });
   await configure(page, golden);
   await sleep(500);
@@ -120,13 +120,21 @@ for (const golden of goldens) {
     const data = JSON.parse(stored);
     for (const [k, v] of Object.entries(data)) localStorage.setItem(k, v);
   }, state);
-  await page2.goto(baseUrl, { waitUntil: "networkidle" });
+  await page2.goto(baseUrl, { waitUntil: "load" });
   await page2.getByRole("button", { name: /PLAY / }).waitFor({ timeout: 30000 });
   if (golden.guitars) await sleep(1500);
   await waitForPreparedWav(page2);
   await sleep(golden.guitars ? 2000 : 400);
-  const url = await currentWavUrl(page2);
-  const hash = await hashWav(page2, url);
+  let hash = null;
+  for (let attempt = 0; attempt < 8 && !hash; attempt++) {
+    const url = await currentWavUrl(page2);
+    try {
+      hash = await hashWav(page2, url);
+    } catch {
+      await sleep(250);
+    }
+  }
+  if (!hash) throw new Error("could not hash prepared wav");
   const label = `${golden.mbiras} mbiras highLines=${golden.highLines} guitars=${golden.guitars}`;
   const ok = hash.wavSha256 === golden.wavSha256 && hash.pcmSha256 === golden.pcmSha256 && hash.bytes === golden.bytes;
   if (!ok) {
