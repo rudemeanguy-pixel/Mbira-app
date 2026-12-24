@@ -43,7 +43,6 @@ const SONGS = [
   "guruswa",
   "nhemamusasayepasi",
   "mawungira_enharira",
-  "mahororo_magaya_2010",
 ] as const;
 
 const TUNINGS = [

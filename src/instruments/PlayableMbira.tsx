@@ -28,12 +28,8 @@ import {
   bigGroupHighLinesActive,
 } from "../audio/highLineGroup";
 import {
-  MAHORORO_MAGAYA_2010,
-  MAHORORO_VARIATION_SEQUENCE,
   MAWUNGIRA_ENHARIRA,
   libraryBpmForSong,
-  mahororoLibraryParts,
-  setMahororoLibraryVariationId,
   studiedSongByLibraryId,
   clearStudiedSongStore,
   loadStudiedSongStore,
@@ -563,8 +559,7 @@ type SongId =
   | "shumbayemukwasha"
   | "guruswa"
   | "nhemamusasayepasi"
-  | "mawungira_enharira"
-  | "mahororo_magaya_2010";
+  | "mawungira_enharira";
 type PartMode = "kushaura" | "kutsinhira";
 
 const SONG_LIST: Array<{ id: SongId; label: string; prog: string }> = [
@@ -575,7 +570,6 @@ const SONG_LIST: Array<{ id: SongId; label: string; prog: string }> = [
   { id: "nyamaropa", label: "Nyamaropa", prog: "P1" },
   { id: "karigamombe", label: "Karigamombe", prog: "P1" },
   { id: "mahororo", label: "Mahororo", prog: "P1" },
-  { id: "mahororo_magaya_2010", label: "Mahororo (Mhuri yekwa Magaya, 2010 study)", prog: "Study" },
   { id: "chaminuka", label: "Chaminuka ndi Mambo", prog: "P1" },
   { id: "chakwi", label: "Chakwi", prog: "P2" },
   { id: "mbavarira", label: "Mbavarira (Mavembe)", prog: "P2" },
@@ -597,7 +591,6 @@ const SONG_LIST: Array<{ id: SongId; label: string; prog: string }> = [
 
 function playButtonSongName(id: SongId): string {
   if (id === "mawungira_enharira") return "TITLE UNKNOWN";
-  if (id === "mahororo_magaya_2010") return "MAHORORO 2010 STUDY";
   return id.toUpperCase();
 }
 
@@ -665,7 +658,6 @@ const SONG_CHORDS: Record<SongId, ChordSlot[]> = {
   nhemamusasayepasi: makeProgressionChords([5, 7, 2, 5, 7, 3, 5, 1, 3, 6, 1, 3]), // Prog. 5
   // Study entries play exact pulse patterns. These chord rows only satisfy the shared song table.
   mawungira_enharira: makeProgressionChords([1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1]),
-  mahororo_magaya_2010: makeProgressionChords([1, 3, 5, 1, 3, 6, 1, 4, 6, 2, 4, 6]),
 };
 
 // Personal study reference only: masters whose lesson versions of each song are listed on the
@@ -695,7 +687,6 @@ const SONG_STUDY_NOTES: Partial<Record<SongId, { tuning: string; masters: string
   nhemamusasayepasi: { tuning: "Nyamaropa", masters: "Muda Magaya", note: "Nhemamusasa Yekutanga / Yepasi variant" },
   mbavarira_mahealani: { tuning: "A Gandanga (measured from her recording)", masters: "Māhealani Uchiyama", note: "The Sky That Covers Us All (2013)" },
   mawungira_enharira: { tuning: "Gandanga G", masters: "Mawungira Enharira (performing group)", note: "Best-effort reconstruction by ear. Song title unknown. Mbira dzeNharira. Two mbira parts and hosho, no guitars. Other grooves stay locked." },
-  mahororo_magaya_2010: { tuning: "Mahororo Ionian Bb", masters: "Mhuri yekwa Magaya", note: "Best-effort ensemble audio analysis, register split, not isolated player transcriptions. Median 175 BPM. Two mbira parts and hosho, no guitars. Other grooves stay locked." },
 };
 
 
@@ -733,7 +724,6 @@ function compatibleSongsForPartner(
     (s) =>
       (s.id !== "mbavarira_mahealani" || s1 === "mbavarira_mahealani") &&
       ((s1 !== "mawungira_enharira" && s.id !== "mawungira_enharira") || s.id === s1) &&
-      ((s1 !== "mahororo_magaya_2010" && s.id !== "mahororo_magaya_2010") || s.id === s1) &&
       songsHarmonicallyMatch(s1, t1, r1, s.id, tP, rP)
   );
   if (matches.length > 0) return matches;
@@ -851,29 +841,10 @@ const EXACT_SONGS: Partial<Record<SongId, ExactSong>> = {
     kushaura: { label: "Middle part · best-effort reconstruction by ear", pulses: MAWUNGIRA_ENHARIRA.kushaura },
     kutsinhira: { label: "High part · best-effort reconstruction by ear", pulses: MAWUNGIRA_ENHARIRA.kutsinhira },
   },
-  mahororo_magaya_2010: {
-    source: MAHORORO_MAGAYA_2010.credit.url,
-    credit: MAHORORO_MAGAYA_2010.credit.text,
-    kushaura: { label: "Upper register · ensemble reconstruction", pulses: MAHORORO_MAGAYA_2010.kushaura },
-    kutsinhira: { label: "Low register · ensemble reconstruction", pulses: MAHORORO_MAGAYA_2010.kutsinhira },
-  },
 };
 
-function exactSongFor(songId: SongId): ExactSong | undefined {
-  if (songId === "mahororo_magaya_2010") {
-    const parts = mahororoLibraryParts();
-    return {
-      source: MAHORORO_MAGAYA_2010.credit.url,
-      credit: MAHORORO_MAGAYA_2010.credit.text,
-      kushaura: { label: "Upper register · ensemble reconstruction", pulses: parts.kushaura },
-      kutsinhira: { label: "Low register · ensemble reconstruction", pulses: parts.kutsinhira },
-    };
-  }
-  return EXACT_SONGS[songId];
-}
-
 function isExactSong(songId: SongId): boolean {
-  return exactSongFor(songId) !== undefined;
+  return EXACT_SONGS[songId] !== undefined;
 }
 
 // One LessonStep per transcribed pulse, so the loop length and pulse grid match the source.
@@ -911,7 +882,7 @@ function buildSongSteps(
   phraseFilter: number // 0 = all 4 phrases, 1..4 = single phrase drill
 ): LessonStep[] {
   if (stage === "off") return [];
-  const exact = exactSongFor(songId);
+  const exact = EXACT_SONGS[songId];
   if (exact) {
     return exactSteps(partMode === "kutsinhira" ? exact.kutsinhira : exact.kushaura, stage, phraseFilter);
   }
@@ -1957,7 +1928,7 @@ function buildOrchestraSteps(
     });
   }
   if (stage === "off") return [];
-  const exact = exactSongFor(songId);
+  const exact = EXACT_SONGS[songId];
   if (exact) {
     // Exact songs: M3 plays the transcribed middle part (or Duriro interlock derived from the
     // exact Kutsinhira), M4 plays the transcribed bass part (or Dongonda from exact Kushaura).
@@ -2738,7 +2709,7 @@ interface VariedSequence {
  */
 /** Transcribed upper-manual / high-line part when the song has one (e.g. Nhemamusasa Kushaura 3). */
 function exactHighLineSteps(songId: SongId, phraseFilter: number): LessonStep[] | null {
-  const exact = exactSongFor(songId);
+  const exact = EXACT_SONGS[songId];
   if (!exact) return null;
   if (exact.middle && /kushaura 3|upper-manual/i.test(exact.middle.label)) {
     return exactSteps(exact.middle, "both", phraseFilter);
@@ -2822,7 +2793,7 @@ function buildVariedSequence(
 /** Other parts of the same song (exact transcriptions) or the same part shifted by a phrase. */
 function variationPool(songId: SongId, own: LessonStep[], phraseFilter: number): LessonStep[][] {
   const pool: LessonStep[][] = [];
-  const exact = exactSongFor(songId);
+  const exact = EXACT_SONGS[songId];
   if (exact) {
     for (const part of [exact.kushaura, exact.kutsinhira, exact.middle, exact.bass]) {
       if (part) pool.push(exactSteps(part, "both", phraseFilter));
@@ -3341,7 +3312,6 @@ export default function App({ sharedPayload }: { sharedPayload?: string | null }
   const guitarRestartRef = useRef<(() => void) | null>(null);
   const [studiedBoot] = useState<StudiedSongStore>(() => loadStudiedSongStore());
   const [studiedStore, setStudiedStore] = useState<StudiedSongStore>(studiedBoot);
-  const [studiedVariationId, setStudiedVariationId] = useState<string>(studiedBoot.variationId ?? "core");
   const studiedStoreRef = useRef<StudiedSongStore>(studiedBoot);
   studiedStoreRef.current = studiedStore;
 
@@ -3864,8 +3834,6 @@ export default function App({ sharedPayload }: { sharedPayload?: string | null }
     clearStudiedSongStore();
     const studiedFactory = loadStudiedSongStore();
     setStudiedStore(studiedFactory);
-    setStudiedVariationId(studiedFactory.variationId ?? "core");
-    setMahororoLibraryVariationId(studiedFactory.variationId ?? "core");
     studiedStoreRef.current = studiedFactory;
     setHoshoBuzzOn(true);
     hoshoBuzzOnRef.current = true;
@@ -3951,7 +3919,6 @@ export default function App({ sharedPayload }: { sharedPayload?: string | null }
     phraseFilter,
     lessonStage,
     partMode,
-    songId === "mahororo_magaya_2010" ? studiedVariationId : "",
   ].join("|");
   const selectionRestartRef = useRef<string>(selectionKey);
   useEffect(() => {
@@ -4020,14 +3987,7 @@ export default function App({ sharedPayload }: { sharedPayload?: string | null }
         setHoshoOn(true);
         setHoshoVol((v) => (v <= 0 ? 70 : v));
         const boxId = studied.id;
-        const variationId = studied.variations
-          ? studiedStoreRef.current.variationId ?? studied.defaultVariationId ?? "core"
-          : studiedStoreRef.current.variationId;
-        if (studied.libraryId === "mahororo_magaya_2010" && variationId) {
-          setStudiedVariationId(variationId);
-          setMahororoLibraryVariationId(variationId);
-        }
-        const store = { ...studiedStoreRef.current, selectedId: boxId, variationId };
+        const store = { ...studiedStoreRef.current, selectedId: boxId };
         studiedStoreRef.current = store;
         setStudiedStore(store);
         saveStudiedSongStore(store);
@@ -4754,7 +4714,7 @@ export default function App({ sharedPayload }: { sharedPayload?: string | null }
     const stageForPlay: LessonStage =
       lessonStage === "off" || lessonStage === "chords" ? "both" : lessonStage;
     const effSong2 = linkSong2 ? songId : song2Id;
-    const key = `${songId}|${effSong2}|${stageForPlay}|${phraseFilter}|${tuning.id}|${rootPitch}|${tuning2.id}|${rootPitch2}|${voice1}|${voice2}|${traditionalCents ? 1 : 0}|${buzzOn ? 1 : 0}|${loudness}|${kushauraVol}|${kutsinhiraVol}|${hoshoVol}|hp:${hoshoPattern}|${orchKey(songId, orchRef.current)}|${realSamplesReady ? 1 : 0}|vm:${variationKey(variation)}|p12:${parts12Ref.current.p1},${parts12Ref.current.p2}|c:${Math.round(clarity)}|hb:${hoshoBuzzOn ? 1 : 0}|r:${referenceHz.toFixed(1)}|sv:${studiedVariationId}${guitarKeyNow}`;
+    const key = `${songId}|${effSong2}|${stageForPlay}|${phraseFilter}|${tuning.id}|${rootPitch}|${tuning2.id}|${rootPitch2}|${voice1}|${voice2}|${traditionalCents ? 1 : 0}|${buzzOn ? 1 : 0}|${loudness}|${kushauraVol}|${kutsinhiraVol}|${hoshoVol}|hp:${hoshoPattern}|${orchKey(songId, orchRef.current)}|${realSamplesReady ? 1 : 0}|vm:${variationKey(variation)}|p12:${parts12Ref.current.p1},${parts12Ref.current.p2}|c:${Math.round(clarity)}|hb:${hoshoBuzzOn ? 1 : 0}|r:${referenceHz.toFixed(1)}${guitarKeyNow}`;
     if (preparedSongRef.current?.key === key) return;
     // While a loop is playing, mixer rebuilds happen in slices inside startSongWav.
     // A second full pre-build here would only block the page.
@@ -4878,7 +4838,6 @@ export default function App({ sharedPayload }: { sharedPayload?: string | null }
     variation,
     clarity,
     referenceHz,
-    studiedVariationId,
   ]);
 
   const startSongWav = useCallback(
@@ -4901,7 +4860,7 @@ export default function App({ sharedPayload }: { sharedPayload?: string | null }
       const s2 = overrideSong2 ?? (linkSong2 ? songId : song2Id);
       const guitarAvailableNow = guitarAvailability(guitarAvailInputRef.current).available;
       guitarAvailRef.current = guitarAvailableNow;
-      const key = `${songId}|${s2}|${nextStage}|${phraseFilter}|${tuning.id}|${rootPitch}|${t2.id}|${r2}|${v1}|${v2}|${traditionalCents ? 1 : 0}|${buzzOn ? 1 : 0}|${nextLoudness}|${nextKush}|${nextKuts}|${nextHosho}|hp:${hoshoPatternRef.current}|${orchKey(songId, orchRef.current)}|${realSamplesReady ? 1 : 0}|vm:${variationKey(variationRef.current)}|p12:${parts12Ref.current.p1},${parts12Ref.current.p2}|c:${Math.round(clarityRef.current)}|hb:${hoshoBuzzOnRef.current ? 1 : 0}|r:${getReferenceHz().toFixed(1)}|sv:${studiedVariationId}${guitarStateKey(guitarRef.current, guitarAvailableNow)}${guitarBankTick && guitarStateKey(guitarRef.current, guitarAvailableNow) ? "|gb" + guitarBankTick : ""}`;
+      const key = `${songId}|${s2}|${nextStage}|${phraseFilter}|${tuning.id}|${rootPitch}|${t2.id}|${r2}|${v1}|${v2}|${traditionalCents ? 1 : 0}|${buzzOn ? 1 : 0}|${nextLoudness}|${nextKush}|${nextKuts}|${nextHosho}|hp:${hoshoPatternRef.current}|${orchKey(songId, orchRef.current)}|${realSamplesReady ? 1 : 0}|vm:${variationKey(variationRef.current)}|p12:${parts12Ref.current.p1},${parts12Ref.current.p2}|c:${Math.round(clarityRef.current)}|hb:${hoshoBuzzOnRef.current ? 1 : 0}|r:${getReferenceHz().toFixed(1)}${guitarStateKey(guitarRef.current, guitarAvailableNow)}${guitarBankTick && guitarStateKey(guitarRef.current, guitarAvailableNow) ? "|gb" + guitarBankTick : ""}`;
 
       // Rapid mixer moves while a loop is already sounding: keep only the latest setting.
       if (rebuildInBackground() && !songWavFlushRef.current) {
@@ -5253,7 +5212,6 @@ export default function App({ sharedPayload }: { sharedPayload?: string | null }
       buzzOn,
       clarity,
       referenceHz,
-      studiedVariationId,
     ]
   );
   // When guitar samples finish loading mid-playback, rebuild the running loop in place.
@@ -10168,52 +10126,6 @@ export default function App({ sharedPayload }: { sharedPayload?: string | null }
               </button>
             </div>
           </div>
-          {songId === "mahororo_magaya_2010" && (
-            <label
-              style={{
-                display: "inline-flex",
-                alignItems: "center",
-                gap: 6,
-                flex: "1 1 100%",
-                fontSize: 12,
-                fontWeight: 700,
-                color: theme.text.primary,
-              }}
-            >
-              Mahororo variation
-              <select
-                aria-label="Mahororo study variation"
-                data-library-study-variation="true"
-                value={studiedVariationId}
-                onChange={(e) => {
-                  const id = e.target.value;
-                  setStudiedVariationId(id);
-                  setMahororoLibraryVariationId(id);
-                  const store = { ...studiedStoreRef.current, variationId: id };
-                  studiedStoreRef.current = store;
-                  setStudiedStore(store);
-                  saveStudiedSongStore(store);
-                }}
-                style={{
-                  maxWidth: 320,
-                  padding: "6px 8px",
-                  borderRadius: 6,
-                  border: "1px solid " + theme.border.strong,
-                  background: theme.bg.elevated,
-                  color: theme.text.primary,
-                  fontSize: 12,
-                  fontWeight: 700,
-                }}
-              >
-                {MAHORORO_MAGAYA_2010.variations?.map((v) => (
-                  <option key={v.id} value={v.id}>
-                    {v.label}
-                  </option>
-                ))}
-                <option value={MAHORORO_VARIATION_SEQUENCE}>Cycle sequence</option>
-              </select>
-            </label>
-          )}
           {(SONG_STUDY_NOTES[songId] || studiedSongByLibraryId(songId)) && (
             <DisclosureTriangle
               testId="study-notes"
@@ -10247,8 +10159,6 @@ export default function App({ sharedPayload }: { sharedPayload?: string | null }
               }}
             >
               {studiedSongByLibraryId(songId)?.honesty}{" "}
-              {studiedSongByLibraryId(songId)?.partsNote ? studiedSongByLibraryId(songId)?.partsNote + " " : ""}
-              {studiedSongByLibraryId(songId)?.infoNote ? studiedSongByLibraryId(songId)?.infoNote + " " : ""}
               {studiedSongByLibraryId(songId)?.credit.text}{" "}
               <a
                 href={studiedSongByLibraryId(songId)?.credit.url}

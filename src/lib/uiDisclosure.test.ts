@@ -67,9 +67,8 @@ const both = guitarDisclosureStatus({
 check("both live guitar parts share one badge", both.badge === "Electric + Acoustic on" && both.active === true);
 
 check("cross-tuning summary shows lock and pairing count", crossTuningDisclosureBadge(true) === `12-chord lock · ${CROSS_TUNING_PRESET_COUNT} pairings`);
-check("studied songs own their groove", studiedSongOwnsGroove("mawungira_enharira") && studiedSongOwnsGroove("mahororo_magaya_2010") && !studiedSongOwnsGroove("karigamombe"));
+check("Mawungira owns its groove", studiedSongOwnsGroove("mawungira_enharira") && !studiedSongOwnsGroove("karigamombe") && !studiedSongOwnsGroove("mahororo"));
 check("Mawungira cross-tuning summary uses the groove lock", crossTuningDisclosureBadge(true, CROSS_TUNING_PRESET_COUNT, "mawungira_enharira") === GROOVE_LOCK_LABEL);
-check("Mahororo study cross-tuning summary uses the groove lock", crossTuningDisclosureBadge(true, CROSS_TUNING_PRESET_COUNT, "mahororo_magaya_2010") === GROOVE_LOCK_LABEL);
 check("classic hosho stays compact in the summary", hoshoPatternDisclosureBadge("Classic Kushaura", "classic") === "Classic");
 check("DisclosureTriangle defaults to collapsed", disclosure.includes("defaultOpen = false") && !disclosure.includes("defaultOpen = true"));
 check("Playable Mbira uses the shared triangle component", playable.includes('from "../components/DisclosureTriangle"'));
@@ -83,8 +82,10 @@ check("guitar station stays mounted inside the Guitars triangle", playable.inclu
 check("Root control stays on the Mixing Station caption", playable.includes("<OrchestraRootControl"));
 check("separate StudiedSongBox card is gone", !playable.includes("<StudiedSongBox") && !playable.includes('testId="studied-song"'));
 check("untitled 2007 Mawungira Enharira entry sits in the main song list", playable.includes('id: "mawungira_enharira"') && playable.includes("Title unknown — Mawungira Enharira (2007, Mbira dzeNharira)"));
-check("Mahororo 2010 study sits in the main song list", playable.includes('id: "mahororo_magaya_2010"') && playable.includes("Mahororo (Mhuri yekwa Magaya, 2010 study)"));
-check("Mahororo variation selector stays on the main player", playable.includes("data-library-study-variation"));
+check("built-in Mahororo stays in the main song list", playable.includes('id: "mahororo"') && playable.includes('label: "Mahororo"'));
+const removedStudyId = ["mahororo", "magaya", "2010"].join("_");
+const removedStudyGroup = ["Mhuri", "yekwa", "Magaya"].join(" ");
+check("2010 Mahororo study is absent", !playable.includes(removedStudyId) && !playable.includes(removedStudyGroup) && !playable.includes("data-library-study-variation"));
 check("Play button uses the untitled study name", playable.includes('return "TITLE UNKNOWN"') && playable.includes("playButtonSongName(songId)"));
 check("studied-song cross-tuning presets stay locked", playable.includes("data-cross-tuning-groove-lock") && playable.includes("disabled={grooveLocked}"));
 check("M1 song caption has no stray space before the progression", playable.includes('label ?? songId} ({SONG_LIST.find((x) => x.id === songId)?.prog ?? ""})'));

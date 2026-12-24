@@ -118,7 +118,7 @@ These recordings come from the **Versilian Community Sample Library (VCSL)**, in
 
 The optional guitar accompaniment (Karigamombe only, off by default) uses FreePats **Electric Guitar FSBS (clean)** and **Spanish classical guitar** samples, released as **CC0**. See `public/samples/guitar/CREDITS.txt`. The guitar parts are original parts written in the style of Thomas Mapfumo and Oliver Mtukudzi, not transcriptions. Guitar samples load only when a guitar is switched on. On every other song the guitar controls stay locked and muted, with the status **Locked · Karigamombe only**.
 
-**Title unknown — Mawungira Enharira (2007, Mbira dzeNharira)** and **Mahororo (Mhuri yekwa Magaya, 2010 study)** sit in the main song list with the other pieces and play through the same Playable Mbira player. Mawungira Enharira is the performing group; the song title from the 2007 video is unknown. The Mahororo study is a best-effort ensemble audio analysis split by register, with playable Core/Sparse, Mid-cycle High Line, End-of-cycle High Line, and Cycle sequence variations. Credits, honesty notes, and recording links stay in the collapsed **Credits & Study Notes** triangle. When either studied piece is selected, Karigamombe guitars and other unmatched grooves stay locked.
+**Title unknown — Mawungira Enharira (2007, Mbira dzeNharira)** sits in the main song list with the other pieces and plays through the same Playable Mbira player. Mawungira Enharira is the performing group; the song title from the 2007 video is unknown. The entry is a best-effort reconstruction by ear, with two mbira parts and hosho and no guitars. Credits, the honesty note, and the recording link stay in the collapsed **Credits & Study Notes** triangle. When this piece is selected, Karigamombe guitars and other unmatched grooves stay locked.
 
 ## Research notes
 
@@ -126,7 +126,6 @@ The optional guitar accompaniment (Karigamombe only, off by default) uses FreePa
 - [`docs/research/oliver-mtukudzi-guitar-study.md`](docs/research/oliver-mtukudzi-guitar-study.md) — Oliver Mtukudzi guitar study
 - [`docs/research/mtukudzi-top-five-fit.md`](docs/research/mtukudzi-top-five-fit.md) — whether Mtukudzi's top songs fit the app's mbira pieces
 - [`docs/research/mawungira-enharira.md`](docs/research/mawungira-enharira.md) — Mawungira Enharira mbira playing at the end of the 2007 video
-- [`docs/research/mahororo-magaya-2010-study.md`](docs/research/mahororo-magaya-2010-study.md) — Mhuri yekwa Magaya Mahororo, 2010 recording study
 - [`docs/ngoni-study-references.md`](docs/ngoni-study-references.md) — historical Playable Ngoni listening notes from the six-instrument builds (v5.4.0 and earlier)
 
 ## Project layout
