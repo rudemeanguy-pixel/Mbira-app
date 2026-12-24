@@ -15,7 +15,7 @@ import {
   type PointerEvent,
 } from "grok/canvas";
 import { resumeAudioContext, unlockAudioContext, unlockAudioFromGesture } from "../lib/audioGate";
-import { getReferenceHz, hzToNearestMidi, scaleConcertHz, setReferenceHz, useReferenceHz } from "../lib/referencePitch";
+import { getReferenceHz, hzToNearestMidi, setReferenceHz, useReferenceHz } from "../lib/referencePitch";
 import { PercentSlider } from "../components/PercentSlider";
 import {
   planRoles,
@@ -80,6 +80,18 @@ import {
 } from "../lib/tuningMix";
 import { concertNearestMidi } from "../lib/midiEngine";
 import { useMbiraMidi } from "../lib/useMbiraMidi";
+import {
+  EXTRA_BASS_KEY,
+  KEYS_22,
+  KEYS_WITH_EXTRA,
+  computeMbiraFrequency,
+  findKeySpec,
+  isTraditionalLayout,
+  keysForLayout,
+  traditionalLayoutOr22,
+  type KeySpec,
+  type MbiraLayout,
+} from "../lib/mbiraKeys";
 import {
   DEFAULT_CLARITY,
   OnePoleHP,
@@ -455,77 +467,9 @@ function crossTuningNote(partner: TuningDef, partnerRoot: string, ref: TuningDef
   return `Cross-tuned: ${partnerRoot} ${partner.label.split(" (")[0]} shares ${refRoot} ${ref.label.split(" (")[0]}'s scale; pattern relocated to the same pitches`;
 }
 
-interface KeySpec {
-  id: string;
-  label: string;
-  manual: "left-upper" | "left-lower" | "right";
-  degree: number; // 0..6
-  octave: number; // relative octave
-  lengthPct: number; // visual tine length 55..100
-  shortcut: string;
-}
-
-const KEYS_9: KeySpec[] = [
-  // Left upper (2 keys)
-  { id: "B1", label: "B1", manual: "left-upper", degree: 0, octave: 1, lengthPct: 86, shortcut: "Q" },
-  { id: "B2", label: "B2", manual: "left-upper", degree: 2, octave: 1, lengthPct: 78, shortcut: "W" },
-  // Left lower (3 bass keys)
-  { id: "L1", label: "L1", manual: "left-lower", degree: 0, octave: 0, lengthPct: 100, shortcut: "A" },
-  { id: "L2", label: "L2", manual: "left-lower", degree: 3, octave: 0, lengthPct: 92, shortcut: "S" },
-  { id: "L3", label: "L3", manual: "left-lower", degree: 4, octave: 0, lengthPct: 86, shortcut: "D" },
-  // Right manual (4 treble keys)
-  { id: "R1", label: "R1", manual: "right", degree: 4, octave: 1, lengthPct: 82, shortcut: "J" },
-  { id: "R2", label: "R2", manual: "right", degree: 5, octave: 1, lengthPct: 75, shortcut: "K" },
-  { id: "R3", label: "R3", manual: "right", degree: 6, octave: 1, lengthPct: 68, shortcut: "L" },
-  { id: "R4", label: "R4", manual: "right", degree: 0, octave: 2, lengthPct: 60, shortcut: ";" },
-];
-
-const KEYS_22: KeySpec[] = [
-  // Authentic 22-key Shona Mbira Dzavadzimu layout (Berliner / standard Nyamaropa key map)
-  // Left upper manual (L7 outer-left to L1 center-left): A4, G4, F4, E4, C4, D4, G3 in G-Nyamaropa
-  { id: "L7", label: "L7", manual: "left-upper", degree: 1, octave: 2, lengthPct: 66, shortcut: "1" },
-  { id: "L6", label: "L6", manual: "left-upper", degree: 0, octave: 2, lengthPct: 71, shortcut: "2" },
-  { id: "L5", label: "L5", manual: "left-upper", degree: 6, octave: 1, lengthPct: 76, shortcut: "3" },
-  { id: "L4", label: "L4", manual: "left-upper", degree: 5, octave: 1, lengthPct: 81, shortcut: "4" },
-  { id: "L3", label: "L3", manual: "left-upper", degree: 3, octave: 1, lengthPct: 86, shortcut: "5" },
-  { id: "L2", label: "L2", manual: "left-upper", degree: 4, octave: 1, lengthPct: 90, shortcut: "6" },
-  { id: "L1", label: "L1", manual: "left-upper", degree: 0, octave: 1, lengthPct: 94, shortcut: "7" },
-  // Left lower bass manual (B7 outer-left to B1 center-left): A3, F3, E3, D3, C3, B2, G2 in G-Nyamaropa
-  { id: "B7", label: "B7", manual: "left-lower", degree: 1, octave: 1, lengthPct: 80, shortcut: "Q" },
-  { id: "B6", label: "B6", manual: "left-lower", degree: 6, octave: 0, lengthPct: 85, shortcut: "W" },
-  { id: "B5", label: "B5", manual: "left-lower", degree: 5, octave: 0, lengthPct: 90, shortcut: "E" },
-  { id: "B4", label: "B4", manual: "left-lower", degree: 4, octave: 0, lengthPct: 94, shortcut: "R" },
-  { id: "B3", label: "B3", manual: "left-lower", degree: 3, octave: 0, lengthPct: 97, shortcut: "T" },
-  { id: "B2", label: "B2", manual: "left-lower", degree: 2, octave: 0, lengthPct: 99, shortcut: "A" },
-  { id: "B1", label: "B1", manual: "left-lower", degree: 0, octave: 0, lengthPct: 100, shortcut: "S" },
-  // Right manual (R1 center-right to R8 outer-right): B3, G4, A4, B4, C5, D5, E5, F5 in G-Nyamaropa
-  { id: "R1", label: "R1", manual: "right", degree: 2, octave: 1, lengthPct: 92, shortcut: "Y" },
-  { id: "R2", label: "R2", manual: "right", degree: 0, octave: 2, lengthPct: 87, shortcut: "U" },
-  { id: "R3", label: "R3", manual: "right", degree: 1, octave: 2, lengthPct: 82, shortcut: "I" },
-  { id: "R4", label: "R4", manual: "right", degree: 2, octave: 2, lengthPct: 77, shortcut: "O" },
-  { id: "R5", label: "R5", manual: "right", degree: 3, octave: 2, lengthPct: 72, shortcut: "P" },
-  { id: "R6", label: "R6", manual: "right", degree: 4, octave: 2, lengthPct: 66, shortcut: "H" },
-  { id: "R7", label: "R7", manual: "right", degree: 5, octave: 2, lengthPct: 61, shortcut: "J" },
-  { id: "R8", label: "R8", manual: "right", degree: 6, octave: 2, lengthPct: 56, shortcut: "K" },
-];
-
-// Optional 23rd key: the extra low bass key B2x (2nd scale degree, one octave below B7),
-// e.g. low Bb2 on an A Gandanga/Mavembe mbira. Kept OUT of KEYS_22 so the 22-key layout,
-// spacing and cross-tuning key relocation are unchanged; it is drawn separately when enabled.
-const EXTRA_BASS_KEY: KeySpec = {
-  id: "B2x",
-  label: "B2x",
-  manual: "left-lower",
-  degree: 1,
-  octave: 0,
-  lengthPct: 100,
-  shortcut: "Z",
-};
-const KEYS_WITH_EXTRA: KeySpec[] = [...KEYS_22, EXTRA_BASS_KEY];
-const findKeySpec = (id: string): KeySpec | undefined => KEYS_WITH_EXTRA.find((k) => k.id === id);
+// KEYS_22 stays the standard 22-key board. R9 (octave of R2) and R10 (octave of R3)
+// live on the 23-key and 24-key layouts. Extra low bass B2x stays optional and separate.
 const EXTRA_BASS_TUNINGS = new Set<string>(["gandanga", "nemakonde", "bass_nemakonde", "gandanga_mahealani"]);
-
-const NOTE_NAMES = ["C", "C#", "D", "Eb", "E", "F", "F#", "G", "G#", "A", "Bb", "B"];
 
 interface LessonStep {
   phrase: number; // 1..4
@@ -1140,19 +1084,8 @@ function computeFrequency(
   octave: number,
   useTraditionalCents: boolean
 ): { freq: number; noteName: string } {
-  const rootMidi = (ROOT_MIDI[rootName] ?? 55) + tuning.octaveOffset * 12;
-  const rootFreq = 440 * Math.pow(2, (rootMidi - 69) / 12);
-  const measured = tuning.id === "gandanga_mahealani";
-  const centsVal =
-    (useTraditionalCents || measured ? tuning.cents[degree] : tuning.etSemitones[degree] * 100) +
-    (measured ? 3.1 : 0); // +3.1 cents puts A3 at the measured 220.4 Hz
-  const totalCents = centsVal + octave * 1200;
-  const concertFreq = rootFreq * Math.pow(2, totalCents / 1200);
-  const freq = scaleConcertHz(concertFreq);
-  const nearestMidi = Math.round(69 + 12 * Math.log2(concertFreq / 440));
-  const pc = ((nearestMidi % 12) + 12) % 12;
-  const oct = Math.floor(nearestMidi / 12) - 1;
-  return { freq, noteName: `${NOTE_NAMES[pc]}${oct}` };
+  const { freq, noteName } = computeMbiraFrequency(tuning, rootName, degree, octave, useTraditionalCents);
+  return { freq, noteName };
 }
 
 type LoudnessMode = "normal" | "loud" | "max";
@@ -1803,7 +1736,7 @@ interface MixSongSnapshot {
   rootPitch3: string;
   rootPitch4: string;
   traditionalCents: boolean;
-  layout: "9" | "22";
+  layout: MbiraLayout;
   extraBassPref: "auto" | "on" | "off";
   demoBpm: number;
   partMode: PartMode;
@@ -2954,7 +2887,7 @@ function sanitizeMbiraMix(raw: unknown): MixSongSnapshot {
     rootPitch3: asId(rec.rootPitch3, MBIRA_ROOTS, fallback.rootPitch3),
     rootPitch4: asId(rec.rootPitch4, MBIRA_ROOTS, fallback.rootPitch4),
     traditionalCents: asBoolean(rec.traditionalCents, fallback.traditionalCents),
-    layout: asEnum(rec.layout, ["9", "22"] as const, fallback.layout),
+    layout: asEnum(rec.layout, ["9", "22", "23", "24"] as const, fallback.layout),
     extraBassPref: asEnum(rec.extraBassPref, ["auto", "on", "off"] as const, fallback.extraBassPref),
     demoBpm: asNumber(rec.demoBpm, fallback.demoBpm, 40, 200),
     partMode: asEnum(rec.partMode, ["kushaura", "kutsinhira"] as const, fallback.partMode),
@@ -3151,7 +3084,7 @@ export default function App({ sharedPayload }: { sharedPayload?: string | null }
   const [bootPack] = useState(() => resolveMbiraBoot(sharedPayload));
   const [boot] = useState<PlayableMbiraPersisted>(bootPack.persisted);
   const bootMix = boot.mix;
-  const [layout, setLayout] = useState<"9" | "22">(bootMix.layout);
+  const [layout, setLayout] = useState<MbiraLayout>(bootMix.layout);
   const [extraBassPref, setExtraBassPref] = useState<"auto" | "on" | "off">(bootMix.extraBassPref);
   const [tuningId, setTuningId] = useState<string>(bootMix.tuningId);
   const [rootPitch, setRootPitch] = useState<string>(bootMix.rootPitch);
@@ -3701,7 +3634,7 @@ export default function App({ sharedPayload }: { sharedPayload?: string | null }
   const orchKey = (song: SongId, o: typeof orchRef.current): string =>
     extrasKey() + "#" + `${o.m3Added ? 1 : 0}|${o.m4Added ? 1 : 0}|${o.m3Vol}|${o.m4Vol}|${o.t3.id}|${o.t4.id}|${o.r3}|${o.r4}|${o.reg3}|${o.reg4}|${o.link3 ? song : o.s3}|${o.link4 ? song : o.s4}|${o.p3}|${o.p4}|${o.v3}|${o.v4}`;
 
-  const keys = layout === "9" ? KEYS_9 : KEYS_22;
+  const keys = keysForLayout(layout);
   const activeChords = SONG_CHORDS[songId];
   const lessonSteps = useMemo(
     () => {
@@ -3916,7 +3849,7 @@ export default function App({ sharedPayload }: { sharedPayload?: string | null }
       setLessonStage(nextStage);
       setLessonStepIdx(0);
       if (nextStage !== "off") {
-        setLayout("22");
+        setLayout((current) => traditionalLayoutOr22(current));
       }
     },
     [stopSongAudio]
@@ -3943,7 +3876,7 @@ export default function App({ sharedPayload }: { sharedPayload?: string | null }
         // Māhealani's Mbavarira: her measured A Gandanga tuning, with the extra low Bb2 bass key.
         setTuningId("gandanga_mahealani");
         setRootPitch("A");
-        setLayout("22");
+        setLayout((current) => traditionalLayoutOr22(current));
         if (linkSong2) {
           setTuning2Id("gandanga_mahealani");
           setRootPitch2("A");
@@ -5509,7 +5442,7 @@ export default function App({ sharedPayload }: { sharedPayload?: string | null }
       lessonStage === "off" || lessonStage === "chords" ? "both" : lessonStage;
     // Call startSongWav FIRST synchronously inside the user gesture, before any React setState calls!
     startSongWav(nextStage, loudness, kushauraVol, kutsinhiraVol, hoshoVol);
-    setLayout("22");
+    setLayout((current) => traditionalLayoutOr22(current));
     setLessonStage(nextStage);
     setLessonStepIdx(0);
     setHoshoOn(hoshoVol > 0);
@@ -6110,7 +6043,7 @@ export default function App({ sharedPayload }: { sharedPayload?: string | null }
     (extraBassPref === "auto" && (EXTRA_BASS_TUNINGS.has(tuning2.id) || (linkSong2 ? songId : song2Id) === "mbavarira_mahealani"));
 
   const midiExtraBass =
-    layout === "22" &&
+    isTraditionalLayout(layout) &&
     (focusMbira === 2
       ? showExtraBass2
       : focusMbira === 3
@@ -6182,7 +6115,7 @@ export default function App({ sharedPayload }: { sharedPayload?: string | null }
       const k = e.key.toUpperCase();
       const match =
         keys.find((spec) => spec.shortcut === k) ??
-        (layout === "22" && showExtraBass1 && EXTRA_BASS_KEY.shortcut === k ? EXTRA_BASS_KEY : undefined);
+        (isTraditionalLayout(layout) && showExtraBass1 && EXTRA_BASS_KEY.shortcut === k ? EXTRA_BASS_KEY : undefined);
       if (match) {
         pluckKey(match);
       }
@@ -6408,7 +6341,7 @@ export default function App({ sharedPayload }: { sharedPayload?: string | null }
                 x={botX}
                 y={tipY - 22}
                 textAnchor="middle"
-                fontSize={layout === "9" ? 13 : 10.5}
+                fontSize={layout === "9" ? 13 : layout === "24" || layout === "23" ? 9.2 : 10.5}
                 fontWeight={700}
                 fill={isLit ? "#1C1917" : "#0F172A"}
                 style={{ pointerEvents: "none" }}
@@ -6419,7 +6352,7 @@ export default function App({ sharedPayload }: { sharedPayload?: string | null }
                 x={botX}
                 y={tipY - 9}
                 textAnchor="middle"
-                fontSize={layout === "9" ? 10 : 8.5}
+                fontSize={layout === "9" ? 10 : layout === "24" || layout === "23" ? 7.6 : 8.5}
                 fill={isLit ? "#451A03" : "#334155"}
                 style={{ pointerEvents: "none" }}
               >
@@ -6454,10 +6387,11 @@ export default function App({ sharedPayload }: { sharedPayload?: string | null }
     const bRight = rightManual.map((spec, idx) => {
       const count = Math.max(1, rightManual.length - 1);
       const t = rightManual.length === 1 ? 0.5 : idx / count;
-      const topX = 414 + t * 308;
-      const botX = 424 + t * 310;
+      const extraHigh = rightManual.length > 8;
+      const topX = 414 + t * (extraHigh ? 318 : 308);
+      const botX = (extraHigh ? 418 : 424) + t * (extraHigh ? 318 : 310);
       const botY = 294 - Math.pow(t, 0.85) * 92;
-      const w = layout === "9" ? 56 : 40;
+      const w = layout === "9" ? 56 : extraHigh ? (rightManual.length >= 10 ? 32 : 36) : 40;
       return renderBoardTine(spec, topX, botX, botY, w * 0.54, w, true);
     });
 
@@ -6628,7 +6562,7 @@ export default function App({ sharedPayload }: { sharedPayload?: string | null }
         )}
 
         {bLower}
-        {layout === "22" &&
+        {isTraditionalLayout(layout) &&
           (isBoard2
             ? showExtraBass2
             : bSlot === 3
@@ -7334,6 +7268,7 @@ export default function App({ sharedPayload }: { sharedPayload?: string | null }
         data-hosho-vol={shareSnapshot.hosho.volume}
         data-hosho-pattern={shareSnapshot.hosho.pattern}
         data-hz={shareSnapshot.referenceHz}
+        data-layout={layout}
       />
       {sharedBanner ? (
         <div
@@ -7945,7 +7880,7 @@ export default function App({ sharedPayload }: { sharedPayload?: string | null }
               if (!demoPlaying) {
                 const nextStage: LessonStage =
                   lessonStage === "off" || lessonStage === "chords" ? "both" : lessonStage;
-                setLayout("22");
+                setLayout((current) => traditionalLayoutOr22(current));
                 setLessonStage(nextStage);
                 setHoshoOn(hoshoVol > 0);
                 setDemoPlaying(true);
@@ -10576,10 +10511,12 @@ export default function App({ sharedPayload }: { sharedPayload?: string | null }
         >
           <Segmented
             value={layout}
-            onChange={(val: "9" | "22") => setLayout(val)}
+            onChange={(val: MbiraLayout) => setLayout(val)}
             options={[
-              { value: "9", label: "9-Key Starter" },
-              { value: "22", label: "22-Key Traditional" },
+              { value: "9", label: "9-Key" },
+              { value: "22", label: "22-Key" },
+              { value: "23", label: "23-Key" },
+              { value: "24", label: "24-Key" },
             ]}
           />
           <Segmented
@@ -10640,7 +10577,13 @@ export default function App({ sharedPayload }: { sharedPayload?: string | null }
           />
         </div>
         <Text>
-          On desktop, use Q/W, A/S/D, and J/K/L/; in 9-key mode (or 1–7, Q–T/A–S, Y–P/H–K in 22-key mode). On mobile, tap multiple tines at once with both thumbs.
+          22-Key is the standard board (R1–R8). 23-Key adds R9, the high octave of R2. 24-Key adds R10, the high octave of R3. Factory reset and existing ?mix= links stay on 22 keys.
+        </Text>
+        <Text>
+          On desktop, use Q/W, A/S/D, and J/K/L/; in 9-key mode (or 1–7, Q–T/A–S, Y–P/H–K in 22-key mode; L for R9 and M for R10 when those tines are on the board). On mobile, tap multiple tines at once with both thumbs.
+        </Text>
+        <Text>
+          High nhetete keys R9 and R10 follow Mugove wekwa Chigwedere / Gwenyambira (mwana) wa Chigwedere, Zimbabwe Mbira (Dr. P. Chigwedere). Older traditional boards, including Cosmas Magaya’s 23-key mbira, end at R9 (https://www.youtube.com/watch?v=coNnSWdusiY, 09:54–10:45).
         </Text>
       </DisclosureTriangle>
       </div>
