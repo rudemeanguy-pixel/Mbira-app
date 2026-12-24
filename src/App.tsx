@@ -92,11 +92,19 @@ export default function App() {
           borderBottom: `1px solid ${theme.border.strong}`,
         }}
       >
-        <strong style={{ fontSize: 13, letterSpacing: 0.2 }}>Mbira App</strong>
+        <div
+          data-testid="app-brand"
+          style={{ display: "flex", flexDirection: "column", justifyContent: "center", lineHeight: 1.15, minWidth: 0 }}
+        >
+          <strong style={{ fontSize: 13, letterSpacing: 0.2 }}>Mbira Bliss</strong>
+          <span style={{ fontSize: 10, fontWeight: 600, letterSpacing: 0.15, color: theme.text.secondary }}>
+            Honoring the Ancestors
+          </span>
+        </div>
         <span
           data-testid="app-version"
           data-version={APP_VERSION}
-          title={`Mbira App ${APP_VERSION}`}
+          title={`Mbira Bliss ${APP_VERSION}`}
           style={{
             marginRight: 4,
             fontSize: 11,
@@ -134,7 +142,7 @@ export default function App() {
         ) : null}
       </div>
 
-      <main aria-label="Playable Mbira">
+      <main aria-label="Mbira Bliss">
         <PlayableMbira sharedPayload={boot.payload} />
       </main>
     </div>

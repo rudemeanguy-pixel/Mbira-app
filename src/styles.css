@@ -28,3 +28,86 @@ input {
 button {
   touch-action: manipulation;
 }
+
+.disclosure-triangle {
+  overflow: hidden;
+}
+
+.disclosure-triangle-summary {
+  list-style: none;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  min-height: 44px;
+  padding: 8px 12px;
+  cursor: pointer;
+  user-select: none;
+  font-size: 13px;
+  font-weight: 800;
+  color: inherit;
+}
+
+.disclosure-triangle-summary::-webkit-details-marker {
+  display: none;
+}
+
+.disclosure-triangle-summary:focus-visible {
+  outline: 2px solid #f59e0b;
+  outline-offset: -2px;
+}
+
+.disclosure-triangle-icon {
+  display: inline-block;
+  width: 1em;
+  color: #f59e0b;
+  font-size: 14px;
+  line-height: 1;
+  transform: rotate(0deg);
+  transition: transform 0.12s ease;
+}
+
+.disclosure-triangle[open] > .disclosure-triangle-summary .disclosure-triangle-icon {
+  transform: rotate(90deg);
+}
+
+.disclosure-triangle-title {
+  font-weight: 800;
+}
+
+.disclosure-active-dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 999px;
+  background: #f59e0b;
+  box-shadow: 0 0 0 2px rgba(245, 158, 11, 0.28);
+}
+
+.disclosure-badge,
+.disclosure-hint {
+  font-size: 11px;
+  font-weight: 700;
+  color: #c4a882;
+}
+
+.disclosure-badge {
+  padding: 2px 7px;
+  border-radius: 999px;
+  border: 1px solid rgba(245, 158, 11, 0.45);
+  color: #f6e8d4;
+}
+
+.disclosure-triangle-body {
+  padding: 0 10px 10px;
+}
+
+@media (prefers-color-scheme: light) {
+  .disclosure-badge,
+  .disclosure-hint {
+    color: #6b5340;
+  }
+
+  .disclosure-badge {
+    color: #2a1c12;
+  }
+}

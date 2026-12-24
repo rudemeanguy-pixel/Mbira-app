@@ -2,7 +2,7 @@ import type { CapacitorConfig } from "@capacitor/cli";
 
 const config: CapacitorConfig = {
   appId: "com.starmother.mbiraapp",
-  appName: "Playable Mbira",
+  appName: "Mbira Bliss",
   webDir: "dist",
   android: {
     allowMixedContent: false,
