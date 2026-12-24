@@ -60,6 +60,12 @@ import {
   type GuitarAvailabilityInput,
   type GuitarSettings,
 } from "../audio/guitarParts";
+import {
+  CHEMUTENGURE_EXACT,
+  CHEMUTENGURE_META,
+  CHEMUTENGURE_SONG_ID,
+  chemutengurePairingAllowed,
+} from "../audio/chemutengure";
 import { createSampleYielder, runLoopGenSliced, runLoopGenSync, type LoopGen } from "../audio/loopRenderSlice";
 import { MidiKeyboardPanel } from "../components/MidiKeyboardPanel";
 import {
@@ -502,7 +508,8 @@ type SongId =
   | "karimugomba"
   | "shumbayemukwasha"
   | "guruswa"
-  | "nhemamusasayepasi";
+  | "nhemamusasayepasi"
+  | "chemutengure";
 type PartMode = "kushaura" | "kutsinhira";
 
 const SONG_LIST: Array<{ id: SongId; label: string; prog: string }> = [
@@ -529,6 +536,7 @@ const SONG_LIST: Array<{ id: SongId; label: string; prog: string }> = [
   { id: "shumbayemukwasha", label: "Shumba Yemukwasha", prog: "P3" },
   { id: "guruswa", label: "Guruswa", prog: "P3" },
   { id: "nhemamusasayepasi", label: "Nhemamusasa Yepasi", prog: "P5" },
+  { id: "chemutengure", label: "Chemutengure", prog: "P1" },
 ];
 
 const DEGREE_COLORS = [
@@ -593,6 +601,7 @@ const SONG_CHORDS: Record<SongId, ChordSlot[]> = {
   shumbayemukwasha: makeProgressionChords([3, 5, 7, 3, 5, 1, 3, 6, 1, 4, 6, 1]), // Prog. 3
   guruswa: makeProgressionChords([3, 5, 7, 3, 5, 1, 3, 6, 1, 4, 6, 1]), // Prog. 3
   nhemamusasayepasi: makeProgressionChords([5, 7, 2, 5, 7, 3, 5, 1, 3, 6, 1, 3]), // Prog. 5
+  chemutengure: makeProgressionChords([1, 3, 4, 3, 1, 3, 5, 3, 1, 3, 4, 3]), // closest 12-slot harmonic summary
 };
 
 // Personal study reference only: masters whose lesson versions of each song are listed on the
@@ -621,6 +630,7 @@ const SONG_STUDY_NOTES: Partial<Record<SongId, { tuning: string; masters: string
   guruswa: { tuning: "Nemakonde, Gandanga/Mavembe", masters: "Forward Kwenda", note: "Uses the Taireva structure" },
   nhemamusasayepasi: { tuning: "Nyamaropa", masters: "Muda Magaya", note: "Nhemamusasa Yekutanga / Yepasi variant" },
   mbavarira_mahealani: { tuning: "A Gandanga (measured from her recording)", masters: "Māhealani Uchiyama", note: "The Sky That Covers Us All (2013)" },
+  chemutengure: CHEMUTENGURE_META,
 };
 
 
@@ -657,6 +667,7 @@ function compatibleSongsForPartner(
   const matches = SONG_LIST.filter(
     (s) =>
       (s.id !== "mbavarira_mahealani" || s1 === "mbavarira_mahealani") &&
+      chemutengurePairingAllowed(s1, s.id) &&
       songsHarmonicallyMatch(s1, t1, r1, s.id, tP, rP)
   );
   if (matches.length > 0) return matches;
@@ -768,6 +779,7 @@ const EXACT_SONGS: Partial<Record<SongId, ExactSong>> = {
     middle: { label: "Middle Variation 1a / Full", pulses: [["R1", "R4"], ["L4"], [], ["L4"], ["R1", "R4"], ["L2", "R2"], [], ["R2"], ["R1", "R4"], ["L5"], ["R2"], ["L5"], ["R1", "R4"], ["L4"], [], ["L4"], ["R1", "R4"], ["L2", "R2"], [], ["R2"], ["L3", "R5"], ["L4"], ["R5"], ["L4"], ["L3", "R4"], ["L4"], ["R4"], ["L4"], ["L3", "R5"], ["L4"], ["R4"], ["R3"], ["L3", "R2"], ["L6"], ["R2"], ["L6"], ["L3", "R5"], ["L5"], ["R5"], ["L5"], ["L3", "R5"], ["L4"], ["R4"], ["R3"], ["L4", "R2"], ["L6"], ["R2"], ["L6"]] }, // Middle Variation 1a / Full
     bass: { label: "Bass Variation 2b / Full", pulses: [["R1"], ["L4", "R7"], ["L4"], ["R7"], ["L2"], ["R6"], ["L1"], ["R2"], ["R1"], ["B6"], ["L5"], ["R6"], ["R1"], ["L4", "R7"], ["L4"], ["R7"], ["L2"], ["R7"], ["L1"], ["R2", "R7"], ["L3"], ["L1", "R6"], ["L3"], ["R5"], ["R1"], ["L4", "R7"], ["L4"], ["R7"], ["L3"], ["R7"], ["B7"], ["R7"], ["L3"], ["L1", "R6"], ["L3"], ["R5"], ["L5"], ["B6", "R5"], ["B6"], ["R5"], ["L3", "R5"], [], ["B7", "R4"], ["R3"], ["L3"], ["L1", "R2"], ["R2"], ["R2"]] }, // Bass Variation 2b / Full
   },
+  chemutengure: CHEMUTENGURE_EXACT,
 };
 
 function isExactSong(songId: SongId): boolean {
@@ -3880,6 +3892,16 @@ export default function App({ sharedPayload }: { sharedPayload?: string | null }
         if (linkSong2) {
           setTuning2Id("gandanga_mahealani");
           setRootPitch2("A");
+        }
+      }
+      if (nextSong === CHEMUTENGURE_SONG_ID) {
+        // Mugove's teaching mbira: Nyamaropa around Bb. Pitch transpose stays open after this default.
+        setTuningId("nyamaropa");
+        setRootPitch("Bb");
+        setLayout((current) => traditionalLayoutOr22(current));
+        if (linkSong2) {
+          setTuning2Id("nyamaropa");
+          setRootPitch2("Bb");
         }
       }
       setLessonStepIdx(0);
@@ -9100,6 +9122,7 @@ export default function App({ sharedPayload }: { sharedPayload?: string | null }
           <div
             data-guitar-station="true"
             data-guitar-locked={guitarAvailabilityNow.available ? "0" : "1"}
+            title={!guitarAvailabilityNow.available ? guitarAvailabilityNow.reason || GUITAR_LOCK_LABEL : undefined}
             style={{
               display: "grid",
               gridTemplateColumns: "repeat(auto-fit, minmax(175px, 1fr))",
@@ -9131,6 +9154,7 @@ export default function App({ sharedPayload }: { sharedPayload?: string | null }
                   aria-checked={guitarElectricOn && guitarAvailabilityNow.available}
                   aria-label="Toggle Electric Guitar · chimurenga"
                   disabled={!guitarAvailabilityNow.available}
+                  title={!guitarAvailabilityNow.available ? guitarAvailabilityNow.reason || GUITAR_LOCK_LABEL : undefined}
                   onClick={() => updateGuitars({ electricOn: !guitarElectricOn, ...(!guitarElectricOn && guitarElectricVol === 0 ? { electricVol: GUITAR_DEFAULT_VOLUME } : {}) })}
                   style={{
                     position: "relative",
@@ -9188,6 +9212,7 @@ export default function App({ sharedPayload }: { sharedPayload?: string | null }
                   aria-checked={guitarAcousticOn && guitarAvailabilityNow.available}
                   aria-label="Toggle Acoustic Guitar · Tuku style"
                   disabled={!guitarAvailabilityNow.available}
+                  title={!guitarAvailabilityNow.available ? guitarAvailabilityNow.reason || GUITAR_LOCK_LABEL : undefined}
                   onClick={() => updateGuitars({ acousticOn: !guitarAcousticOn, ...(!guitarAcousticOn && guitarAcousticVol === 0 ? { acousticVol: GUITAR_DEFAULT_VOLUME } : {}) })}
                   style={{
                     position: "relative",
@@ -10248,6 +10273,26 @@ export default function App({ sharedPayload }: { sharedPayload?: string | null }
               {SONG_LIST.find((x) => x.id === songId)?.prog ?? ""} · lesson tuning{" "}
               {SONG_STUDY_NOTES[songId]?.tuning} · masters: {SONG_STUDY_NOTES[songId]?.masters}
               {SONG_STUDY_NOTES[songId]?.note ? " · " + SONG_STUDY_NOTES[songId]?.note : ""}
+            </div>
+          )}
+          {songId === CHEMUTENGURE_SONG_ID && EXACT_SONGS.chemutengure && (
+            <div
+              data-chemutengure-credits="true"
+              style={{
+                fontSize: 11,
+                color: theme.text.secondary,
+                margin: "0 0 8px 2px",
+                lineHeight: 1.4,
+              }}
+            >
+              {EXACT_SONGS.chemutengure.credit}{" "}
+              <a href={EXACT_SONGS.chemutengure.source} target="_blank" rel="noreferrer">
+                Kushaura 2
+              </a>
+              {" · "}
+              <a href="https://www.youtube.com/watch?v=GQfHAgLi8w4" target="_blank" rel="noreferrer">
+                Kutsinhira 1 Basics
+              </a>
             </div>
           )}
             </DisclosureTriangle>

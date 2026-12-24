@@ -40,6 +40,10 @@ export const GUITAR_SONGS: readonly string[] = ["karigamombe"];
 /** Short lock label shown when the current song cannot take the Karigamombe guitar parts. */
 export const GUITAR_LOCK_LABEL = "Locked · Karigamombe only";
 
+/** Chemutengure uses a different 12-chord cycle, so the Karigamombe guitar parts stay locked. */
+export const CHEMUTENGURE_GUITAR_LOCK =
+  "Guitars locked for Chemutengure (different chord cycle)";
+
 export interface GuitarAvailabilityInput {
   songId: string;
   song2Id: string;
@@ -58,6 +62,9 @@ export interface GuitarAvailability {
 export function guitarAvailability(i: GuitarAvailabilityInput): GuitarAvailability {
   // William: when Karigamombe holds down the root song, guitars should still fit
   // under cross-tuned/other Mbira 2 parts. Availability follows Mbira 1 only.
+  if (i.songId === "chemutengure") {
+    return { available: false, reason: CHEMUTENGURE_GUITAR_LOCK };
+  }
   if (!GUITAR_SONGS.includes(i.songId)) {
     return { available: false, reason: GUITAR_LOCK_LABEL };
   }
