@@ -120,6 +120,50 @@ These recordings come from the **Versilian Community Sample Library (VCSL)**, in
 
 The optional guitar accompaniment (Karigamombe only, off by default) uses FreePats **Electric Guitar FSBS (clean)** and **Spanish classical guitar** samples, released as **CC0**. See `public/samples/guitar/CREDITS.txt`. The guitar parts are original parts written in the style of Thomas Mapfumo and Oliver Mtukudzi, not transcriptions. Guitar samples load only when a guitar is switched on. On every other song the guitar controls stay locked and muted, with the status **Locked · Karigamombe only**.
 
+## Credits, Provenance & Sources
+
+Special thanks to all the musicians who provided source material, the people of Zimbabwe, Mbira dzeNharira, Andy Fowler and Mbira Magic ([mbira.online](https://mbira.online/)) for compiling and sharing so much source material, Sympathetic Resonances ([sympathetic-resonances.org](https://sympathetic-resonances.org/)) for the inspiration of a digital mbira, and the ancestors who made this music.
+
+The app footer always shows clickable credits for [Mbira Magic (`mbira.online`)](https://mbira.online/), [Sympathetic Resonances](https://sympathetic-resonances.org/), [VCSL (CC0)](https://github.com/sgossner/VCSL), and [FreePats (CC0)](https://freepats.zenvoid.org/). Open **About & Sources** for the full record. Structured provenance lives in `src/data/sources.ts`.
+
+Mbira Bliss is a personal learning and listening instrument for Shona mbira dzavadzimu. It is a study companion, never a replacement for real instruments, gwenyambira teachers, or community gatherings. If a credit, link, tuning note, or transcription should be corrected, expanded, or removed, please [open an issue](https://github.com/rudemeanguy-pixel/Mbira-app/issues).
+
+### Acknowledgments
+
+- **Andy Fowler / Mbira Magic** — [mbira.online](https://mbira.online/): 7-chord progression framework (`P1`–`P7` + raised `P1`), public song repertoire/masters reference pages, and *Mbira Song Book 1* transcription of *Bhuka Tiende Variations* (`bukatiende`). Any material included from *Mbira Song Book 1* / `mbira.online` is credited here and will be updated or removed on request.
+- **Stefan Franke / Sympathetic Resonances** — [sympathetic-resonances.org](https://sympathetic-resonances.org/): archive hosting the [*Nhemamusasa*](https://sympathetic-resonances.org/view_piece/123) and [*Bhuka Tiende Variations*](https://sympathetic-resonances.org/view_piece/654) transcriptions.
+- **Paul Berliner** — *The Soul of Mbira*: *Nhemamusasa* transcriptions (`nhemamusasa`, `nhemamusasa2`, `nhemamusasa3`) via [sympathetic-resonances.org/view_piece/123](https://sympathetic-resonances.org/view_piece/123).
+- **Māhealani Uchiyama** — *The Sky That Covers Us All* (2013): `mbavarira_mahealani` audio-analyzed pattern and measured A Gandanga intervals ([recording](https://youtu.be/Gv26W11BSZQ)).
+- **Mugove wekwa Chigwedere / Gwenyambira (mwana) wa Chigwedere** (*Zimbabwe Mbira*, Dr. P. Chigwedere) and **Cosmas Magaya** ([Mahororo Kushaura 3](https://www.youtube.com/watch?v=coNnSWdusiY), 09:54–10:45): 23/24-key high-nhetete (`R9`/`R10`) layout credit.
+- **Hugh Tracey** (1963 average Nyamaropa cents) and **Tute Chigamba** (Gandanga interval framing). The exact published Gandanga measurement citation is still to be verified.
+
+### Song cycles
+
+Exact key-by-key transcriptions (4):
+
+- `nhemamusasa`, `nhemamusasa2`, `nhemamusasa3` — Paul Berliner, *The Soul of Mbira*, via [sympathetic-resonances.org/view_piece/123](https://sympathetic-resonances.org/view_piece/123)
+- `bukatiende` — Andy Fowler / Mbira Magic, *Mbira Song Book 1*, via [sympathetic-resonances.org/view_piece/654](https://sympathetic-resonances.org/view_piece/654)
+
+Audio-analyzed recording (1):
+
+- `mbavarira_mahealani` — Māhealani Uchiyama, 2013, [recording](https://youtu.be/Gv26W11BSZQ)
+
+Algorithmic chord-progression patterns (18): `bangiza`, `nyamaropa`, `karigamombe`, `mahororo`, `chaminuka`, `chakwi`, `mbavarira`, `taireva`, `nyamamusango`, `marenje`, `dande`, `shumba`, `chipembere`, `nhimutimu`, `karimugomba`, `shumbayemukwasha`, `guruswa`, `nhemamusasayepasi`. These are generated from the 7-chord progression system (`P1`–`P7` + raised `P1`) popularized by Andy Fowler / Mbira Magic ([mbira.online](https://mbira.online/)). They are not note-for-note master transcriptions. The `masters` lists reflect lesson versions catalogued from public `mbira.online` pages.
+
+### Tunings
+
+- `nyamaropa`, `magaya`, `dongonda`, `nhemamusasa`: `[0, 162, 343, 516, 684, 852, 1030]` — Hugh Tracey 1963 average Nyamaropa cents. `magaya` uses the Cosmas Magaya Bb pitch reference; `nhemamusasa` uses workshop B pitch.
+- `gandanga`, `nemakonde`, `bass_nemakonde`: `[0, 121, 297, 456, 652, 777, 953]` — labeled as Tute Chigamba Gandanga intervals; published measurement citation to be documented.
+- `gandanga_mahealani`: `[0, 110, 300, 512, 670, 808, 990]` — measured from Māhealani Uchiyama’s 2013 recording (`A3 = 220.4 Hz`).
+- `dambatsoko`, `mahororo`, `katsanzaira`, `mazingizi`, `saungweme`, `nyunganyunga`, `chakwi`, `bangiza`, `nyabango`, `taireva`: preset interval tables. Published measurement / recording citation pending. Descriptive notes already in the app (Mujuru clan, “first gentle rain,” Garikayi orchestra modal rotations) stay separate from formal measurement citation.
+
+### Sound sources
+
+- Mbira (`real_mbira`, With and No Buzzer): 10 CC0 single-tine studio recordings from **Versilian Community Sample Library (VCSL)**, *Mbira dzaVadzimu Nyamaropa, Zimbabwe, Low B* ([github.com/sgossner/VCSL](https://github.com/sgossner/VCSL); per-sample URLs in `public/samples/manifest.json`), pitch-shifted across keys.
+- Resonator buzz and pure synth mbira voices: synthesized in Web Audio.
+- Guitars (Karigamombe electric and Tuku-style acoustic): **FreePats (CC0)** ([freepats.zenvoid.org](https://freepats.zenvoid.org/)), packs *Electric Guitar FSBS (clean)* and *Spanish classical guitar*. Original Chimurenga electric / Tuku-style acoustic patterns written for Karigamombe.
+- Hosho: synthesized in Web Audio (no recording).
+
 ## Research notes
 
 - [`docs/research/thomas-mapfumo-guitar-study.md`](docs/research/thomas-mapfumo-guitar-study.md) — Thomas Mapfumo and Blacks Unlimited guitar study

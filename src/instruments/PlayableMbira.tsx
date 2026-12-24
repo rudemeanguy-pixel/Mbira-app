@@ -28,6 +28,7 @@ import {
   bigGroupHighLinesActive,
 } from "../audio/highLineGroup";
 import { DisclosureTriangle } from "../components/DisclosureTriangle";
+import { SongStudySourceLinks, SourcesCredits } from "../components/SourcesCredits";
 import { ShareMixPanel } from "../components/ShareMixPanel";
 import { OrchestraRootControl } from "../components/OrchestraRootControl";
 import { isOrchestraRoot, semitoneDelta, transposeRoot } from "../lib/orchestraRoot";
@@ -595,8 +596,8 @@ const SONG_CHORDS: Record<SongId, ChordSlot[]> = {
   nhemamusasayepasi: makeProgressionChords([5, 7, 2, 5, 7, 3, 5, 1, 3, 6, 1, 3]), // Prog. 5
 };
 
-// Personal study reference only: masters whose lesson versions of each song are listed on the
-// public mbira.online archive pages (catalogued from public pages; not for republication).
+// Lesson-version master lists catalogued from public mbira.online pages.
+// Visible UI attribution lives in src/data/sources.ts and SourcesCredits.tsx.
 const SONG_STUDY_NOTES: Partial<Record<SongId, { tuning: string; masters: string; note?: string }>> = {
   bangiza: { tuning: "Nyamaropa", masters: "Ambuya Tembo, Bezil Makombe, Chartwell Dutiro, Forward Kwenda, Gift Mugwidi, Leonard Chiyanike, Muda Magaya, Nyamasvisva, Tute Chigamba, William Chitauro +7 more" },
   nhemamusasa: { tuning: "Nyamaropa", masters: "Ambuya Tembo, Bezil Makombe, Forward Kwenda, Muda Magaya, Leonard Chiyanike, Ronald Musekiwa +9 more" },
@@ -10250,6 +10251,7 @@ export default function App({ sharedPayload }: { sharedPayload?: string | null }
               {SONG_STUDY_NOTES[songId]?.note ? " · " + SONG_STUDY_NOTES[songId]?.note : ""}
             </div>
           )}
+          <SongStudySourceLinks songId={songId} />
             </DisclosureTriangle>
           )}
           <div style={{ display: "inline-flex", alignItems: "center", gap: 6 }}>
@@ -10586,6 +10588,7 @@ export default function App({ sharedPayload }: { sharedPayload?: string | null }
           High nhetete keys R9 and R10 follow Mugove wekwa Chigwedere / Gwenyambira (mwana) wa Chigwedere, Zimbabwe Mbira (Dr. P. Chigwedere). Older traditional boards, including Cosmas Magaya’s 23-key mbira, end at R9 (https://www.youtube.com/watch?v=coNnSWdusiY, 09:54–10:45).
         </Text>
       </DisclosureTriangle>
+      <SourcesCredits />
       </div>
     </Page>
   );
