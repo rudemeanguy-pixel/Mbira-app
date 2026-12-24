@@ -28,10 +28,14 @@ import {
   bigGroupHighLinesActive,
 } from "../audio/highLineGroup";
 import {
+  MAHORORO_MAGAYA_2010,
   MAWUNGIRA_ENHARIRA,
   STUDIED_SONGS,
   libraryBpmForSong,
+  mahororoLibraryParts,
+  setMahororoLibraryVariationId,
   studiedSongByLibraryId,
+  studiedSongPlaybackParts,
   clearStudiedSongStore,
   loadStudiedSongStore,
   saveStudiedSongStore,
@@ -549,7 +553,8 @@ type SongId =
   | "shumbayemukwasha"
   | "guruswa"
   | "nhemamusasayepasi"
-  | "mawungira_enharira";
+  | "mawungira_enharira"
+  | "mahororo_magaya_2010";
 type PartMode = "kushaura" | "kutsinhira";
 
 const SONG_LIST: Array<{ id: SongId; label: string; prog: string }> = [
@@ -560,6 +565,7 @@ const SONG_LIST: Array<{ id: SongId; label: string; prog: string }> = [
   { id: "nyamaropa", label: "Nyamaropa", prog: "P1" },
   { id: "karigamombe", label: "Karigamombe", prog: "P1" },
   { id: "mahororo", label: "Mahororo", prog: "P1" },
+  { id: "mahororo_magaya_2010", label: "Mahororo (Mhuri yekwa Magaya, 2010 study)", prog: "Study" },
   { id: "chaminuka", label: "Chaminuka ndi Mambo", prog: "P1" },
   { id: "chakwi", label: "Chakwi", prog: "P2" },
   { id: "mbavarira", label: "Mbavarira (Mavembe)", prog: "P2" },
@@ -643,6 +649,7 @@ const SONG_CHORDS: Record<SongId, ChordSlot[]> = {
   nhemamusasayepasi: makeProgressionChords([5, 7, 2, 5, 7, 3, 5, 1, 3, 6, 1, 3]), // Prog. 5
   // Study entries play exact pulse patterns. These chord rows only satisfy the shared song table.
   mawungira_enharira: makeProgressionChords([1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1]),
+  mahororo_magaya_2010: makeProgressionChords([1, 3, 5, 1, 3, 6, 1, 4, 6, 2, 4, 6]),
 };
 
 // Personal study reference only: masters whose lesson versions of each song are listed on the
@@ -672,6 +679,7 @@ const SONG_STUDY_NOTES: Partial<Record<SongId, { tuning: string; masters: string
   nhemamusasayepasi: { tuning: "Nyamaropa", masters: "Muda Magaya", note: "Nhemamusasa Yekutanga / Yepasi variant" },
   mbavarira_mahealani: { tuning: "A Gandanga (measured from her recording)", masters: "Māhealani Uchiyama", note: "The Sky That Covers Us All (2013)" },
   mawungira_enharira: { tuning: "Gandanga G", masters: "Mawungira Enharira", note: "Best-effort reconstruction by ear, title unknown. Two mbira parts and hosho, no guitars." },
+  mahororo_magaya_2010: { tuning: "Mahororo Ionian Bb", masters: "Mhuri yekwa Magaya", note: "Best-effort ensemble audio analysis, register split, not isolated player transcriptions. Median 175 BPM. Two mbira parts and hosho, no guitars." },
 };
 
 
@@ -709,6 +717,7 @@ function compatibleSongsForPartner(
     (s) =>
       (s.id !== "mbavarira_mahealani" || s1 === "mbavarira_mahealani") &&
       ((s1 !== "mawungira_enharira" && s.id !== "mawungira_enharira") || s.id === s1) &&
+      ((s1 !== "mahororo_magaya_2010" && s.id !== "mahororo_magaya_2010") || s.id === s1) &&
       songsHarmonicallyMatch(s1, t1, r1, s.id, tP, rP)
   );
   if (matches.length > 0) return matches;
@@ -826,10 +835,29 @@ const EXACT_SONGS: Partial<Record<SongId, ExactSong>> = {
     kushaura: { label: "Middle part · best-effort reconstruction by ear", pulses: MAWUNGIRA_ENHARIRA.kushaura },
     kutsinhira: { label: "High part · best-effort reconstruction by ear", pulses: MAWUNGIRA_ENHARIRA.kutsinhira },
   },
+  mahororo_magaya_2010: {
+    source: MAHORORO_MAGAYA_2010.credit.url,
+    credit: MAHORORO_MAGAYA_2010.credit.text,
+    kushaura: { label: "Upper register · ensemble reconstruction", pulses: MAHORORO_MAGAYA_2010.kushaura },
+    kutsinhira: { label: "Low register · ensemble reconstruction", pulses: MAHORORO_MAGAYA_2010.kutsinhira },
+  },
 };
 
+function exactSongFor(songId: SongId): ExactSong | undefined {
+  if (songId === "mahororo_magaya_2010") {
+    const parts = mahororoLibraryParts();
+    return {
+      source: MAHORORO_MAGAYA_2010.credit.url,
+      credit: MAHORORO_MAGAYA_2010.credit.text,
+      kushaura: { label: "Upper register · ensemble reconstruction", pulses: parts.kushaura },
+      kutsinhira: { label: "Low register · ensemble reconstruction", pulses: parts.kutsinhira },
+    };
+  }
+  return EXACT_SONGS[songId];
+}
+
 function isExactSong(songId: SongId): boolean {
-  return EXACT_SONGS[songId] !== undefined;
+  return exactSongFor(songId) !== undefined;
 }
 
 // One LessonStep per transcribed pulse, so the loop length and pulse grid match the source.
@@ -867,7 +895,7 @@ function buildSongSteps(
   phraseFilter: number // 0 = all 4 phrases, 1..4 = single phrase drill
 ): LessonStep[] {
   if (stage === "off") return [];
-  const exact = EXACT_SONGS[songId];
+  const exact = exactSongFor(songId);
   if (exact) {
     return exactSteps(partMode === "kutsinhira" ? exact.kutsinhira : exact.kushaura, stage, phraseFilter);
   }
@@ -1913,7 +1941,7 @@ function buildOrchestraSteps(
     });
   }
   if (stage === "off") return [];
-  const exact = EXACT_SONGS[songId];
+  const exact = exactSongFor(songId);
   if (exact) {
     // Exact songs: M3 plays the transcribed middle part (or Duriro interlock derived from the
     // exact Kutsinhira), M4 plays the transcribed bass part (or Dongonda from exact Kushaura).
@@ -2694,7 +2722,7 @@ interface VariedSequence {
  */
 /** Transcribed upper-manual / high-line part when the song has one (e.g. Nhemamusasa Kushaura 3). */
 function exactHighLineSteps(songId: SongId, phraseFilter: number): LessonStep[] | null {
-  const exact = EXACT_SONGS[songId];
+  const exact = exactSongFor(songId);
   if (!exact) return null;
   if (exact.middle && /kushaura 3|upper-manual/i.test(exact.middle.label)) {
     return exactSteps(exact.middle, "both", phraseFilter);
@@ -2778,7 +2806,7 @@ function buildVariedSequence(
 /** Other parts of the same song (exact transcriptions) or the same part shifted by a phrase. */
 function variationPool(songId: SongId, own: LessonStep[], phraseFilter: number): LessonStep[][] {
   const pool: LessonStep[][] = [];
-  const exact = EXACT_SONGS[songId];
+  const exact = exactSongFor(songId);
   if (exact) {
     for (const part of [exact.kushaura, exact.kutsinhira, exact.middle, exact.bass]) {
       if (part) pool.push(exactSteps(part, "both", phraseFilter));
@@ -3288,6 +3316,7 @@ export default function App({ sharedPayload }: { sharedPayload?: string | null }
   const guitarRestartRef = useRef<(() => void) | null>(null);
   const [studiedBoot] = useState<StudiedSongStore>(() => loadStudiedSongStore());
   const [studiedSongId, setStudiedSongId] = useState<string>(studiedBoot.selectedId);
+  const [studiedVariationId, setStudiedVariationId] = useState<string>(studiedBoot.variationId ?? "core");
   const [studiedStore, setStudiedStore] = useState<StudiedSongStore>(studiedBoot);
   const [studiedPlaying, setStudiedPlaying] = useState<boolean>(false);
   const [studiedLoading, setStudiedLoading] = useState<boolean>(false);
@@ -3299,6 +3328,8 @@ export default function App({ sharedPayload }: { sharedPayload?: string | null }
   studiedStoreRef.current = studiedStore;
   const studiedSongIdRef = useRef<string>(studiedSongId);
   studiedSongIdRef.current = studiedSongId;
+  const studiedVariationIdRef = useRef<string>(studiedVariationId);
+  studiedVariationIdRef.current = studiedVariationId;
 
   const activeSongMetaRef = useRef<{
     url: string | null;
@@ -3801,6 +3832,7 @@ export default function App({ sharedPayload }: { sharedPayload?: string | null }
 
   const playStudiedSong = useCallback(async () => {
     const song = studiedSongById(studiedSongIdRef.current) ?? MAWUNGIRA_ENHARIRA;
+    const parts = studiedSongPlaybackParts(song, studiedVariationIdRef.current);
     const session = ++studiedSessionRef.current;
     stopSongAudio();
     setStudiedLoading(true);
@@ -3809,7 +3841,7 @@ export default function App({ sharedPayload }: { sharedPayload?: string | null }
     try {
       if (session !== studiedSessionRef.current) return;
       const highOctave = song.kutsinhiraOctave ?? 0;
-      const secondSteps = pulsesToSteps(song.kutsinhira, "Second mbira");
+      const secondSteps = pulsesToSteps(parts.kutsinhira, "Second mbira");
       const extraTracks: ExtraLoopTrack[] =
         highOctave !== 0
           ? [
@@ -3828,8 +3860,8 @@ export default function App({ sharedPayload }: { sharedPayload?: string | null }
           : [];
       const built = await runLoopGenSliced(
         buildSongLoopWavUrlGen(
-          pulsesToSteps(song.kushaura, "First mbira"),
-          highOctave !== 0 ? pulsesToSteps(song.kushaura.map(() => []), "Silent") : secondSteps,
+          pulsesToSteps(parts.kushaura, "First mbira"),
+          highOctave !== 0 ? pulsesToSteps(parts.kushaura.map(() => []), "Silent") : secondSteps,
           tuningDef,
           song.root,
           tuningDef,
@@ -3934,6 +3966,8 @@ export default function App({ sharedPayload }: { sharedPayload?: string | null }
     const studiedFactory = loadStudiedSongStore();
     setStudiedStore(studiedFactory);
     setStudiedSongId(studiedFactory.selectedId);
+    setStudiedVariationId(studiedFactory.variationId ?? "core");
+    setMahororoLibraryVariationId(studiedFactory.variationId ?? "core");
     studiedStoreRef.current = studiedFactory;
     setHoshoBuzzOn(true);
     hoshoBuzzOnRef.current = true;
@@ -4015,6 +4049,7 @@ export default function App({ sharedPayload }: { sharedPayload?: string | null }
     phraseFilter,
     lessonStage,
     partMode,
+    songId === "mahororo_magaya_2010" ? studiedVariationId : "",
   ].join("|");
   const selectionRestartRef = useRef<string>(selectionKey);
   useEffect(() => {
@@ -4076,7 +4111,14 @@ export default function App({ sharedPayload }: { sharedPayload?: string | null }
         setHoshoVol((v) => (v <= 0 ? 70 : v));
         const boxId = studied.id;
         setStudiedSongId(boxId);
-        const store = { ...studiedStoreRef.current, selectedId: boxId };
+        const variationId = studied.variations
+          ? studiedStoreRef.current.variationId ?? studied.defaultVariationId ?? "core"
+          : studiedStoreRef.current.variationId;
+        if (studied.libraryId === "mahororo_magaya_2010" && variationId) {
+          setStudiedVariationId(variationId);
+          setMahororoLibraryVariationId(variationId);
+        }
+        const store = { ...studiedStoreRef.current, selectedId: boxId, variationId };
         studiedStoreRef.current = store;
         setStudiedStore(store);
         saveStudiedSongStore(store);
@@ -4729,7 +4771,7 @@ export default function App({ sharedPayload }: { sharedPayload?: string | null }
     const stageForPlay: LessonStage =
       lessonStage === "off" || lessonStage === "chords" ? "both" : lessonStage;
     const effSong2 = linkSong2 ? songId : song2Id;
-    const key = `${songId}|${effSong2}|${stageForPlay}|${phraseFilter}|${tuning.id}|${rootPitch}|${tuning2.id}|${rootPitch2}|${voice1}|${voice2}|${traditionalCents ? 1 : 0}|${buzzOn ? 1 : 0}|${loudness}|${kushauraVol}|${kutsinhiraVol}|${hoshoVol}|hp:${hoshoPattern}|${orchKey(songId, orchRef.current)}|${realSamplesReady ? 1 : 0}|vm:${variationKey(variation)}|p12:${parts12Ref.current.p1},${parts12Ref.current.p2}|c:${Math.round(clarity)}|hb:${hoshoBuzzOn ? 1 : 0}|r:${referenceHz.toFixed(1)}${guitarKeyNow}`;
+    const key = `${songId}|${effSong2}|${stageForPlay}|${phraseFilter}|${tuning.id}|${rootPitch}|${tuning2.id}|${rootPitch2}|${voice1}|${voice2}|${traditionalCents ? 1 : 0}|${buzzOn ? 1 : 0}|${loudness}|${kushauraVol}|${kutsinhiraVol}|${hoshoVol}|hp:${hoshoPattern}|${orchKey(songId, orchRef.current)}|${realSamplesReady ? 1 : 0}|vm:${variationKey(variation)}|p12:${parts12Ref.current.p1},${parts12Ref.current.p2}|c:${Math.round(clarity)}|hb:${hoshoBuzzOn ? 1 : 0}|r:${referenceHz.toFixed(1)}|sv:${studiedVariationId}${guitarKeyNow}`;
     if (preparedSongRef.current?.key === key) return;
     // While a loop is playing, mixer rebuilds happen in slices inside startSongWav.
     // A second full pre-build here would only block the page.
@@ -4853,6 +4895,7 @@ export default function App({ sharedPayload }: { sharedPayload?: string | null }
     variation,
     clarity,
     referenceHz,
+    studiedVariationId,
   ]);
 
   const startSongWav = useCallback(
@@ -9213,11 +9256,29 @@ export default function App({ sharedPayload }: { sharedPayload?: string | null }
             playing={studiedPlaying}
             loading={studiedLoading}
             loadError={studiedLoadError}
+            variationId={studiedVariationId}
             onSelect={(id) => {
               if (!STUDIED_SONGS.some((s) => s.id === id)) return;
               stopStudiedSong();
               setStudiedSongId(id);
-              const store = { ...studiedStoreRef.current, selectedId: id };
+              const nextSong = studiedSongById(id);
+              const variationId = nextSong?.variations
+                ? studiedStoreRef.current.variationId ?? nextSong.defaultVariationId ?? "core"
+                : studiedStoreRef.current.variationId;
+              if (nextSong?.libraryId === "mahororo_magaya_2010" && variationId) {
+                setStudiedVariationId(variationId);
+                setMahororoLibraryVariationId(variationId);
+              }
+              const store = { ...studiedStoreRef.current, selectedId: id, variationId };
+              studiedStoreRef.current = store;
+              setStudiedStore(store);
+              saveStudiedSongStore(store);
+            }}
+            onVariation={(id) => {
+              stopStudiedSong();
+              setStudiedVariationId(id);
+              setMahororoLibraryVariationId(id);
+              const store = { ...studiedStoreRef.current, variationId: id };
               studiedStoreRef.current = store;
               setStudiedStore(store);
               saveStudiedSongStore(store);
@@ -10153,6 +10214,7 @@ export default function App({ sharedPayload }: { sharedPayload?: string | null }
               }}
             >
               {studiedSongByLibraryId(songId)?.honesty}{" "}
+              {studiedSongByLibraryId(songId)?.partsNote ? studiedSongByLibraryId(songId)?.partsNote + " " : ""}
               {studiedSongByLibraryId(songId)?.credit.text}{" "}
               <a
                 href={studiedSongByLibraryId(songId)?.credit.url}
@@ -10162,6 +10224,45 @@ export default function App({ sharedPayload }: { sharedPayload?: string | null }
               >
                 {studiedSongByLibraryId(songId)?.credit.linkLabel}
               </a>
+              {studiedSongByLibraryId(songId)?.variations && (
+                <label style={{ display: "flex", flexDirection: "column", gap: 4, marginTop: 6, fontWeight: 700, color: theme.text.primary }}>
+                  Variation
+                  <select
+                    aria-label="Library studied song variation"
+                    data-library-study-variation="true"
+                    value={studiedVariationId}
+                    onChange={(e) => {
+                      const id = e.target.value;
+                      stopStudiedSong();
+                      setStudiedVariationId(id);
+                      setMahororoLibraryVariationId(id);
+                      const store = { ...studiedStoreRef.current, variationId: id };
+                      studiedStoreRef.current = store;
+                      setStudiedStore(store);
+                      saveStudiedSongStore(store);
+                    }}
+                    style={{
+                      maxWidth: 320,
+                      padding: "6px 8px",
+                      borderRadius: 6,
+                      border: "1px solid " + theme.border.strong,
+                      background: theme.bg.elevated,
+                      color: theme.text.primary,
+                      fontSize: 12,
+                      fontWeight: 700,
+                    }}
+                  >
+                    {studiedSongByLibraryId(songId)?.variations?.map((v) => (
+                      <option key={v.id} value={v.id}>
+                        {v.label}
+                      </option>
+                    ))}
+                    {studiedSongByLibraryId(songId)?.sequenceClasses && (
+                      <option value="sequence">Cycle sequence</option>
+                    )}
+                  </select>
+                </label>
+              )}
             </div>
           )}
           <div style={{ display: "inline-flex", alignItems: "center", gap: 6 }}>

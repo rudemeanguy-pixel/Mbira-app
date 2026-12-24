@@ -117,7 +117,7 @@ These recordings come from the **Versilian Community Sample Library (VCSL)**, in
 
 The optional guitar accompaniment (Karigamombe, off by default) uses FreePats **Electric Guitar FSBS (clean)** and **Spanish classical guitar** samples, released as **CC0**. See `public/samples/guitar/CREDITS.txt`. The guitar parts are original parts written in the style of Thomas Mapfumo and Oliver Mtukudzi, not transcriptions. Guitar samples load only when a guitar is switched on.
 
-Playable Mbira also has a separate studied-song box, and the same piece is in the main song list. **Mawungira Enharira (2007 video, title unknown)** is a best-effort reconstruction by ear of an unidentified song, with two mbira parts and hosho and no guitars. Credits and the recording link are shown with the piece.
+Playable Mbira also has a separate studied-song box, and the same pieces are in the main song list. **Mawungira Enharira (2007 video, title unknown)** is a best-effort reconstruction by ear of an unidentified song, with two mbira parts and hosho and no guitars. **Mahororo (Mhuri yekwa Magaya, 2010 study)** is a best-effort ensemble audio analysis of the 2010 recording, split by register, with playable Core/Sparse, Mid-cycle High Line, and End-of-cycle High Line variations. Credits and the recording links are shown with each piece.
 
 ## Research notes
 
@@ -125,6 +125,7 @@ Playable Mbira also has a separate studied-song box, and the same piece is in th
 - [`docs/research/oliver-mtukudzi-guitar-study.md`](docs/research/oliver-mtukudzi-guitar-study.md) — Oliver Mtukudzi guitar study
 - [`docs/research/mtukudzi-top-five-fit.md`](docs/research/mtukudzi-top-five-fit.md) — whether Mtukudzi's top songs fit the app's mbira pieces
 - [`docs/research/mawungira-enharira.md`](docs/research/mawungira-enharira.md) — Mawungira Enharira mbira playing at the end of the 2007 video
+- [`docs/research/mahororo-magaya-2010-study.md`](docs/research/mahororo-magaya-2010-study.md) — Mhuri yekwa Magaya Mahororo, 2010 recording study
 - [`docs/ngoni-study-references.md`](docs/ngoni-study-references.md) — Playable Ngoni listening and practice companion
 
 ## Project layout
