@@ -76,9 +76,11 @@ import {
 import { createSampleYielder, runLoopGenSliced, runLoopGenSync, type LoopGen } from "../audio/loopRenderSlice";
 import { MidiKeyboardPanel } from "../components/MidiKeyboardPanel";
 import {
+  GROOVE_LOCK_LABEL,
   crossTuningDisclosureBadge,
   guitarDisclosureStatus,
   hoshoPatternDisclosureBadge,
+  studiedSongOwnsGroove,
 } from "../lib/uiDisclosure";
 import { concertNearestMidi } from "../lib/midiEngine";
 import { useMbiraMidi } from "../lib/useMbiraMidi";
@@ -592,6 +594,12 @@ const SONG_LIST: Array<{ id: SongId; label: string; prog: string }> = [
   { id: "nhemamusasayepasi", label: "Nhemamusasa Yepasi", prog: "P5" },
   { id: "mawungira_enharira", label: "Title unknown — Mawungira Enharira (2007, Mbira dzeNharira)", prog: "Nharira" },
 ];
+
+function playButtonSongName(id: SongId): string {
+  if (id === "mawungira_enharira") return "TITLE UNKNOWN";
+  if (id === "mahororo_magaya_2010") return "MAHORORO 2010 STUDY";
+  return id.toUpperCase();
+}
 
 const DEGREE_COLORS = [
   "#EF4444", // 1 (Root)
@@ -7727,7 +7735,7 @@ export default function App({ sharedPayload }: { sharedPayload?: string | null }
           >
             {demoPlaying
               ? `■ STOP SONG${audioStatus ? ` (${audioStatus})` : ""}`
-              : `▶ PLAY ${songId.toUpperCase()}`}
+              : `▶ PLAY ${playButtonSongName(songId)}`}
           </button>
           {renderMixHistoryButtons(true)}
           <div
@@ -8022,8 +8030,7 @@ export default function App({ sharedPayload }: { sharedPayload?: string | null }
               }}
             >
               {rootPitch} {tuning.label.split(" (")[0]} ·{" "}
-              {SONG_LIST.find((x) => x.id === songId)?.label ?? songId} ({" "}
-              {SONG_LIST.find((x) => x.id === songId)?.prog ?? ""})
+              {SONG_LIST.find((x) => x.id === songId)?.label ?? songId} ({SONG_LIST.find((x) => x.id === songId)?.prog ?? ""})
             </div>
             <select
               aria-label="Mbira 1 Part / Role"
@@ -9489,6 +9496,11 @@ export default function App({ sharedPayload }: { sharedPayload?: string | null }
               <span style={{ fontSize: 12, fontWeight: 800, color: theme.text.primary }}>
                 Cross-Tuning Mixer Station · Independent Companion Songs
               </span>
+              {studiedSongOwnsGroove(songId) && (
+                <span data-cross-tuning-groove-lock="true" style={{ fontSize: 11, fontWeight: 700, color: theme.text.secondary }}>
+                  {GROOVE_LOCK_LABEL}. Pairing presets stay closed for this study.
+                </span>
+              )}
               <span
                 style={{
                   fontSize: 10,
@@ -9518,16 +9530,18 @@ export default function App({ sharedPayload }: { sharedPayload?: string | null }
                   border: "1px solid currentColor",
                 }}
               >
-                {songsHarmonicallyMatch(
-                  songId,
-                  tuning,
-                  rootPitch,
-                  linkSong2 ? songId : song2Id,
-                  tuning2,
-                  rootPitch2
-                )
-                  ? "✓ 12-chord harmonic lock · Shared 7-note scale"
-                  : "Auto-aligned pitches"}
+                {studiedSongOwnsGroove(songId)
+                  ? GROOVE_LOCK_LABEL
+                  : songsHarmonicallyMatch(
+                      songId,
+                      tuning,
+                      rootPitch,
+                      linkSong2 ? songId : song2Id,
+                      tuning2,
+                      rootPitch2
+                    )
+                    ? "✓ 12-chord harmonic lock · Shared 7-note scale"
+                    : "Auto-aligned pitches"}
               </span>
             </div>
 
@@ -9817,7 +9831,9 @@ export default function App({ sharedPayload }: { sharedPayload?: string | null }
                   const p2 = resolve(preset.m2)!;
                   const p3 = resolve(preset.m3);
                   const p4 = resolve(preset.m4);
+                  const grooveLocked = studiedSongOwnsGroove(songId);
                   const active =
+                    !grooveLocked &&
                     tuningId === baseT.id &&
                     rootPitch === baseR &&
                     tuning2Id === p2.t &&
@@ -9830,8 +9846,11 @@ export default function App({ sharedPayload }: { sharedPayload?: string | null }
                     <button
                       key={preset.label}
                       type="button"
-                      title={preset.note}
+                      title={grooveLocked ? GROOVE_LOCK_LABEL : preset.note}
+                      disabled={grooveLocked}
+                      data-cross-tuning-preset={preset.label}
                       onClick={() => {
+                        if (grooveLocked) return;
                         if (!demoPlayingRef.current) stopSongAudio();
                         setTuningId(baseT.id);
                         setRootPitch(baseR);
@@ -9907,7 +9926,8 @@ export default function App({ sharedPayload }: { sharedPayload?: string | null }
                         color: active ? "#FFFFFF" : theme.text.primary,
                         fontSize: 11,
                         fontWeight: 600,
-                        cursor: "pointer",
+                        cursor: grooveLocked ? "not-allowed" : "pointer",
+                        opacity: grooveLocked ? 0.55 : 1,
                       }}
                     >
                       {preset.label}

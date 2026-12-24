@@ -85,6 +85,9 @@ check("separate StudiedSongBox card is gone", !playable.includes("<StudiedSongBo
 check("untitled 2007 Mawungira Enharira entry sits in the main song list", playable.includes('id: "mawungira_enharira"') && playable.includes("Title unknown — Mawungira Enharira (2007, Mbira dzeNharira)"));
 check("Mahororo 2010 study sits in the main song list", playable.includes('id: "mahororo_magaya_2010"') && playable.includes("Mahororo (Mhuri yekwa Magaya, 2010 study)"));
 check("Mahororo variation selector stays on the main player", playable.includes("data-library-study-variation"));
+check("Play button uses the untitled study name", playable.includes('return "TITLE UNKNOWN"') && playable.includes("playButtonSongName(songId)"));
+check("studied-song cross-tuning presets stay locked", playable.includes("data-cross-tuning-groove-lock") && playable.includes("disabled={grooveLocked}"));
+check("M1 song caption has no stray space before the progression", playable.includes('label ?? songId} ({SONG_LIST.find((x) => x.id === songId)?.prog ?? ""})'));
 check("library study credits stay in the source", playable.includes("data-library-study-credit") && playable.includes("Credits & Study Notes"));
 check("Mawungira honesty note stays available", playable.includes("studiedSongByLibraryId(songId)?.honesty"));
 check("v5.6 README describes mbira dzavadzimu focus", readme.includes("mbira dzavadzimu") && readme.includes("other mbira types"));

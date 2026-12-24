@@ -61,6 +61,8 @@ check("Mawungira keeps clearly heard cadence notes", MAWUNGIRA_ENHARIRA.kushaura
 check("main player keeps study honesty and credits", mbiraSrc.includes("data-library-study-credit") && mbiraSrc.includes("Credits & Study Notes"));
 check("Mawungira stays isolated from other grooves", mbiraSrc.includes('s1 !== "mawungira_enharira" && s.id !== "mawungira_enharira"'));
 check("Mahororo study stays isolated from other grooves", mbiraSrc.includes('s1 !== "mahororo_magaya_2010" && s.id !== "mahororo_magaya_2010"'));
+check("Play button does not treat Mawungira as the song name", mbiraSrc.includes('return "TITLE UNKNOWN"') && !mbiraSrc.includes("PLAY ${songId.toUpperCase()}"));
+check("cross-tuning presets lock for studied songs", mbiraSrc.includes("disabled={grooveLocked}") && mbiraSrc.includes("data-cross-tuning-groove-lock"));
 check("built-in Mahororo stays in the song list", songList.includes('id: "mahororo"') && songList.includes('label: "Mahororo"'));
 check("Mahororo study is in SONG_LIST", songList.includes('id: "mahororo_magaya_2010"'));
 check("Mahororo study label is distinct", songList.includes("Mahororo (Mhuri yekwa Magaya, 2010 study)"));
