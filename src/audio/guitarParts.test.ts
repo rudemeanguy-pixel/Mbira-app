@@ -51,7 +51,7 @@ check("available on Karigamombe", guitarAvailability(base).available);
 const other = guitarAvailability({ ...base, songId: "nyamaropa", song2Id: "nyamaropa" });
 check("unavailable on Nyamaropa", !other.available && other.reason.includes("Karigamombe"));
 check("lock label is short", GUITAR_LOCK_LABEL === "Locked · Karigamombe only");
-for (const songId of ["nhemamusasa", "mbavarira", "mawungira_enharira", "nyamaropa", "mahororo"]) {
+for (const songId of ["nhemamusasa", "mbavarira", "mawungira_enharira", "mahororo_magaya_2010", "nyamaropa", "mahororo"]) {
   const locked = guitarAvailability({ ...base, songId, song2Id: songId });
   check("locked on " + songId, !locked.available && locked.reason === GUITAR_LOCK_LABEL);
 }
@@ -77,6 +77,7 @@ check("persisted guitar-on still loads as on", storedOn.electricOn && storedOn.a
 check("persisted guitar-on is force-muted off Karigamombe", !guitarsActive(storedOn, guitarAvailability({ ...base, songId: "nhemamusasa", song2Id: "nhemamusasa" }).available));
 check("persisted guitar-on is force-muted on Mbavarira", !guitarsActive(storedOn, guitarAvailability({ ...base, songId: "mbavarira", song2Id: "mbavarira" }).available));
 check("persisted guitar-on is force-muted on Mawungira Enharira", !guitarsActive(storedOn, guitarAvailability({ ...base, songId: "mawungira_enharira", song2Id: "mawungira_enharira" }).available));
+check("persisted guitar-on is force-muted on Mahororo Magaya 2010", !guitarsActive(storedOn, guitarAvailability({ ...base, songId: "mahororo_magaya_2010", song2Id: "mahororo_magaya_2010" }).available));
 check("persisted guitar-on can sound on Karigamombe", guitarsActive(storedOn, guitarAvailability(base).available));
 check("rapid switch Karigamombe -> Nhemamusasa mutes", guitarsActive(storedOn, true) && !guitarsActive(storedOn, guitarAvailability({ ...base, songId: "nhemamusasa", song2Id: "nhemamusasa" }).available));
 

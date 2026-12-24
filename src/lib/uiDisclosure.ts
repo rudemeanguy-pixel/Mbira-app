@@ -4,7 +4,7 @@ export const CROSS_TUNING_PRESET_COUNT = 13;
 export const GROOVE_LOCK_LABEL = "Locked · doesn't match this groove";
 
 export function studiedSongOwnsGroove(songId: string): boolean {
-  return songId === "mawungira_enharira";
+  return songId === "mawungira_enharira" || songId === "mahororo_magaya_2010";
 }
 
 export type GuitarDisclosureInput = {
