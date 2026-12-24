@@ -1,0 +1,561 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="color-scheme" content="dark light">
+<meta name="theme-color" content="#141210" media="(prefers-color-scheme: dark)">
+<meta name="theme-color" content="#f6f0e6" media="(prefers-color-scheme: light)">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="Mbira Stats">
+<meta name="description" content="Live APK download counts and share / location stats for Mbira Bliss.">
+<title>Mbira Bliss Stats</title>
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="apple-touch-icon.png">
+<style>
+:root{
+  --bg:#141210; --card:#1e1a16; --card2:#262019; --line:#332b24; --accent:#d99a3c; --accent-soft:rgba(217,154,60,.16);
+  --ink:#f5efe6; --muted:#a89d90; --bar:#3a3027; --live:#5fbf7a; --snap:#d99a3c; --warn:#e0715a;
+  color-scheme: dark;
+}
+@media (prefers-color-scheme: light){
+  :root{ --bg:#f6f0e6; --card:#fffaf2; --card2:#f1e8da; --line:#e0d3c0; --accent:#a86c1c; --accent-soft:rgba(168,108,28,.12);
+    --ink:#241d16; --muted:#6f6356; --bar:#e6d9c6; --live:#2e8b4e; --snap:#a86c1c; --warn:#b4442e; color-scheme: light; }
+}
+*{box-sizing:border-box}
+html{-webkit-text-size-adjust:100%}
+body{margin:0;background:var(--bg);color:var(--ink);
+  font:16px/1.5 -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Helvetica,Arial,sans-serif;
+  font-variant-numeric:tabular-nums; -webkit-font-smoothing:antialiased;
+  padding:env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left);}
+a{color:var(--accent)}
+.wrap{max-width:960px;margin:0 auto;padding:20px 16px 40px}
+header{display:flex;flex-wrap:wrap;gap:12px 16px;align-items:flex-start;justify-content:space-between;margin-bottom:18px}
+h1{font-size:24px;line-height:1.2;margin:0;letter-spacing:-.01em;display:flex;align-items:center;gap:10px}
+.sub{margin:4px 0 0;color:var(--muted);font-size:14px}
+.dot{width:9px;height:9px;border-radius:50%;background:var(--live);display:inline-block;flex:none;box-shadow:0 0 0 0 rgba(95,191,122,.5);animation:pulse 2.4s ease-out infinite}
+.dot.stale{background:var(--warn);animation:none}
+.dot.loading{background:var(--muted);animation:none}
+@keyframes pulse{0%{box-shadow:0 0 0 0 rgba(95,191,122,.45)}70%{box-shadow:0 0 0 9px rgba(95,191,122,0)}100%{box-shadow:0 0 0 0 rgba(95,191,122,0)}}
+@media (prefers-reduced-motion: reduce){.dot{animation:none}}
+.controls{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+button,.btn{font:inherit;font-size:14px;color:var(--ink);background:var(--card);border:1px solid var(--line);border-radius:10px;padding:7px 12px;cursor:pointer;text-decoration:none;display:inline-flex;align-items:center;gap:6px;line-height:1.3}
+button:hover,.btn:hover{border-color:var(--accent)}
+button:focus-visible,a:focus-visible,summary:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+.toggle{display:inline-flex;align-items:center;gap:7px;font-size:14px;color:var(--muted);background:var(--card);border:1px solid var(--line);border-radius:10px;padding:6px 11px;cursor:pointer;user-select:none}
+.toggle input{accent-color:var(--accent);width:16px;height:16px;margin:0}
+.stamp{width:100%;color:var(--muted);font-size:13px;margin-top:-4px}
+.grid{display:grid;grid-template-columns:1fr;gap:16px}
+@media (min-width:860px){
+  .grid{grid-template-columns:1fr 1fr;align-items:start}
+  .span2{grid-column:1 / -1}
+}
+.card{background:var(--card);border:1px solid var(--line);border-radius:16px;padding:18px}
+.card h2{font-size:15px;margin:0;font-weight:600;letter-spacing:.02em;text-transform:uppercase;color:var(--muted)}
+.cardhead{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;margin-bottom:12px}
+.badge{font-size:11px;font-weight:700;letter-spacing:.06em;text-transform:uppercase;padding:3px 8px;border-radius:999px;border:1px solid currentColor;white-space:nowrap}
+.badge.live{color:var(--live)}
+.badge.snap{color:var(--snap)}
+.badge.cache{color:var(--warn)}
+.hero{display:flex;align-items:flex-end;gap:14px;flex-wrap:wrap}
+.big{font-size:64px;line-height:1;font-weight:700;letter-spacing:-.03em;font-variant-numeric:tabular-nums}
+.big small{font-size:15px;font-weight:500;color:var(--muted);letter-spacing:0;margin-left:6px}
+.delta{font-size:13px;font-weight:600;padding:4px 9px;border-radius:999px;background:var(--accent-soft);color:var(--accent);margin-bottom:8px}
+.delta.none{background:var(--card2);color:var(--muted)}
+.mini{font-size:12px;color:var(--muted);background:none;border:none;padding:0;text-decoration:underline;cursor:pointer;margin-bottom:9px}
+.note{color:var(--muted);font-size:13px;margin:10px 0 0}
+.banner{margin-top:12px;padding:9px 12px;border-radius:10px;border:1px solid var(--warn);color:var(--warn);font-size:13px}
+.seg{display:inline-flex;border:1px solid var(--line);border-radius:10px;overflow:hidden}
+.seg button{border:none;border-radius:0;background:transparent;font-size:13px;padding:5px 10px;color:var(--muted)}
+.seg button[aria-pressed="true"]{background:var(--accent-soft);color:var(--accent);font-weight:600}
+.rows{display:flex;flex-direction:column;gap:12px;margin-top:6px}
+.row .top{display:flex;justify-content:space-between;align-items:baseline;gap:10px}
+.row .name{font-weight:600;font-size:15px;min-width:0;overflow-wrap:anywhere}
+.row .name .tag{font-size:11px;font-weight:600;color:var(--accent);border:1px solid var(--accent);border-radius:6px;padding:1px 5px;margin-left:6px;vertical-align:1px;white-space:nowrap}
+.row .val{font-variant-numeric:tabular-nums;font-weight:600;white-space:nowrap}
+.row .val span{color:var(--muted);font-weight:500;font-size:13px;margin-left:6px}
+.row .meta{color:var(--muted);font-size:12.5px;margin-top:1px;overflow-wrap:anywhere}
+.track{height:8px;border-radius:999px;background:var(--bar);margin-top:6px;overflow:hidden}
+.fill{height:100%;border-radius:999px;background:var(--muted);opacity:.75;transition:width .4s ease}
+.row.live .fill{background:var(--accent);opacity:1}
+.row.live .name{color:var(--accent)}
+.kv{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-top:4px}
+.kv .k{background:var(--card2);border-radius:12px;padding:10px 12px}
+.kv .k b{display:block;font-size:26px;line-height:1.15;font-weight:700}
+.kv .k span{color:var(--muted);font-size:12.5px}
+h3{font-size:13px;margin:16px 0 6px;color:var(--muted);font-weight:600;text-transform:uppercase;letter-spacing:.04em}
+.list{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:5px;font-size:14px}
+.list li{display:flex;justify-content:space-between;gap:10px}
+.list li span:last-child{font-weight:600;font-variant-numeric:tabular-nums}
+.two{display:grid;grid-template-columns:1fr;gap:0 18px}
+@media (min-width:520px){.two{grid-template-columns:1fr 1fr}}
+.actions{display:flex;flex-wrap:wrap;gap:8px;margin-top:14px}
+.btn.primary{background:var(--accent);border-color:var(--accent);color:#1a130b;font-weight:600}
+@media (prefers-color-scheme: light){.btn.primary{color:#fffaf2}}
+details.pin{margin-top:16px}
+details.pin summary{cursor:pointer;font-weight:600;padding:4px 0}
+details.pin ul{margin:8px 0 0;padding-left:20px;color:var(--muted);font-size:14px}
+details.pin li{margin:4px 0}
+details.pin b{color:var(--ink)}
+footer{margin-top:22px;color:var(--muted);font-size:13px;display:flex;flex-wrap:wrap;gap:6px 16px}
+.empty{color:var(--muted);font-size:14px;padding:10px 12px;background:var(--card2);border-radius:10px}
+.geo-sub{color:var(--muted);font-size:13px;margin:-4px 0 10px}
+[hidden]{display:none!important}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <div>
+      <h1><span class="dot loading" id="dot" aria-hidden="true"></span>Mbira Bliss Stats</h1>
+      <p class="sub">Live APK downloads &amp; share links · continent, country &amp; state / region</p>
+    </div>
+    <div class="controls">
+      <button id="refresh" type="button">↻ Refresh</button>
+      <label class="toggle"><input type="checkbox" id="auto"> Auto-refresh (60s)</label>
+    </div>
+    <div class="stamp" id="stamp">Loading…</div>
+  </header>
+
+  <main class="grid">
+    <!-- HERO: live GitHub APK downloads -->
+    <section class="card" aria-labelledby="h-apk">
+      <div class="cardhead">
+        <h2 id="h-apk">Total APK downloads</h2>
+        <span class="badge live" id="apkBadge">Live · GitHub</span>
+      </div>
+      <div class="hero">
+        <div class="big" id="total">–</div>
+        <div class="delta none" id="delta" hidden></div>
+        <button class="mini" id="resetBase" type="button" hidden>Reset baseline</button>
+      </div>
+      <p class="note" id="apkNote">Sum of GitHub's download counts for every .apk file on all releases.</p>
+      <div class="banner" id="apkErr" hidden></div>
+    </section>
+
+    <!-- Per-release breakdown -->
+    <section class="card" aria-labelledby="h-rel">
+      <div class="cardhead">
+        <h2 id="h-rel">Downloads by release</h2>
+        <div class="seg" role="group" aria-label="Sort releases">
+          <button type="button" data-sort="newest" aria-pressed="true">Newest</button>
+          <button type="button" data-sort="most" aria-pressed="false">Most downloaded</button>
+        </div>
+      </div>
+      <div class="rows" id="releases"><div class="empty">Loading release data…</div></div>
+      <p class="note">The highlighted release is the one the live app root currently serves.</p>
+    </section>
+
+    <!-- Web visits & shares -->
+    <section class="card" aria-labelledby="h-web">
+      <div class="cardhead">
+        <h2 id="h-web">Web visits &amp; ?mix= shares</h2>
+        <span class="badge snap" id="webBadge">Snapshot</span>
+      </div>
+      <div id="webLive" hidden>
+        <div class="hero"><div class="big" id="webLiveCount">–<small>visits</small></div></div>
+        <p class="note">Live Web Visits from GoatCounter's public counter.</p>
+      </div>
+      <div id="webSnap">
+        <div class="kv">
+          <div class="k"><b>22</b><span>web visits</span></div>
+          <div class="k"><b>13 <small style="font-size:14px;color:var(--muted);font-weight:500">/ 22</small></b><span>via ?mix= shared links</span></div>
+        </div>
+        <p class="note"><strong>Last verified snapshot: Dec 24, 2026, 1:09 PM MST. Not live.</strong></p>
+        <div class="two">
+          <div>
+            <h3>Devices</h3>
+            <ul class="list">
+              <li><span>Phones (7 Android / 6 iOS)</span><span>13</span></li>
+              <li><span>Desktop</span><span>9</span></li>
+            </ul>
+          </div>
+          <div>
+            <h3>Referrers</h3>
+            <ul class="list">
+              <li><span>Direct / unknown</span><span>14</span></li>
+              <li><span>Instagram</span><span>3</span></li>
+              <li><span>Facebook</span><span>2</span></li>
+              <li><span>Google</span><span>1</span></li>
+            </ul>
+          </div>
+        </div>
+      </div>
+      <p class="note" id="webProbe"></p>
+      <p class="note">GoatCounter's public counter API is currently off, and in-app Share button taps aren't tracked on live v5.4.0 yet.</p>
+      <div class="actions">
+        <a class="btn primary" href="https://mbira-app.goatcounter.com/" target="_blank" rel="noopener">Open Live GoatCounter Dashboard ↗</a>
+      </div>
+    </section>
+
+    <!-- Geography -->
+    <section class="card" aria-labelledby="h-geo">
+      <div class="cardhead">
+        <h2 id="h-geo">Geography</h2>
+        <span class="badge snap" id="geoBadge">Snapshot</span>
+      </div>
+      <p class="geo-sub" id="geoSub">Continent → Country → State / Region</p>
+      <div class="seg" role="tablist" aria-label="Geography level" id="geoTabs" style="margin-bottom:12px">
+        <button type="button" role="tab" data-geo="continent" aria-selected="true" aria-pressed="true">Continent</button>
+        <button type="button" role="tab" data-geo="country" aria-selected="false" aria-pressed="false">Country</button>
+        <button type="button" role="tab" data-geo="region" aria-selected="false" aria-pressed="false">State / Region</button>
+      </div>
+      <div id="geoBody"></div>
+      <p class="note" id="geoNote"></p>
+    </section>
+
+    <details class="card pin span2">
+      <summary>Pin this page to your device</summary>
+      <ul>
+        <li><b>iPhone / iPad (Safari):</b> tap Share → <i>Add to Home Screen</i> → Add.</li>
+        <li><b>Android (Chrome):</b> tap Menu (⋮) → <i>Add to Home screen</i> or <i>Install app</i>.</li>
+        <li><b>Mac (Safari):</b> File → <i>Add to Dock</i>.</li>
+      </ul>
+    </details>
+  </main>
+
+  <footer>
+    <a href="https://rudemeanguy-pixel.github.io/Mbira-app/">Live app</a>
+    <a href="https://github.com/rudemeanguy-pixel/Mbira-app/releases">GitHub Releases</a>
+    <span>No tracking scripts run on this page.</span>
+  </footer>
+</div>
+
+<script>
+(function () {
+  "use strict";
+
+  // ---- Configuration (read-only JSON endpoints only) ----
+  var RELEASES_URL = "https://api.github.com/repos/rudemeanguy-pixel/Mbira-app/releases?per_page=100";
+  var GC_COUNTER_URL = "https://mbira-app.goatcounter.com/counter/TOTAL.json";
+  // Optional live geography JSON. Leave "" until a live location endpoint exists.
+  // Expected shape: { totalVisits, totalDownloads, mixOpens, continents, countries, regions, updatedAt }
+  // lists may be [{name, count, continent?, country?}] or {"Name": count}. Override for testing with ?geo=https://...
+  var LIVE_GEO_URL = "";
+  var LIVE_TAG = "v5.4.0"; // release the live app root currently serves
+  var AUTO_MS = 60000;
+
+  var SNAPSHOT = {
+    label: "Dec 24, 2026, 1:09 PM MST",
+    visits: 22,
+    continents: [
+      { name: "North America", count: 15 },
+      { name: "Europe", count: 6 },
+      { name: "South America", count: 1 },
+      { name: "Africa", count: 0 },
+      { name: "Asia", count: 0 },
+      { name: "Oceania", count: 0 }
+    ],
+    countries: [
+      { name: "United States", count: 14, continent: "North America" },
+      { name: "Netherlands", count: 3, continent: "Europe" },
+      { name: "United Kingdom", count: 2, continent: "Europe" },
+      { name: "Argentina", count: 1, continent: "South America" },
+      { name: "Canada", count: 1, continent: "North America" },
+      { name: "Germany", count: 1, continent: "Europe" }
+    ],
+    regions: null
+  };
+
+  var LS = {
+    base: "mbira_stats_last_total",
+    seen: "mbira_stats_last_seen",
+    cache: "mbira_stats_github_cache",
+    auto: "mbira_stats_auto",
+    sort: "mbira_stats_sort"
+  };
+  function lsGet(k) { try { return localStorage.getItem(k); } catch (e) { return null; } }
+  function lsSet(k, v) { try { localStorage.setItem(k, v); } catch (e) {} }
+  function $(id) { return document.getElementById(id); }
+  function esc(s) { return String(s == null ? "" : s).replace(/[&<>"']/g, function (c) { return { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]; }); }
+  function fmtTime(d) {
+    try { return d.toLocaleString(undefined, { dateStyle: "medium", timeStyle: "short" }); } catch (e) { return d.toLocaleString(); }
+  }
+  function fmtDate(iso) {
+    var d = new Date(iso); if (isNaN(d)) return "";
+    try { return d.toLocaleDateString(undefined, { year: "numeric", month: "short", day: "numeric" }); } catch (e) { return d.toDateString(); }
+  }
+  function tzName() { try { return Intl.DateTimeFormat().resolvedOptions().timeZone || "local time"; } catch (e) { return "local time"; } }
+
+  var state = { releases: null, sort: lsGet(LS.sort) === "most" ? "most" : "newest", geo: "continent", geoLive: null, total: null, sessionBaseline: undefined, timer: null };
+
+  // ---------------- GitHub APK downloads ----------------
+  function summarize(releases) {
+    var out = [];
+    (releases || []).forEach(function (r) {
+      if (!r || r.draft) return;
+      var apks = (r.assets || []).filter(function (a) { return /\.apk$/i.test(a.name || ""); });
+      if (!apks.length) return;
+      var count = 0, size = 0;
+      apks.forEach(function (a) { count += Number(a.download_count) || 0; size += Number(a.size) || 0; });
+      out.push({
+        tag: r.tag_name || r.name || "?",
+        published: r.published_at || r.created_at || "",
+        files: apks.map(function (a) { return a.name; }).join(", "),
+        sizeMB: size / 1e6,
+        count: count
+      });
+    });
+    var total = out.reduce(function (s, x) { return s + x.count; }, 0);
+    return { list: out, total: total };
+  }
+
+  function renderDelta(total) {
+    var d = $("delta"), rb = $("resetBase");
+    if (state.sessionBaseline === undefined) {
+      var b = lsGet(LS.base);
+      state.sessionBaseline = b === null || b === "" || isNaN(Number(b)) ? null : Number(b);
+    }
+    d.hidden = false; rb.hidden = false;
+    if (state.sessionBaseline === null) {
+      d.className = "delta none"; d.textContent = "Baseline set · changes show next visit";
+    } else {
+      var diff = total - state.sessionBaseline;
+      if (diff > 0) { d.className = "delta"; d.textContent = "+" + diff + " since last visit"; }
+      else if (diff < 0) { d.className = "delta none"; d.textContent = diff + " since last visit"; }
+      else { d.className = "delta none"; d.textContent = "No change since last visit"; }
+    }
+  }
+
+  function renderReleases() {
+    var box = $("releases");
+    if (!state.releases) return;
+    var s = summarize(state.releases);
+    var list = s.list.slice();
+    if (state.sort === "most") list.sort(function (a, b) { return b.count - a.count || (b.published > a.published ? 1 : -1); });
+    else list.sort(function (a, b) { return a.published < b.published ? 1 : -1; });
+    var max = Math.max.apply(null, list.map(function (x) { return x.count; }).concat([1]));
+    if (!list.length) { box.innerHTML = '<div class="empty">No APK files found on the releases.</div>'; return; }
+    box.innerHTML = list.map(function (x) {
+      var pct = s.total ? (x.count / s.total * 100) : 0;
+      var live = x.tag === LIVE_TAG;
+      return '<div class="row' + (live ? " live" : "") + '">' +
+        '<div class="top"><div class="name">' + esc(x.tag) + (live ? '<span class="tag">Live app</span>' : "") + '</div>' +
+        '<div class="val">' + x.count + '<span>' + pct.toFixed(1) + '%</span></div></div>' +
+        '<div class="meta">' + esc(fmtDate(x.published)) + ' · ' + esc(x.files) + ' · ' + x.sizeMB.toFixed(1) + ' MB</div>' +
+        '<div class="track"><div class="fill" style="width:' + (x.count / max * 100).toFixed(1) + '%"></div></div>' +
+        '</div>';
+    }).join("");
+  }
+
+  function applyGithub(releases, fetchedAt, fromCache, errMsg) {
+    state.releases = releases;
+    var s = summarize(releases);
+    state.total = s.total;
+    $("total").textContent = s.total.toLocaleString();
+    renderDelta(s.total);
+    renderReleases();
+    var badge = $("apkBadge");
+    if (fromCache) {
+      badge.className = "badge cache"; badge.textContent = "Cached";
+      $("dot").className = "dot stale";
+      var e = $("apkErr"); e.hidden = false;
+      e.textContent = (errMsg || "GitHub couldn't be reached.") + " Showing the last saved data from " + fmtTime(new Date(fetchedAt)) + ".";
+      $("stamp").textContent = "Last successful fetch: " + fmtTime(new Date(fetchedAt)) + " (" + tzName() + ") · cached";
+    } else {
+      badge.className = "badge live"; badge.textContent = "Live · GitHub";
+      $("dot").className = "dot";
+      $("apkErr").hidden = true;
+      $("stamp").textContent = "Last fetched: " + fmtTime(new Date(fetchedAt)) + " (" + tzName() + ")";
+      lsSet(LS.base, String(s.total));
+      lsSet(LS.seen, new Date(fetchedAt).toISOString());
+    }
+  }
+
+  function loadGithub() {
+    return fetch(RELEASES_URL, { headers: { Accept: "application/vnd.github+json" }, cache: "no-store" })
+      .then(function (res) {
+        if (!res.ok) {
+          var msg = (res.status === 403 || res.status === 429) ? "GitHub's hourly limit for anonymous requests was reached." : "GitHub returned HTTP " + res.status + ".";
+          var err = new Error(msg); throw err;
+        }
+        return res.json();
+      })
+      .then(function (data) {
+        if (!Array.isArray(data)) throw new Error("Unexpected GitHub response.");
+        var at = Date.now();
+        lsSet(LS.cache, JSON.stringify({ at: at, data: data }));
+        applyGithub(data, at, false);
+      })
+      .catch(function (err) {
+        var cached = null;
+        try { cached = JSON.parse(lsGet(LS.cache) || "null"); } catch (e) {}
+        var msg = err && err.message && !/fetch|network/i.test(err.message) ? err.message : "GitHub couldn't be reached (offline?).";
+        if (cached && Array.isArray(cached.data)) applyGithub(cached.data, cached.at, true, msg);
+        else {
+          $("dot").className = "dot stale";
+          $("apkBadge").className = "badge cache"; $("apkBadge").textContent = "Unavailable";
+          var e = $("apkErr"); e.hidden = false; e.textContent = msg + " No saved data on this device yet.";
+          $("stamp").textContent = "Last attempt: " + fmtTime(new Date()) + " (" + tzName() + ") · failed";
+          $("releases").innerHTML = '<div class="empty">Release data unavailable right now.</div>';
+        }
+      });
+  }
+
+  // ---------------- GoatCounter public counter probe ----------------
+  function probeGoatCounter() {
+    return fetch(GC_COUNTER_URL, { cache: "no-store" })
+      .then(function (res) {
+        if (!res.ok) throw new Error("HTTP " + res.status);
+        return res.json();
+      })
+      .then(function (j) {
+        var raw = j && (j.count != null ? j.count : j.count_unique);
+        var n = Number(String(raw == null ? "" : raw).replace(/[^0-9.]/g, ""));
+        if (raw == null || isNaN(n)) throw new Error("no count");
+        $("webLive").hidden = false;
+        $("webLiveCount").innerHTML = n.toLocaleString() + '<small>visits</small>';
+        $("webBadge").className = "badge live"; $("webBadge").textContent = "Live";
+        $("webProbe").textContent = "Snapshot below kept for reference (" + SNAPSHOT.label + ").";
+      })
+      .catch(function () {
+        $("webLive").hidden = true;
+        $("webSnap").hidden = false;
+        $("webBadge").className = "badge snap"; $("webBadge").textContent = "Snapshot";
+        $("webProbe").textContent = "Live check " + fmtTime(new Date()) + ": GoatCounter's public counter isn't available, so the snapshot is shown.";
+      });
+  }
+
+  // ---------------- Geography ----------------
+  function normList(x, extra) {
+    var out = [];
+    if (!x) return out;
+    if (Array.isArray(x)) {
+      x.forEach(function (it) {
+        if (!it) return;
+        if (typeof it === "object") {
+          var o = { name: it.name || it.label || it.country || it.region || "?", count: Number(it.count != null ? it.count : it.visits) || 0 };
+          if (it.continent) o.continent = it.continent;
+          if (it.country) o.country = it.country;
+          out.push(o);
+        }
+      });
+    } else if (typeof x === "object") {
+      Object.keys(x).forEach(function (k) {
+        var v = x[k];
+        out.push({ name: k, count: Number(typeof v === "object" && v ? (v.count != null ? v.count : v.visits) : v) || 0,
+          continent: typeof v === "object" && v ? v.continent : undefined, country: typeof v === "object" && v ? v.country : undefined });
+      });
+    }
+    out.sort(function (a, b) { return b.count - a.count; });
+    return out;
+  }
+
+  function geoData() {
+    if (state.geoLive) {
+      var g = state.geoLive;
+      return { live: true, continents: normList(g.continents), countries: normList(g.countries), regions: g.regions ? normList(g.regions) : null,
+        total: Number(g.totalVisits) || null, updatedAt: g.updatedAt || null };
+    }
+    return { live: false, continents: SNAPSHOT.continents, countries: SNAPSHOT.countries, regions: SNAPSHOT.regions, total: SNAPSHOT.visits, updatedAt: null };
+  }
+
+  function bars(list, total) {
+    var max = Math.max.apply(null, list.map(function (x) { return x.count; }).concat([1]));
+    return '<div class="rows">' + list.map(function (x) {
+      var pct = total ? (x.count / total * 100) : 0;
+      var meta = x.continent || x.country || "";
+      return '<div class="row' + (x.count ? " live" : "") + '">' +
+        '<div class="top"><div class="name">' + esc(x.name) + '</div><div class="val">' + x.count + (total ? '<span>' + pct.toFixed(1) + '%</span>' : "") + '</div></div>' +
+        (meta ? '<div class="meta">' + esc(meta) + '</div>' : "") +
+        '<div class="track"><div class="fill" style="width:' + (x.count / max * 100).toFixed(1) + '%"></div></div></div>';
+    }).join("") + '</div>';
+  }
+
+  function renderGeo() {
+    var g = geoData();
+    var badge = $("geoBadge");
+    badge.className = "badge " + (g.live ? "live" : "snap");
+    badge.textContent = g.live ? "Live" : "Snapshot";
+    var body = $("geoBody"), note = $("geoNote");
+    var sumC = g.countries.reduce(function (s, x) { return s + x.count; }, 0);
+    var total = g.total || sumC;
+    if (state.geo === "continent") {
+      var withVisits = g.continents.filter(function (c) { return c.count > 0; }).length;
+      body.innerHTML = g.continents.length ? bars(g.continents, g.continents.reduce(function (s, x) { return s + x.count; }, 0) || total) : '<div class="empty">No continent data.</div>';
+      note.textContent = (g.live ? "Live location data" + (g.updatedAt ? " · updated " + fmtTime(new Date(g.updatedAt)) : "") : "Snapshot from " + SNAPSHOT.label + " (not live)") +
+        " · " + total + " visits across " + withVisits + " continent" + (withVisits === 1 ? "" : "s") + " / " + g.countries.length + " countries.";
+    } else if (state.geo === "country") {
+      body.innerHTML = g.countries.length ? bars(g.countries, total) : '<div class="empty">No country data.</div>';
+      note.textContent = (g.live ? "Live location data" : "Snapshot from " + SNAPSHOT.label + " (not live)") + " · " + g.countries.length + " countries, " + total + " visits.";
+    } else {
+      if (g.regions && g.regions.length) {
+        body.innerHTML = bars(g.regions, total);
+        note.textContent = "Live location data · " + g.regions.length + " states / regions.";
+      } else {
+        body.innerHTML = '<div class="empty">State / region breakdown isn\'t in the Dec 24 snapshot or GitHub\'s APK feed yet. It fills in automatically once a live location endpoint is connected.</div>';
+        note.textContent = "";
+      }
+    }
+  }
+
+  function geoUrl() {
+    var q = null;
+    try { q = new URLSearchParams(location.search).get("geo"); } catch (e) {}
+    var u = q || LIVE_GEO_URL;
+    if (!u) return "";
+    try { var p = new URL(u, location.href); return p.protocol === "https:" ? p.href : ""; } catch (e) { return ""; }
+  }
+
+  function loadGeo() {
+    var u = geoUrl();
+    if (!u) { state.geoLive = null; renderGeo(); return Promise.resolve(); }
+    return fetch(u, { cache: "no-store" })
+      .then(function (res) { if (!res.ok) throw new Error("HTTP " + res.status); return res.json(); })
+      .then(function (j) {
+        if (!j || typeof j !== "object" || (!j.continents && !j.countries && !j.regions)) throw new Error("bad shape");
+        state.geoLive = j;
+      })
+      .catch(function () { state.geoLive = null; })
+      .then(renderGeo);
+  }
+
+  // ---------------- Controls ----------------
+  function refreshAll() {
+    $("refresh").disabled = true;
+    return Promise.all([loadGithub(), probeGoatCounter(), loadGeo()]).then(function () { $("refresh").disabled = false; });
+  }
+  function setAuto(on) {
+    if (state.timer) { clearInterval(state.timer); state.timer = null; }
+    if (on) state.timer = setInterval(refreshAll, AUTO_MS);
+    lsSet(LS.auto, on ? "1" : "0");
+  }
+
+  $("refresh").addEventListener("click", refreshAll);
+  $("auto").addEventListener("change", function () { setAuto(this.checked); });
+  $("resetBase").addEventListener("click", function () {
+    if (state.total == null) return;
+    state.sessionBaseline = state.total;
+    lsSet(LS.base, String(state.total));
+    lsSet(LS.seen, new Date().toISOString());
+    renderDelta(state.total);
+  });
+  Array.prototype.forEach.call(document.querySelectorAll(".seg [data-sort]"), function (b) {
+    b.addEventListener("click", function () {
+      state.sort = b.getAttribute("data-sort"); lsSet(LS.sort, state.sort);
+      Array.prototype.forEach.call(document.querySelectorAll(".seg [data-sort]"), function (o) { o.setAttribute("aria-pressed", String(o === b)); });
+      renderReleases();
+    });
+  });
+  Array.prototype.forEach.call(document.querySelectorAll("#geoTabs [data-geo]"), function (b) {
+    b.addEventListener("click", function () {
+      state.geo = b.getAttribute("data-geo");
+      Array.prototype.forEach.call(document.querySelectorAll("#geoTabs [data-geo]"), function (o) {
+        o.setAttribute("aria-pressed", String(o === b)); o.setAttribute("aria-selected", String(o === b));
+      });
+      renderGeo();
+    });
+  });
+  document.addEventListener("visibilitychange", function () { if (!document.hidden && $("auto").checked) refreshAll(); });
+
+  if (lsGet(LS.auto) === "1") { $("auto").checked = true; setAuto(true); }
+  Array.prototype.forEach.call(document.querySelectorAll(".seg [data-sort]"), function (o) { o.setAttribute("aria-pressed", String(o.getAttribute("data-sort") === state.sort)); });
+  renderGeo();
+  refreshAll();
+})();
+</script>
+</body>
+</html>
