@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import PlayableMbira from "./instruments/PlayableMbira";
 import { useGrokTheme } from "./lib/canvasShim";
 import { ReferencePitchControl } from "./components/ReferencePitchControl";
+import { AboutSourcesButton } from "./components/SourcesCredits";
 import { saveActiveInstrument } from "./lib/instrumentStorage";
 import { APP_VERSION, APP_VERSION_LABEL } from "./lib/appVersion";
 import { APP_INSTRUMENT_ID, resolveMbiraOnlyInstrument } from "./lib/appInstrument";
@@ -119,6 +120,7 @@ export default function App() {
           {APP_VERSION_LABEL}
         </span>
         <div style={{ flex: 1 }} />
+        <AboutSourcesButton compact />
         <ReferencePitchControl />
         {installEvent && !installed ? (
           <button
