@@ -39,6 +39,16 @@ export function crossTuningDisclosureBadge(
   return `${lock} · ${presetCount} pairings`;
 }
 
+export function tuningMixDisclosureBadge(
+  mbiraCount: number,
+  tuningCount: number,
+  harmonicallyLocked: boolean
+): string {
+  const tuningWord = tuningCount === 1 ? "tuning" : "tunings";
+  const lock = harmonicallyLocked ? " · 12-chord lock" : "";
+  return `${mbiraCount} mbiras · ${tuningCount} ${tuningWord}${lock}`;
+}
+
 export function hoshoPatternDisclosureBadge(label: string, patternId: string): string {
   if (patternId === "classic") return "Classic";
   return label;

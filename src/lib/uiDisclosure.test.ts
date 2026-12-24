@@ -6,6 +6,7 @@ import {
   crossTuningDisclosureBadge,
   guitarDisclosureStatus,
   hoshoPatternDisclosureBadge,
+  tuningMixDisclosureBadge,
 } from "./uiDisclosure.ts";
 
 const root = join(dirname(fileURLToPath(import.meta.url)), "../..");
@@ -65,6 +66,8 @@ const both = guitarDisclosureStatus({
 check("both live guitar parts share one badge", both.badge === "Electric + Acoustic on" && both.active === true);
 
 check("cross-tuning summary shows lock and pairing count", crossTuningDisclosureBadge(true) === `12-chord lock · ${CROSS_TUNING_PRESET_COUNT} pairings`);
+check("tuning mix summary shows active count and tunings", tuningMixDisclosureBadge(4, 1, true) === "4 mbiras · 1 tuning · 12-chord lock");
+check("tuning mix summary pluralizes tunings", tuningMixDisclosureBadge(7, 2, false) === "7 mbiras · 2 tunings");
 check("classic hosho stays compact in the summary", hoshoPatternDisclosureBadge("Classic Kushaura", "classic") === "Classic");
 check("DisclosureTriangle defaults to collapsed", disclosure.includes("defaultOpen = false") && !disclosure.includes("defaultOpen = true"));
 check("Playable Mbira uses the shared triangle component", playable.includes('from "../components/DisclosureTriangle"'));
