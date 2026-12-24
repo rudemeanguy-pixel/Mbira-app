@@ -2857,8 +2857,7 @@ const MBIRA_FACTORY: PlayableMbiraPersisted = {
     reg4: 0,
     voice1: DEFAULT_MBIRA_VOICE,
     voice2: DEFAULT_MBIRA_VOICE,
-    // William's mix omitted slot 3 voice, so Duriro stays Mbira (No Buzzer) until he confirms.
-    voice3: "mbira_clean" as InstrumentVoice,
+    voice3: DEFAULT_MBIRA_VOICE,
     voice4: DEFAULT_MBIRA_VOICE,
     extras: cloneExtras(EXTRA_DEFAULTS),
     pans: { ...DEFAULT_PANS },
@@ -3492,7 +3491,7 @@ export default function App({ sharedPayload }: { sharedPayload?: string | null }
     link4: true,
     p3: "duriro" as OrchestraPart,
     p4: "dongonda" as OrchestraPart,
-    v3: "mbira_clean" as InstrumentVoice,
+    v3: DEFAULT_MBIRA_VOICE,
     v4: DEFAULT_MBIRA_VOICE,
   });
   orchRef.current = {
@@ -3822,7 +3821,7 @@ export default function App({ sharedPayload }: { sharedPayload?: string | null }
     parts12Ref.current = { p1: "kushaura", p2: "kutsinhira" };
     setPart3("duriro");
     setPart4("dongonda");
-    setVoice3("mbira_clean" as InstrumentVoice);
+    setVoice3(DEFAULT_MBIRA_VOICE);
     setVoice4(DEFAULT_MBIRA_VOICE);
     setFocusMbira(1);
     orchRef.current = {
@@ -3831,7 +3830,7 @@ export default function App({ sharedPayload }: { sharedPayload?: string | null }
       m4Added: true,
       m3Vol: 80,
       m4Vol: 75,
-      v3: "mbira_clean" as InstrumentVoice,
+      v3: DEFAULT_MBIRA_VOICE,
       v4: DEFAULT_MBIRA_VOICE,
     };
     {
@@ -7161,7 +7160,7 @@ export default function App({ sharedPayload }: { sharedPayload?: string | null }
   );
 
   return (
-    <Page title="Playable Mbira" width="wide">
+    <Page title="Mbira Bliss" width="wide">
       <div style={{ width: "100%", maxWidth: "100%", boxSizing: "border-box" }}>
       <div
         hidden

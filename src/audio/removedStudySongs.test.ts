@@ -45,7 +45,7 @@ check("separate studied-song card stays gone", !mbiraSrc.includes("<" + removedC
 check("startup song is Nhemamusasa 3", mbiraSrc.includes('const DEFAULT_MBIRA_SONG: SongId = "nhemamusasa3"'));
 check("startup voice is Mbira with buzzer", mbiraSrc.includes('const DEFAULT_MBIRA_VOICE: InstrumentVoice = "real_mbira"'));
 check("startup buzz stays on", mbiraSrc.includes("const DEFAULT_MBIRA_BUZZ_ON = true"));
-check("factory Duriro stays Mbira without buzzer", mbiraSrc.includes('voice3: "mbira_clean"'));
+check("factory Duriro uses Mbira with buzzer", mbiraSrc.includes("voice3: DEFAULT_MBIRA_VOICE"));
 check("startup tempo stays 105", /demoBpm: 105/.test(mbiraSrc));
 check("mix share wire defaults stay on Mbavarira", readFileSync(join(root, "src/lib/mixShare.ts"), "utf8").includes('song: "mbavarira", linked: true, tuning: "gandanga", root: "A", voice: "mbira_clean"'));
 check("Karigamombe guitars stay off by default", readFileSync(join(root, "src/audio/guitarParts.ts"), "utf8").includes("electricOn: false"));
