@@ -118,8 +118,6 @@ These recordings come from the **Versilian Community Sample Library (VCSL)**, in
 
 The optional guitar accompaniment (Karigamombe only, off by default) uses FreePats **Electric Guitar FSBS (clean)** and **Spanish classical guitar** samples, released as **CC0**. See `public/samples/guitar/CREDITS.txt`. The guitar parts are original parts written in the style of Thomas Mapfumo and Oliver Mtukudzi, not transcriptions. Guitar samples load only when a guitar is switched on. On every other song the guitar controls stay locked and muted, with the status **Locked · Karigamombe only**.
 
-Playable Mbira also has a separate studied-song box, and the same piece is in the main song list. **Mawungira Enharira (2007 video, title unknown)** is a best-effort reconstruction by ear of an unidentified song, with two mbira parts and hosho and no guitars. Credits and the recording link are shown with the piece.
-
 ## Research notes
 
 - [`docs/research/thomas-mapfumo-guitar-study.md`](docs/research/thomas-mapfumo-guitar-study.md) — Thomas Mapfumo and Blacks Unlimited guitar study
