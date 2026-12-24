@@ -46,7 +46,7 @@ export interface GuitarAvailabilityInput {
   linkSong2: boolean;
   phraseFilter: number;
   chordsStage: boolean;
-  /** Mbira 2 volume; 0 means Mbira 2 is silent, so its song cannot clash. */
+  /** Mbira 2 volume. Kept for callers; guitars follow Mbira 1's Karigamombe song. */
   mbira2Vol?: number;
 }
 
@@ -56,12 +56,10 @@ export interface GuitarAvailability {
 }
 
 export function guitarAvailability(i: GuitarAvailabilityInput): GuitarAvailability {
+  // William: when Karigamombe holds down the root song, guitars should still fit
+  // under cross-tuned/other Mbira 2 parts. Availability follows Mbira 1 only.
   if (!GUITAR_SONGS.includes(i.songId)) {
     return { available: false, reason: GUITAR_LOCK_LABEL };
-  }
-  const mbira2Audible = i.mbira2Vol === undefined ? true : i.mbira2Vol > 0;
-  if (mbira2Audible && !i.linkSong2 && i.song2Id !== i.songId) {
-    return { available: false, reason: "Guitar parts need Mbira 2 on Karigamombe too." };
   }
   if (i.phraseFilter > 0) {
     return { available: false, reason: "Guitar parts play the full 4-phrase cycle. Choose All phrases." };

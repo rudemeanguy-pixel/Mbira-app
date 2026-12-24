@@ -55,11 +55,13 @@ for (const songId of ["nhemamusasa", "mbavarira", "nyamaropa", "mahororo"]) {
   const locked = guitarAvailability({ ...base, songId, song2Id: songId });
   check("locked on " + songId, !locked.available && locked.reason === GUITAR_LOCK_LABEL);
 }
+// When Karigamombe holds down the root song, guitars should still fit under cross-tuned/other Mbira 2 parts.
 const partner = guitarAvailability({ ...base, linkSong2: false, song2Id: "nhemamusasa" });
-check("unavailable when Mbira 2 plays another song", !partner.available && partner.reason.includes("Mbira 2"));
+check("available when Mbira 1 is Karigamombe and Mbira 2 plays another song", partner.available && partner.reason === "");
 check("available when Mbira 2 unlinked on another song but silent", guitarAvailability({ ...base, linkSong2: false, song2Id: "taireva", mbira2Vol: 0 }).available);
-check("unavailable when Mbira 2 unlinked on another song and audible", !guitarAvailability({ ...base, linkSong2: false, song2Id: "taireva", mbira2Vol: 85 }).available);
+check("available when Mbira 2 unlinked on another song and audible", guitarAvailability({ ...base, linkSong2: false, song2Id: "taireva", mbira2Vol: 85 }).available);
 check("available when Mbira 2 unlinked but also Karigamombe", guitarAvailability({ ...base, linkSong2: false }).available);
+check("still locked when Mbira 1 is not Karigamombe even if Mbira 2 is", !guitarAvailability({ ...base, songId: "nhemamusasa", song2Id: "karigamombe", linkSong2: false, mbira2Vol: 85 }).available);
 const drill = guitarAvailability({ ...base, phraseFilter: 2 });
 check("unavailable in single-phrase drill", !drill.available && drill.reason.includes("All phrases"));
 const onButUnavailable = { electricOn: true, electricVol: 70, acousticOn: true, acousticVol: 70 };
