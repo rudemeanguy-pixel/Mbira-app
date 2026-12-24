@@ -6,9 +6,11 @@ import {
   guitarAvailability,
   guitarStateKey,
   guitarsActive,
+  forceMuteGuitarSettings,
   loadGuitarSettings,
   sanitizeGuitarSettings,
   saveGuitarSettings,
+  GUITAR_LOCK_LABEL,
   GUITAR_PATTERNS,
   GUITAR_PATTERNS_ELECTRIC_PREVIOUS,
 } from "./guitarParts.ts";
@@ -48,6 +50,11 @@ const base = { songId: "karigamombe", song2Id: "karigamombe", linkSong2: true, p
 check("available on Karigamombe", guitarAvailability(base).available);
 const other = guitarAvailability({ ...base, songId: "nyamaropa", song2Id: "nyamaropa" });
 check("unavailable on Nyamaropa", !other.available && other.reason.includes("Karigamombe"));
+check("lock label is short", GUITAR_LOCK_LABEL === "Locked · Karigamombe only");
+for (const songId of ["nhemamusasa", "mbavarira", "nyamaropa", "mahororo"]) {
+  const locked = guitarAvailability({ ...base, songId, song2Id: songId });
+  check("locked on " + songId, !locked.available && locked.reason === GUITAR_LOCK_LABEL);
+}
 const partner = guitarAvailability({ ...base, linkSong2: false, song2Id: "nhemamusasa" });
 check("unavailable when Mbira 2 plays another song", !partner.available && partner.reason.includes("Mbira 2"));
 check("available when Mbira 2 unlinked on another song but silent", guitarAvailability({ ...base, linkSong2: false, song2Id: "taireva", mbira2Vol: 0 }).available);
@@ -59,6 +66,19 @@ const onButUnavailable = { electricOn: true, electricVol: 70, acousticOn: true, 
 check("switched-on guitars stay silent where unavailable", !guitarsActive(onButUnavailable, false) && guitarStateKey(onButUnavailable, false) === "");
 check("switched-on guitars sound where available", guitarsActive(onButUnavailable, true));
 check("on with volume 0 is silent", !guitarsActive({ ...onButUnavailable, electricVol: 0, acousticVol: 0 }, true));
+const persistedOn = { electricOn: true, electricVol: 70, acousticOn: true, acousticVol: 70 };
+const muted = forceMuteGuitarSettings(persistedOn, false);
+check("force-mute clears persisted on switches", muted.electricOn === false && muted.acousticOn === false);
+check("force-mute keeps volumes", muted.electricVol === 70 && muted.acousticVol === 70);
+check("force-mute is a no-op when unlocked", forceMuteGuitarSettings(persistedOn, true).electricOn === true);
+saveGuitarSettings(persistedOn);
+const storedOn = loadGuitarSettings();
+check("persisted guitar-on still loads as on", storedOn.electricOn && storedOn.acousticOn);
+check("persisted guitar-on is force-muted off Karigamombe", !guitarsActive(storedOn, guitarAvailability({ ...base, songId: "nhemamusasa", song2Id: "nhemamusasa" }).available));
+check("persisted guitar-on is force-muted on Mbavarira", !guitarsActive(storedOn, guitarAvailability({ ...base, songId: "mbavarira", song2Id: "mbavarira" }).available));
+check("persisted guitar-on is force-muted on built-in Mahororo", !guitarsActive(storedOn, guitarAvailability({ ...base, songId: "mahororo", song2Id: "mahororo" }).available));
+check("persisted guitar-on can sound on Karigamombe", guitarsActive(storedOn, guitarAvailability(base).available));
+check("rapid switch Karigamombe -> Nhemamusasa mutes", guitarsActive(storedOn, true) && !guitarsActive(storedOn, guitarAvailability({ ...base, songId: "nhemamusasa", song2Id: "nhemamusasa" }).available));
 
 // persistence
 saveGuitarSettings({ electricOn: true, electricVol: 55, acousticOn: false, acousticVol: 80 });
@@ -99,6 +119,13 @@ check("Factory Reset clears guitar settings to off", !afterReset.electricOn && !
   const chordAt = (pulse: number) => chords[Math.floor(pulse / 4) % 12];
   check("guitar 1 notes are chord tones of Karigamombe", g1.every((e) => tones(chordAt(e[0])).includes(e[1])));
   check("guitar 2 notes are chord tones of Karigamombe", g2.every((e) => tones(chordAt(e[0])).includes(e[1])));
+  check("acoustic notes are chord tones of Karigamombe", GUITAR_PATTERNS.acoustic.every((e) => tones(chordAt(e[0])).includes(e[1])));
+  const nhemamusasa = [4, 6, 1, 4, 6, 2, 4, 7, 2, 5, 7, 2];
+  const mbavarira = [2, 4, 6, 2, 4, 7, 2, 5, 7, 3, 5, 7];
+  const chordAtSong = (prog: number[], pulse: number) => prog[Math.floor(pulse / 4) % 12];
+  const offChord = (notes: number[][], prog: number[]) => notes.some((e) => !tones(chordAtSong(prog, e[0])).includes(e[1]));
+  check("Karigamombe guitar parts clash with Nhemamusasa chords", offChord(g1, nhemamusasa) && offChord(g2, nhemamusasa) && offChord(GUITAR_PATTERNS.acoustic, nhemamusasa));
+  check("Karigamombe guitar parts clash with Mbavarira chords", offChord(g1, mbavarira) && offChord(g2, mbavarira) && offChord(GUITAR_PATTERNS.acoustic, mbavarira));
   check("previous electric pattern preserved", GUITAR_PATTERNS_ELECTRIC_PREVIOUS.electricVoice1.length === 54 && GUITAR_PATTERNS_ELECTRIC_PREVIOUS.electricVoice2.length > 0);
 }
 

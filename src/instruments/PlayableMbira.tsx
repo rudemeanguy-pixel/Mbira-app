@@ -27,19 +27,9 @@ import {
   applyBigGroupHighLines,
   bigGroupHighLinesActive,
 } from "../audio/highLineGroup";
-import {
-  MAWUNGIRA_ENHARIRA,
-  STUDIED_SONGS,
-  libraryBpmForSong,
-  studiedSongByLibraryId,
-  clearStudiedSongStore,
-  loadStudiedSongStore,
-  saveStudiedSongStore,
-  studiedSongById,
-  type StudiedSongStore,
-} from "../audio/studiedSongs";
-import { StudiedSongBox } from "../components/StudiedSongBox";
 import { ShareMixPanel } from "../components/ShareMixPanel";
+import { OrchestraRootControl } from "../components/OrchestraRootControl";
+import { isOrchestraRoot, semitoneDelta, transposeRoot } from "../lib/orchestraRoot";
 import {
   asBoolean,
   asEnum,
@@ -54,6 +44,7 @@ import {
 import { decodeMixShare, readMixPayloadFromLocation, type MixShareState, type MixSlotShare } from "../lib/mixShare";
 import {
   clearGuitarSettings,
+  forceMuteGuitarSettings,
   guitarAvailability,
   guitarBankReady,
   guitarStateKey,
@@ -64,6 +55,8 @@ import {
   mixGuitarsIntoLoopGen,
   saveGuitarSettings,
   GUITAR_DEFAULT_VOLUME,
+  GUITAR_LOCK_LABEL,
+  type GuitarAvailabilityInput,
   type GuitarSettings,
 } from "../audio/guitarParts";
 import { createSampleYielder, runLoopGenSliced, runLoopGenSync, type LoopGen } from "../audio/loopRenderSlice";
@@ -548,8 +541,7 @@ type SongId =
   | "karimugomba"
   | "shumbayemukwasha"
   | "guruswa"
-  | "nhemamusasayepasi"
-  | "mawungira_enharira";
+  | "nhemamusasayepasi";
 type PartMode = "kushaura" | "kutsinhira";
 
 const SONG_LIST: Array<{ id: SongId; label: string; prog: string }> = [
@@ -576,7 +568,6 @@ const SONG_LIST: Array<{ id: SongId; label: string; prog: string }> = [
   { id: "shumbayemukwasha", label: "Shumba Yemukwasha", prog: "P3" },
   { id: "guruswa", label: "Guruswa", prog: "P3" },
   { id: "nhemamusasayepasi", label: "Nhemamusasa Yepasi", prog: "P5" },
-  { id: "mawungira_enharira", label: "Mawungira Enharira (2007 video, title unknown)", prog: "Study" },
 ];
 
 const DEGREE_COLORS = [
@@ -641,8 +632,6 @@ const SONG_CHORDS: Record<SongId, ChordSlot[]> = {
   shumbayemukwasha: makeProgressionChords([3, 5, 7, 3, 5, 1, 3, 6, 1, 4, 6, 1]), // Prog. 3
   guruswa: makeProgressionChords([3, 5, 7, 3, 5, 1, 3, 6, 1, 4, 6, 1]), // Prog. 3
   nhemamusasayepasi: makeProgressionChords([5, 7, 2, 5, 7, 3, 5, 1, 3, 6, 1, 3]), // Prog. 5
-  // Study entries play exact pulse patterns. These chord rows only satisfy the shared song table.
-  mawungira_enharira: makeProgressionChords([1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1]),
 };
 
 // Personal study reference only: masters whose lesson versions of each song are listed on the
@@ -671,7 +660,6 @@ const SONG_STUDY_NOTES: Partial<Record<SongId, { tuning: string; masters: string
   guruswa: { tuning: "Nemakonde, Gandanga/Mavembe", masters: "Forward Kwenda", note: "Uses the Taireva structure" },
   nhemamusasayepasi: { tuning: "Nyamaropa", masters: "Muda Magaya", note: "Nhemamusasa Yekutanga / Yepasi variant" },
   mbavarira_mahealani: { tuning: "A Gandanga (measured from her recording)", masters: "Māhealani Uchiyama", note: "The Sky That Covers Us All (2013)" },
-  mawungira_enharira: { tuning: "Gandanga G", masters: "Mawungira Enharira", note: "Best-effort reconstruction by ear, title unknown. Two mbira parts and hosho, no guitars." },
 };
 
 
@@ -708,7 +696,6 @@ function compatibleSongsForPartner(
   const matches = SONG_LIST.filter(
     (s) =>
       (s.id !== "mbavarira_mahealani" || s1 === "mbavarira_mahealani") &&
-      ((s1 !== "mawungira_enharira" && s.id !== "mawungira_enharira") || s.id === s1) &&
       songsHarmonicallyMatch(s1, t1, r1, s.id, tP, rP)
   );
   if (matches.length > 0) return matches;
@@ -819,12 +806,6 @@ const EXACT_SONGS: Partial<Record<SongId, ExactSong>> = {
     kutsinhira: { label: "Bass Variation 1b / Full", pulses: [["L4"], ["B5", "R1", "R4"], ["B2"], ["R4"], ["L2", "R6"], ["B4"], ["B1", "R2"], ["R6"], ["L5"], ["B6", "R1"], ["B2", "R6"], [], ["L4"], ["B5"], ["L1"], [], ["L2", "R6"], [], ["B1", "R2"], ["R6"], ["L4"], ["B5", "R2"], ["B3", "R5"], [], ["L4"], ["B5", "R1", "R4"], ["B7"], ["R4"], ["L4", "R7"], [], ["B1", "R3"], ["R7"], ["L4"], ["B5", "R2"], ["B3", "R5"], [], ["L5"], ["B6", "R5"], ["B3"], ["R5"], ["L4", "R7"], [], ["B1", "R3"], ["R6"], ["L4"], ["B5", "R2"], ["B3", "R5"], []] },
     middle: { label: "Middle Variation 1a / Full", pulses: [["R1", "R4"], ["L4"], [], ["L4"], ["R1", "R4"], ["L2", "R2"], [], ["R2"], ["R1", "R4"], ["L5"], ["R2"], ["L5"], ["R1", "R4"], ["L4"], [], ["L4"], ["R1", "R4"], ["L2", "R2"], [], ["R2"], ["L3", "R5"], ["L4"], ["R5"], ["L4"], ["L3", "R4"], ["L4"], ["R4"], ["L4"], ["L3", "R5"], ["L4"], ["R4"], ["R3"], ["L3", "R2"], ["L6"], ["R2"], ["L6"], ["L3", "R5"], ["L5"], ["R5"], ["L5"], ["L3", "R5"], ["L4"], ["R4"], ["R3"], ["L4", "R2"], ["L6"], ["R2"], ["L6"]] }, // Middle Variation 1a / Full
     bass: { label: "Bass Variation 2b / Full", pulses: [["R1"], ["L4", "R7"], ["L4"], ["R7"], ["L2"], ["R6"], ["L1"], ["R2"], ["R1"], ["B6"], ["L5"], ["R6"], ["R1"], ["L4", "R7"], ["L4"], ["R7"], ["L2"], ["R7"], ["L1"], ["R2", "R7"], ["L3"], ["L1", "R6"], ["L3"], ["R5"], ["R1"], ["L4", "R7"], ["L4"], ["R7"], ["L3"], ["R7"], ["B7"], ["R7"], ["L3"], ["L1", "R6"], ["L3"], ["R5"], ["L5"], ["B6", "R5"], ["B6"], ["R5"], ["L3", "R5"], [], ["B7", "R4"], ["R3"], ["L3"], ["L1", "R2"], ["R2"], ["R2"]] }, // Bass Variation 2b / Full
-  },
-  mawungira_enharira: {
-    source: MAWUNGIRA_ENHARIRA.credit.url,
-    credit: MAWUNGIRA_ENHARIRA.credit.text,
-    kushaura: { label: "Middle part · best-effort reconstruction by ear", pulses: MAWUNGIRA_ENHARIRA.kushaura },
-    kutsinhira: { label: "High part · best-effort reconstruction by ear", pulses: MAWUNGIRA_ENHARIRA.kutsinhira },
   },
 };
 
@@ -3165,6 +3146,7 @@ export default function App({ sharedPayload }: { sharedPayload?: string | null }
   const [showLabels, setShowLabels] = useState<boolean>(boot.showLabels);
   const [activeKeys, setActiveKeys] = useState<Record<string, number>>({});
   const [lastPlayed, setLastPlayed] = useState<string>("Tap any tine or press keys to play");
+  const lastPlayedNoteRef = useRef<{ kind: "slot" | "lesson"; slot: MbiraSlot; spec: KeySpec } | null>(null);
   const [sidewaysMode, setSidewaysMode] = useState<boolean>(false);
   const [songId, setSongId] = useState<SongId>(bootMix.songId);
   const [partMode, setPartMode] = useState<PartMode>(bootMix.partMode);
@@ -3283,22 +3265,17 @@ export default function App({ sharedPayload }: { sharedPayload?: string | null }
     acousticVol: guitarAcousticVol,
   };
   const guitarAvailRef = useRef<boolean>(false);
+  const guitarAvailInputRef = useRef<GuitarAvailabilityInput>({
+    songId: "mbavarira",
+    song2Id: "mbavarira",
+    linkSong2: true,
+    phraseFilter: 0,
+    chordsStage: false,
+    mbira2Vol: 0,
+  });
   const guitarPitchRef = useRef<(degree: number, octave: number) => number>(() => 0);
   const guitarUrlRef = useRef<string | null>(null);
   const guitarRestartRef = useRef<(() => void) | null>(null);
-  const [studiedBoot] = useState<StudiedSongStore>(() => loadStudiedSongStore());
-  const [studiedSongId, setStudiedSongId] = useState<string>(studiedBoot.selectedId);
-  const [studiedStore, setStudiedStore] = useState<StudiedSongStore>(studiedBoot);
-  const [studiedPlaying, setStudiedPlaying] = useState<boolean>(false);
-  const [studiedLoading, setStudiedLoading] = useState<boolean>(false);
-  const [studiedLoadError, setStudiedLoadError] = useState<boolean>(false);
-  const studiedAudioRef = useRef<HTMLAudioElement | null>(null);
-  const studiedUrlRef = useRef<string | null>(null);
-  const studiedSessionRef = useRef<number>(0);
-  const studiedStoreRef = useRef<StudiedSongStore>(studiedBoot);
-  studiedStoreRef.current = studiedStore;
-  const studiedSongIdRef = useRef<string>(studiedSongId);
-  studiedSongIdRef.current = studiedSongId;
 
   const activeSongMetaRef = useRef<{
     url: string | null;
@@ -3776,119 +3753,6 @@ export default function App({ sharedPayload }: { sharedPayload?: string | null }
     setAudioStatus("");
   }, []);
 
-  const stopStudiedSong = useCallback(() => {
-    studiedSessionRef.current += 1;
-    if (studiedAudioRef.current) {
-      studiedAudioRef.current.pause();
-      try {
-        studiedAudioRef.current.currentTime = 0;
-      } catch {
-        // ignore
-      }
-    }
-    setStudiedPlaying(false);
-    setStudiedLoading(false);
-  }, []);
-
-  const pulsesToSteps = (pulses: string[][], label: string): LessonStep[] =>
-    pulses.map((keyIds, i) => ({
-      phrase: Math.floor(i / 12) + 1,
-      chordNum: 0,
-      chordLabel: label,
-      keyIds,
-      hint: label + " · pulse " + (i + 1),
-    }));
-
-  const playStudiedSong = useCallback(async () => {
-    const song = studiedSongById(studiedSongIdRef.current) ?? MAWUNGIRA_ENHARIRA;
-    const session = ++studiedSessionRef.current;
-    stopSongAudio();
-    setStudiedLoading(true);
-    setStudiedLoadError(false);
-    const tuningDef = TUNINGS.find((t) => t.id === song.tuningId) ?? TUNINGS[0];
-    try {
-      if (session !== studiedSessionRef.current) return;
-      const highOctave = song.kutsinhiraOctave ?? 0;
-      const secondSteps = pulsesToSteps(song.kutsinhira, "Second mbira");
-      const extraTracks: ExtraLoopTrack[] =
-        highOctave !== 0
-          ? [
-              {
-                steps: secondSteps,
-                tuning: tuningDef,
-                root: song.root,
-                voice: "mbira_clean",
-                level: song.levels.kutsinhira,
-                offsetSteps: song.kutsinhiraOffset,
-                detuneCents: 4,
-                octaveShift: highOctave,
-                pan: 0.3,
-              },
-            ]
-          : [];
-      const built = await runLoopGenSliced(
-        buildSongLoopWavUrlGen(
-          pulsesToSteps(song.kushaura, "First mbira"),
-          highOctave !== 0 ? pulsesToSteps(song.kushaura.map(() => []), "Silent") : secondSteps,
-          tuningDef,
-          song.root,
-          tuningDef,
-          song.root,
-          song.traditionalCents,
-          false,
-          song.bpm,
-          "both",
-          "loud",
-          {
-            kushaura: song.levels.kushaura,
-            kutsinhira: highOctave !== 0 ? 0 : song.levels.kutsinhira,
-            hosho: song.levels.hosho,
-            hoshoPattern: song.hoshoPattern,
-          },
-          { v1: "mbira_clean", v2: "mbira_clean" },
-          extraTracks,
-          song.kutsinhiraOffset,
-          { p1: 0, p2: 0.3 },
-          clarityRef.current,
-          song.hoshoBuzz
-        ),
-        () => session === studiedSessionRef.current
-      );
-      if (!built || session !== studiedSessionRef.current) return;
-      const url = built.url;
-      if (studiedUrlRef.current) URL.revokeObjectURL(studiedUrlRef.current);
-      studiedUrlRef.current = url;
-      const audio = studiedAudioRef.current ?? new Audio();
-      studiedAudioRef.current = audio;
-      audio.loop = true;
-      audio.dataset.studiedSongAudio = "true";
-      audio.style.display = "none";
-      if (!audio.isConnected) document.body.appendChild(audio);
-      audio.src = url;
-      await audio.play();
-      if (session !== studiedSessionRef.current) {
-        audio.pause();
-        return;
-      }
-      setStudiedPlaying(true);
-    } catch {
-      if (session === studiedSessionRef.current) setStudiedLoadError(true);
-    } finally {
-      if (session === studiedSessionRef.current) setStudiedLoading(false);
-    }
-  }, [stopSongAudio]);
-
-  useEffect(() => {
-    return () => {
-      studiedSessionRef.current += 1;
-      if (studiedAudioRef.current) {
-        studiedAudioRef.current.pause();
-        studiedAudioRef.current.remove();
-      }
-      if (studiedUrlRef.current) URL.revokeObjectURL(studiedUrlRef.current);
-    };
-  }, []);
-
   const handleFactoryReset = useCallback(() => {
     stopSongAudio();
     clearInstrumentState("mbira");
@@ -3929,12 +3793,6 @@ export default function App({ sharedPayload }: { sharedPayload?: string | null }
     setGuitarAcousticOn(false);
     setGuitarAcousticVol(GUITAR_DEFAULT_VOLUME);
     guitarRef.current = { electricOn: false, electricVol: GUITAR_DEFAULT_VOLUME, acousticOn: false, acousticVol: GUITAR_DEFAULT_VOLUME };
-    stopStudiedSong();
-    clearStudiedSongStore();
-    const studiedFactory = loadStudiedSongStore();
-    setStudiedStore(studiedFactory);
-    setStudiedSongId(studiedFactory.selectedId);
-    studiedStoreRef.current = studiedFactory;
     setHoshoBuzzOn(true);
     hoshoBuzzOnRef.current = true;
     hoshoCacheRef.current = {};
@@ -3982,6 +3840,7 @@ export default function App({ sharedPayload }: { sharedPayload?: string | null }
     setVariationCycleNow(0);
     setDualBoards(false);
     setAppMode("teacher");
+    lastPlayedNoteRef.current = null;
     setLastPlayed("Reset to factory defaults — tap any tine to play");
   }, [stopSongAudio]);
 
@@ -4012,6 +3871,9 @@ export default function App({ sharedPayload }: { sharedPayload?: string | null }
     rootPitch,
     tuning2Id,
     rootPitch2,
+    rootPitch3,
+    rootPitch4,
+    EXTRA_SLOTS.map((n) => extras[n].root).join(","),
     phraseFilter,
     lessonStage,
     partMode,
@@ -4046,6 +3908,14 @@ export default function App({ sharedPayload }: { sharedPayload?: string | null }
       // Keep playing: if the song loop is running, the selection-change effect swaps in the new
       // song at the same beat position instead of stopping (no need to re-press Play).
       if (!demoPlayingRef.current) stopSongAudio();
+      // Update guitar lock immediately so a rapid song switch cannot mix Karigamombe guitars
+      // into the next song before React re-renders.
+      guitarAvailInputRef.current = {
+        ...guitarAvailInputRef.current,
+        songId: nextSong,
+        song2Id: linkSong2 ? nextSong : guitarAvailInputRef.current.song2Id,
+      };
+      guitarAvailRef.current = guitarAvailability(guitarAvailInputRef.current).available;
       setSongId(nextSong);
       if (linkSong2) {
         setSong2Id(nextSong);
@@ -4059,27 +3929,6 @@ export default function App({ sharedPayload }: { sharedPayload?: string | null }
           setTuning2Id("gandanga_mahealani");
           setRootPitch2("A");
         }
-      }
-      const studied = studiedSongByLibraryId(nextSong);
-      if (studied) {
-        setTuningId(studied.tuningId);
-        setRootPitch(studied.root);
-        setTraditionalCents(studied.traditionalCents);
-        setDemoBpm(studied.bpm);
-        setLayout("22");
-        if (linkSong2) {
-          setTuning2Id(studied.tuningId);
-          setRootPitch2(studied.root);
-        }
-        setKutsinhiraVol((v) => (v <= 0 ? 85 : v));
-        setHoshoOn(true);
-        setHoshoVol((v) => (v <= 0 ? 70 : v));
-        const boxId = studied.id;
-        setStudiedSongId(boxId);
-        const store = { ...studiedStoreRef.current, selectedId: boxId };
-        studiedStoreRef.current = store;
-        setStudiedStore(store);
-        saveStudiedSongStore(store);
       }
       setLessonStepIdx(0);
     },
@@ -4132,6 +3981,55 @@ export default function App({ sharedPayload }: { sharedPayload?: string | null }
       setRootPitch(found.defaultRoot);
     }
   }, []);
+
+  // Shift every Mixing Station mbira by the same interval so cross-tuned partners
+  // keep their relative keys (Gandanga A + Nyamaropa G becomes Gandanga C + Nyamaropa Bb).
+  const applyOrchestraRoot = useCallback(
+    (nextRoot: string) => {
+      if (!isOrchestraRoot(nextRoot) || nextRoot === rootPitch) return;
+      const delta = semitoneDelta(rootPitch, nextRoot);
+      const nextR2 = transposeRoot(rootPitch2, delta);
+      const nextR3 = transposeRoot(rootPitch3, delta);
+      const nextR4 = transposeRoot(rootPitch4, delta);
+      const nextExtras = cloneExtras(extrasRef.current);
+      EXTRA_SLOTS.forEach((n) => {
+        nextExtras[n] = { ...nextExtras[n], root: transposeRoot(nextExtras[n].root, delta) };
+      });
+      extrasRef.current = nextExtras;
+      orchRef.current = { ...orchRef.current, r3: nextR3, r4: nextR4 };
+      setRootPitch(nextRoot);
+      setRootPitch2(nextR2);
+      setRootPitch3(nextR3);
+      setRootPitch4(nextR4);
+      setExtras(nextExtras);
+    },
+    [rootPitch, rootPitch2, rootPitch3, rootPitch4]
+  );
+
+  // Keep the last-played note/frequency readout in the new key after a root change.
+  useEffect(() => {
+    const last = lastPlayedNoteRef.current;
+    if (!last) return;
+    if (last.kind === "lesson") {
+      const { freq, noteName } = computeFrequency(tuning, rootPitch, last.spec.degree, last.spec.octave, traditionalCents);
+      setLastPlayed(`${last.spec.label} · ${noteName} (${freq.toFixed(1)} Hz)`);
+      return;
+    }
+    const slot = last.slot;
+    const ex = isExtraSlot(slot) ? extras[slot] : null;
+    const boardTuning =
+      slot === 2 ? tuning2 : slot === 3 ? tuning3 : slot === 4 ? tuning4 : ex ? TUNINGS.find((item) => item.id === ex.tuningId) ?? TUNINGS[0] : tuning;
+    const boardRoot = slot === 2 ? rootPitch2 : slot === 3 ? rootPitch3 : slot === 4 ? rootPitch4 : ex ? ex.root : rootPitch;
+    const boardReg = slot === 3 ? reg3 : slot === 4 ? reg4 : ex ? ex.reg : 0;
+    const { freq, noteName } = computeFrequency(
+      boardTuning,
+      boardRoot,
+      last.spec.degree,
+      last.spec.octave + boardReg,
+      traditionalCents
+    );
+    setLastPlayed(`Mbira ${slot} · ${last.spec.label} · ${noteName} (${freq.toFixed(1)} Hz)`);
+  }, [rootPitch, rootPitch2, rootPitch3, rootPitch4, extras, tuning, tuning2, tuning3, tuning4, traditionalCents, referenceHz, reg3, reg4]);
 
   const ensureAudio = useCallback((): AudioContext | null => {
     if (typeof window === "undefined") return null;
@@ -4445,6 +4343,7 @@ export default function App({ sharedPayload }: { sharedPayload?: string | null }
         const setBoardActive = board === 2 ? setKutsinhiraActiveKeys : setActiveKeys;
         setBoardActive((prev) => ({ ...prev, [spec.id]: stamp }));
       }
+      lastPlayedNoteRef.current = { kind: "slot", slot, spec };
       setLastPlayed(`Mbira ${slot} · ${spec.label} · ${noteName} (${freq.toFixed(1)} Hz)`);
       if (!fromMidiIn) {
         const outNote = concertNearestMidi({
@@ -4557,6 +4456,7 @@ export default function App({ sharedPayload }: { sharedPayload?: string | null }
         }
         const stamp = Date.now();
         setActiveKeys((a) => ({ ...a, [found.id]: stamp }));
+        lastPlayedNoteRef.current = { kind: "lesson", slot: 1, spec: found };
         setLastPlayed(`${found.label} · ${noteName} (${freq.toFixed(1)} Hz)`);
         window.setTimeout(() => {
           setActiveKeys((a) => {
@@ -4571,14 +4471,16 @@ export default function App({ sharedPayload }: { sharedPayload?: string | null }
     [ensureAudio, tuning, rootPitch, traditionalCents, buzzOn, loudness, voice1, soloVol, realSamplesReady, clarity, referenceHz]
   );
 
-  const guitarAvailabilityNow = guitarAvailability({
+  const guitarAvailabilityInput: GuitarAvailabilityInput = {
     songId,
     song2Id,
     linkSong2,
     phraseFilter,
     chordsStage: false,
     mbira2Vol: kutsinhiraVol,
-  });
+  };
+  guitarAvailInputRef.current = guitarAvailabilityInput;
+  const guitarAvailabilityNow = guitarAvailability(guitarAvailabilityInput);
   guitarAvailRef.current = guitarAvailabilityNow.available;
   guitarPitchRef.current = (degree: number, octave: number) =>
     computeFrequency(tuning, rootPitch, degree, octave, traditionalCents).freq;
@@ -4611,8 +4513,10 @@ export default function App({ sharedPayload }: { sharedPayload?: string | null }
     built: { url: string; pcm: Float32Array; sampleRate: number; stepSec: number },
     stepsLen: number
   ): { url: string; pcm: Float32Array } => {
-    const g = guitarRef.current;
-    if (!guitarsActive(g, guitarAvailRef.current)) return built;
+    const available = guitarAvailability(guitarAvailInputRef.current).available;
+    guitarAvailRef.current = available;
+    const g = forceMuteGuitarSettings(guitarRef.current, available);
+    if (!guitarsActive(g, available)) return built;
     if (stepsLen % 48 !== 0) return built;
     const wantE = g.electricOn && g.electricVol > 0;
     const wantA = g.acousticOn && g.acousticVol > 0;
@@ -4640,8 +4544,10 @@ export default function App({ sharedPayload }: { sharedPayload?: string | null }
     stepsLen: number,
     alive: () => boolean
   ): Promise<{ url: string; pcm: Float32Array } | null> => {
-    const g = guitarRef.current;
-    if (!guitarsActive(g, guitarAvailRef.current)) return built;
+    const available = guitarAvailability(guitarAvailInputRef.current).available;
+    guitarAvailRef.current = available;
+    const g = forceMuteGuitarSettings(guitarRef.current, available);
+    if (!guitarsActive(g, available)) return built;
     if (stepsLen % 48 !== 0) return built;
     const wantE = g.electricOn && g.electricVol > 0;
     const wantA = g.acousticOn && g.acousticVol > 0;
@@ -4662,6 +4568,10 @@ export default function App({ sharedPayload }: { sharedPayload?: string | null }
         URL.revokeObjectURL(mixed.url);
         return null;
       }
+      if (!guitarAvailability(guitarAvailInputRef.current).available) {
+        if (mixed.url !== built.url) URL.revokeObjectURL(mixed.url);
+        return built;
+      }
       if (
         guitarUrlRef.current &&
         guitarUrlRef.current !== activeSongMetaRef.current.url &&
@@ -4679,9 +4589,13 @@ export default function App({ sharedPayload }: { sharedPayload?: string | null }
   // Lazy-load guitar samples only once a guitar is switched on.
   useEffect(() => {
     const jobs: Promise<void>[] = [];
-    if (!guitarAvailRef.current) return;
-    if (guitarElectricOn && !guitarBankReady("electric")) jobs.push(loadGuitarBank("electric"));
-    if (guitarAcousticOn && !guitarBankReady("acoustic")) jobs.push(loadGuitarBank("acoustic"));
+    if (!guitarAvailability(guitarAvailInputRef.current).available) return;
+    const live = forceMuteGuitarSettings(
+      { electricOn: guitarElectricOn, electricVol: guitarElectricVol, acousticOn: guitarAcousticOn, acousticVol: guitarAcousticVol },
+      true
+    );
+    if (live.electricOn && !guitarBankReady("electric")) jobs.push(loadGuitarBank("electric"));
+    if (live.acousticOn && !guitarBankReady("acoustic")) jobs.push(loadGuitarBank("acoustic"));
     if (jobs.length === 0) return;
     let cancelled = false;
     Promise.all(jobs)
@@ -4711,6 +4625,7 @@ export default function App({ sharedPayload }: { sharedPayload?: string | null }
   }, [guitarElectricOn, guitarElectricVol, guitarAcousticOn, guitarAcousticVol]);
 
   const updateGuitars = (next: Partial<GuitarSettings>) => {
+    if (!guitarAvailability(guitarAvailInputRef.current).available) return;
     if (next.electricOn !== undefined) setGuitarElectricOn(next.electricOn);
     if (next.electricVol !== undefined) setGuitarElectricVol(next.electricVol);
     if (next.acousticOn !== undefined) setGuitarAcousticOn(next.acousticOn);
@@ -4758,7 +4673,7 @@ export default function App({ sharedPayload }: { sharedPayload?: string | null }
         rootPitch2
       );
       if (kushSteps.length === 0) return;
-      const baseBpm = libraryBpmForSong(songId) ?? 105;
+      const baseBpm = 105;
       const built = buildSongLoopWavUrl(
         kushSteps,
         kutsSteps,
@@ -4783,7 +4698,7 @@ export default function App({ sharedPayload }: { sharedPayload?: string | null }
         { p1: pansRef.current[1], p2: pansRef.current[2] },
         clarityRef.current,
         hoshoBuzzOn,
-        effSong2 === "mawungira_enharira" ? 1 : 0
+        0
       );
       if (
         preparedSongRef.current?.url &&
@@ -4873,7 +4788,9 @@ export default function App({ sharedPayload }: { sharedPayload?: string | null }
       const v1 = overrideV1 ?? voice1;
       const v2 = overrideV2 ?? voice2;
       const s2 = overrideSong2 ?? (linkSong2 ? songId : song2Id);
-      const key = `${songId}|${s2}|${nextStage}|${phraseFilter}|${tuning.id}|${rootPitch}|${t2.id}|${r2}|${v1}|${v2}|${traditionalCents ? 1 : 0}|${buzzOn ? 1 : 0}|${nextLoudness}|${nextKush}|${nextKuts}|${nextHosho}|hp:${hoshoPatternRef.current}|${orchKey(songId, orchRef.current)}|${realSamplesReady ? 1 : 0}|vm:${variationKey(variationRef.current)}|p12:${parts12Ref.current.p1},${parts12Ref.current.p2}|c:${Math.round(clarityRef.current)}|hb:${hoshoBuzzOnRef.current ? 1 : 0}|r:${getReferenceHz().toFixed(1)}${guitarStateKey(guitarRef.current, guitarAvailRef.current)}${guitarBankTick && guitarStateKey(guitarRef.current, guitarAvailRef.current) ? "|gb" + guitarBankTick : ""}`;
+      const guitarAvailableNow = guitarAvailability(guitarAvailInputRef.current).available;
+      guitarAvailRef.current = guitarAvailableNow;
+      const key = `${songId}|${s2}|${nextStage}|${phraseFilter}|${tuning.id}|${rootPitch}|${t2.id}|${r2}|${v1}|${v2}|${traditionalCents ? 1 : 0}|${buzzOn ? 1 : 0}|${nextLoudness}|${nextKush}|${nextKuts}|${nextHosho}|hp:${hoshoPatternRef.current}|${orchKey(songId, orchRef.current)}|${realSamplesReady ? 1 : 0}|vm:${variationKey(variationRef.current)}|p12:${parts12Ref.current.p1},${parts12Ref.current.p2}|c:${Math.round(clarityRef.current)}|hb:${hoshoBuzzOnRef.current ? 1 : 0}|r:${getReferenceHz().toFixed(1)}${guitarStateKey(guitarRef.current, guitarAvailableNow)}${guitarBankTick && guitarStateKey(guitarRef.current, guitarAvailableNow) ? "|gb" + guitarBankTick : ""}`;
 
       // Rapid mixer moves while a loop is already sounding: keep only the latest setting.
       if (rebuildInBackground() && !songWavFlushRef.current) {
@@ -4967,7 +4884,7 @@ export default function App({ sharedPayload }: { sharedPayload?: string | null }
           r2
         );
         if (kushSteps.length === 0) return;
-        baseBpm = libraryBpmForSong(songId) ?? 105;
+        baseBpm = 105;
         const loopArgs: Parameters<typeof buildSongLoopWavUrlGen> = [
           kushSteps,
           kutsSteps,
@@ -4992,7 +4909,7 @@ export default function App({ sharedPayload }: { sharedPayload?: string | null }
           { p1: pansRef.current[1], p2: pansRef.current[2] },
           clarityRef.current,
           hoshoBuzzOnRef.current,
-          s2 === "mawungira_enharira" ? 1 : 0,
+          0,
         ];
         const alive = () => playSession === playSessionRef.current && demoPlayingRef.current;
         if (rebuildInBackground()) {
@@ -5556,7 +5473,6 @@ export default function App({ sharedPayload }: { sharedPayload?: string | null }
   }, []);
 
   const togglePlaySong = useCallback(() => {
-    stopStudiedSong();
     if (demoPlaying) {
       stopSongAudio();
       setHoshoOn(false);
@@ -5574,7 +5490,6 @@ export default function App({ sharedPayload }: { sharedPayload?: string | null }
   }, [
     demoPlaying,
     stopSongAudio,
-    stopStudiedSong,
     lessonStage,
     hoshoVol,
     loudness,
@@ -7471,10 +7386,20 @@ export default function App({ sharedPayload }: { sharedPayload?: string | null }
 
       <Section
         heading={appMode === "player" ? "Solo Mbira Dzavadzimu" : "Mbira Teacher & Mixing Station"}
-        caption={`${tuning.label} · Root ${rootPitch}`}
+        caption={
+          <span
+            data-testid="orchestra-root-caption"
+            style={{ display: "inline-flex", flexWrap: "wrap", alignItems: "center", gap: 6 }}
+          >
+            <span>{tuning.label}</span>
+            <span aria-hidden="true">·</span>
+            <OrchestraRootControl root={rootPitch} defaultRoot={tuning.defaultRoot} onChange={applyOrchestraRoot} />
+          </span>
+        }
       >
         {/* Last-played readout: fixed height so tapping notes never shifts the layout */}
         <div
+          data-testid="last-played"
           style={{
             height: 18,
             lineHeight: "18px",
@@ -7515,7 +7440,7 @@ export default function App({ sharedPayload }: { sharedPayload?: string | null }
             <Select
               label="Root Pitch"
               value={rootPitch}
-              onChange={(val: string) => setRootPitch(val)}
+              onChange={applyOrchestraRoot}
               options={ROOT_OPTIONS}
             />
             <Select
@@ -9066,6 +8991,7 @@ export default function App({ sharedPayload }: { sharedPayload?: string | null }
           {/* Chimurenga guitars (v5.3 candidate): original parts for Karigamombe, off by default */}
           <div
             data-guitar-station="true"
+            data-guitar-locked={guitarAvailabilityNow.available ? "0" : "1"}
             style={{
               gridColumn: "1 / -1",
               display: "grid",
@@ -9081,6 +9007,11 @@ export default function App({ sharedPayload }: { sharedPayload?: string | null }
             <div style={{ gridColumn: "1 / -1", fontSize: 11, fontWeight: 800, color: theme.text.primary }}>
               Guitars · chimurenga electric and Tuku-style acoustic (Karigamombe)
             </div>
+            {!guitarAvailabilityNow.available && (
+              <div data-guitar-unavailable="true" data-guitar-lock-label="true" style={{ gridColumn: "1 / -1", fontSize: 11, fontWeight: 800, color: theme.text.secondary }}>
+                {guitarAvailabilityNow.reason || GUITAR_LOCK_LABEL}
+              </div>
+            )}
           <div
             data-guitar-part="electric"
             data-guitar-available={guitarAvailabilityNow.available ? "1" : "0"}
@@ -9090,7 +9021,7 @@ export default function App({ sharedPayload }: { sharedPayload?: string | null }
               <span style={{ color: "#F472B6" }}>Electric Guitar · chimurenga</span>
               <div style={{ display: "flex", alignItems: "center", gap: 6 }}>
                 <span style={{ fontSize: 11, color: theme.text.secondary, minWidth: 32, textAlign: "right" }}>
-                  {!guitarAvailabilityNow.available ? "—" : guitarElectricOn && guitarElectricVol > 0 ? guitarElectricVol + "%" : "Off"}
+                  {!guitarAvailabilityNow.available ? "Locked" : guitarElectricOn && guitarElectricVol > 0 ? guitarElectricVol + "%" : "Off"}
                 </span>
                 <button
                   type="button"
@@ -9133,6 +9064,7 @@ export default function App({ sharedPayload }: { sharedPayload?: string | null }
               max={100}
               step={5}
               value={guitarElectricVol}
+              disabled={!guitarAvailabilityNow.available}
               onChange={(next) => updateGuitars({ electricVol: next })}
               accentColor="#F472B6"
             />
@@ -9146,7 +9078,7 @@ export default function App({ sharedPayload }: { sharedPayload?: string | null }
               <span style={{ color: "#FBBF24" }}>Acoustic Guitar · Tuku style</span>
               <div style={{ display: "flex", alignItems: "center", gap: 6 }}>
                 <span style={{ fontSize: 11, color: theme.text.secondary, minWidth: 32, textAlign: "right" }}>
-                  {!guitarAvailabilityNow.available ? "—" : guitarAcousticOn && guitarAcousticVol > 0 ? guitarAcousticVol + "%" : "Off"}
+                  {!guitarAvailabilityNow.available ? "Locked" : guitarAcousticOn && guitarAcousticVol > 0 ? guitarAcousticVol + "%" : "Off"}
                 </span>
                 <button
                   type="button"
@@ -9189,15 +9121,11 @@ export default function App({ sharedPayload }: { sharedPayload?: string | null }
               max={100}
               step={5}
               value={guitarAcousticVol}
+              disabled={!guitarAvailabilityNow.available}
               onChange={(next) => updateGuitars({ acousticVol: next })}
               accentColor="#FBBF24"
             />
           </div>
-            {!guitarAvailabilityNow.available && (
-              <div data-guitar-unavailable="true" style={{ gridColumn: "1 / -1", fontSize: 11, color: theme.text.secondary }}>
-                {guitarAvailabilityNow.reason}
-              </div>
-            )}
             {guitarLoadError && (
               <div style={{ gridColumn: "1 / -1", fontSize: 11, color: theme.text.secondary }}>
                 Guitar sounds could not be loaded. The mbira plays without them.
@@ -9207,26 +9135,6 @@ export default function App({ sharedPayload }: { sharedPayload?: string | null }
               Chimurenga electric: two original guitars (right palm-muted ostinato, left answering line), written for Karigamombe. Acoustic: Tuku style. Guitar sounds: FreePats (CC0).
             </div>
           </div>
-          <StudiedSongBox
-            theme={theme}
-            song={studiedSongById(studiedSongId) ?? MAWUNGIRA_ENHARIRA}
-            playing={studiedPlaying}
-            loading={studiedLoading}
-            loadError={studiedLoadError}
-            onSelect={(id) => {
-              if (!STUDIED_SONGS.some((s) => s.id === id)) return;
-              stopStudiedSong();
-              setStudiedSongId(id);
-              const store = { ...studiedStoreRef.current, selectedId: id };
-              studiedStoreRef.current = store;
-              setStudiedStore(store);
-              saveStudiedSongStore(store);
-            }}
-            onPlay={() => {
-              void playStudiedSong();
-            }}
-            onStop={stopStudiedSong}
-          />
           {/* Variations tab: flavors of the selected song, locked to its 48-pulse chord core */}
           <div
             role="tabpanel"
@@ -10142,28 +10050,6 @@ export default function App({ sharedPayload }: { sharedPayload?: string | null }
               {SONG_STUDY_NOTES[songId]?.note ? " · " + SONG_STUDY_NOTES[songId]?.note : ""}
             </div>
           )}
-          {studiedSongByLibraryId(songId) && (
-            <div
-              data-library-study-credit="true"
-              style={{
-                fontSize: 11,
-                color: theme.text.secondary,
-                margin: "-4px 0 10px 2px",
-                lineHeight: 1.4,
-              }}
-            >
-              {studiedSongByLibraryId(songId)?.honesty}{" "}
-              {studiedSongByLibraryId(songId)?.credit.text}{" "}
-              <a
-                href={studiedSongByLibraryId(songId)?.credit.url}
-                target="_blank"
-                rel="noreferrer"
-                style={{ color: theme.text.primary }}
-              >
-                {studiedSongByLibraryId(songId)?.credit.linkLabel}
-              </a>
-            </div>
-          )}
           <div style={{ display: "inline-flex", alignItems: "center", gap: 6 }}>
             <button
               type="button"
@@ -10447,7 +10333,7 @@ export default function App({ sharedPayload }: { sharedPayload?: string | null }
           <Select
             label="Root Pitch"
             value={rootPitch}
-            onChange={(val: string) => setRootPitch(val)}
+            onChange={applyOrchestraRoot}
             options={ROOT_OPTIONS}
           />
         </div>

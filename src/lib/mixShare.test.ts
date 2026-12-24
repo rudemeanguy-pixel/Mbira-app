@@ -260,6 +260,16 @@ const tenBack = decodeMixShare(encodeMixShare(ten));
 same("M7-M10 round-trip through a share link", tenBack.state, ten);
 check("focus on M9 survives", tenBack.state.focus === 9);
 
+const shifted = defaultMixShareState();
+shifted.slots[0] = { ...shifted.slots[0], root: "C" };
+shifted.slots[1] = { ...shifted.slots[1], root: "C" };
+shifted.slots[4] = { ...shifted.slots[4], root: "Bb" };
+shifted.slots[5] = { ...shifted.slots[5], root: "Bb" };
+const shiftedBack = decodeMixShare(encodeMixShare(shifted));
+same("shifted orchestra roots round-trip through a share link", shiftedBack.state, shifted);
+check("old factory link still opens on Root A", decodeMixShare(defaultPayload).state.slots[0].root === "A");
+check("unknown share fields stay ignored", decodeMixShare(bytesOf(JSON.stringify({ v: 1, rk: "C" }))).ok === true);
+
 if (failed > 0) {
   throw new Error(`${failed} mixShare test${failed === 1 ? "" : "s"} failed`);
 }

@@ -1,23 +1,24 @@
-# Playable Mbira Suite
+# Playable Mbira
 
 [![Total APK downloads](https://img.shields.io/github/downloads/rudemeanguy-pixel/Mbira-app/total?label=APK%20downloads)](https://github.com/rudemeanguy-pixel/Mbira-app/releases) [![Latest version downloads](https://img.shields.io/github/downloads/rudemeanguy-pixel/Mbira-app/latest/total?sort=semver&label=latest%20version)](https://github.com/rudemeanguy-pixel/Mbira-app/releases)
 
-A standalone Vite + React + TypeScript app with six playable instruments, an installable PWA, GitHub Pages hosting, and versioned Android APK releases.
+A standalone Vite + React + TypeScript app for playable Shona Mbira dzaVadzimu, with hosho, harmony-locked Karigamombe guitars, an installable PWA, GitHub Pages hosting, and versioned Android APK releases.
 
-## Instruments
+**v5.6.0** is Mbira-only. Njari, Matepe, Nyunga Nyunga, Ngoni, and Electric Mbira are not in this build. Live **v5.4.0** and earlier versioned builds remain available with all six instruments.
+
+## Instrument
 
 | Hash | Instrument |
 | --- | --- |
 | `#mbira` | Playable Mbira dzaVadzimu — 23 songs, Mbavarira, Cross-Tuning Mixer Station, latched Variations tab with High Lines. Fresh startup and Factory Reset open **Mbavarira** on a single classic **Mbira (No Buzzer)**; **Mbira (With Buzzer)**, extra boards, and the other songs stay selectable. |
-| `#njari` | Playable Njari Mbira — two-board Kushaura + Kutsinhira view, bottom-right bass row |
-| `#matepe` | Playable Matepe Mbira |
-| `#nyunga-nyunga` | Playable Nyunga Nyunga Mbira |
-| `#ngoni` | Playable Ngoni |
-| `#electric-mbira` | Playable 37-key Electric Mbira — split-body Chris Berry model |
 
-The app opens on Playable Mbira with **Mbavarira**, a single classic **Mbira (No Buzzer)** board, and the machachara buzz toggle off. Use the top switcher to jump between instruments. Switching unmounts the previous instrument so its audio stops, then restores that instrument's saved song, mix, tuning, mode, and variation settings when you return. Each instrument keeps its own working state in `localStorage` (versioned keys, with a safe fallback to factory defaults if stored data is missing or corrupt), so a page reload also brings the session back. Factory Reset on an instrument clears only that instrument's saved state and restores its defaults, including **Mbavarira** with one classic **Mbira (No Buzzer)** on Playable Mbira and **Yiriba** on Playable Ngoni.
+Old bookmarks such as `#njari`, `#matepe`, `#nyunga-nyunga`, `#ngoni`, and `#electric-mbira` open Playable Mbira.
 
-The top bar also has a persistent **Pitch** control: **432** / **440** presets plus a fine slider from 428–448 Hz. The suite starts at A = 440 Hz so existing startup sound stays put until you retune. The chosen Hz is stored in `localStorage` and applies live to every instrument, including Playable Mbira Teacher/Mixing Station loops. Playable Mbira Factory Reset restores mix and song defaults and leaves the user's reference pitch unchanged; Mix Undo/Redo likewise leaves pitch alone.
+The app opens on Playable Mbira with **Mbavarira**, a single classic **Mbira (No Buzzer)** board, and the machachara buzz toggle off. Playable Mbira keeps its working state in `localStorage` (versioned keys, with a safe fallback to factory defaults if stored data is missing or corrupt), so a page reload also brings the session back. Factory Reset restores **Mbavarira** with one classic **Mbira (No Buzzer)**.
+
+The top bar has the **v5.6** badge and a persistent **Pitch** control: **432** / **440** presets plus a fine slider from 428–448 Hz. The app starts at A = 440 Hz so existing startup sound stays put until you retune. The chosen Hz is stored in `localStorage` and applies live to Playable Mbira Teacher/Mixing Station loops. Playable Mbira Factory Reset restores mix and song defaults and leaves the user's reference pitch unchanged; Mix Undo/Redo likewise leaves pitch alone.
+
+The Teacher & Mixing Station caption has a clickable **Root** button. Changing the root transposes M1–M10 together and updates the note/frequency readout without restarting a running loop.
 
 Playable Mbira keeps **Share Mix** and **MIDI** side by side in the main controls bar. **Share Mix** copies a link to the live song, tuning, six mbira slots, hosho, groove, and reference pitch; opening that link loads the mix and shows a banner. **MIDI** opens a **MIDI Keyboard** panel: Connect MIDI, input and output selectors, **Pitch Match** (closest tine for the current tuning and root) or **22-Key Compact MIDI** (22 or 23 keys from C3 across the lower-left, upper-left, and right manuals), MIDI Out, a live note readout, and an on-screen C3–C5 keyboard. Web MIDI is requested only from that Connect button. Browsers without it, including iOS Safari, keep the on-screen keyboard and do not crash. MIDI settings are session-only, so a reload still restores the saved song and mix.
 
@@ -53,7 +54,7 @@ GitHub Pages uses `base: '/Mbira-app/'`. Capacitor Android builds with `VITE_BAS
 
 ## Install as a PWA
 
-The site is an installable Progressive Web App (`Playable Mbira Suite` / `Mbira App`).
+The site is an installable Progressive Web App (`Playable Mbira` / `Mbira App`).
 
 **iPhone (Safari)**
 
@@ -111,13 +112,11 @@ To put that same commit on the live site, run **Deploy GitHub Pages** with `git_
 
 ## Samples and attribution
 
-Playable Mbira, Njari, and Nyunga Nyunga embed ten CC0 studio Mbira dzaVadzimu recordings as base64 audio. The same WAV files are also published under `public/samples/`.
+Playable Mbira embeds ten CC0 studio Mbira dzaVadzimu recordings as base64 audio. The same WAV files are also published under `public/samples/`.
 
 These recordings come from the **Versilian Community Sample Library (VCSL)**, instrument set *Mbira dzaVadzimu Nyamaropa, Zimbabwe, Low B* — real single-key studio plucks, released as **CC0**. See `public/samples/manifest.json` for per-sample source URLs.
 
-The optional guitar accompaniment (Karigamombe, off by default) uses FreePats **Electric Guitar FSBS (clean)** and **Spanish classical guitar** samples, released as **CC0**. See `public/samples/guitar/CREDITS.txt`. The guitar parts are original parts written in the style of Thomas Mapfumo and Oliver Mtukudzi, not transcriptions. Guitar samples load only when a guitar is switched on.
-
-Playable Mbira also has a separate studied-song box, and the same piece is in the main song list. **Mawungira Enharira (2007 video, title unknown)** is a best-effort reconstruction by ear of an unidentified song, with two mbira parts and hosho and no guitars. Credits and the recording link are shown with the piece.
+The optional guitar accompaniment (Karigamombe only, off by default) uses FreePats **Electric Guitar FSBS (clean)** and **Spanish classical guitar** samples, released as **CC0**. See `public/samples/guitar/CREDITS.txt`. The guitar parts are original parts written in the style of Thomas Mapfumo and Oliver Mtukudzi, not transcriptions. Guitar samples load only when a guitar is switched on. On every other song the guitar controls stay locked and muted, with the status **Locked · Karigamombe only**.
 
 ## Research notes
 
@@ -125,11 +124,11 @@ Playable Mbira also has a separate studied-song box, and the same piece is in th
 - [`docs/research/oliver-mtukudzi-guitar-study.md`](docs/research/oliver-mtukudzi-guitar-study.md) — Oliver Mtukudzi guitar study
 - [`docs/research/mtukudzi-top-five-fit.md`](docs/research/mtukudzi-top-five-fit.md) — whether Mtukudzi's top songs fit the app's mbira pieces
 - [`docs/research/mawungira-enharira.md`](docs/research/mawungira-enharira.md) — Mawungira Enharira mbira playing at the end of the 2007 video
-- [`docs/ngoni-study-references.md`](docs/ngoni-study-references.md) — Playable Ngoni listening and practice companion
+- [`docs/ngoni-study-references.md`](docs/ngoni-study-references.md) — historical Playable Ngoni listening notes from the six-instrument builds (v5.4.0 and earlier)
 
 ## Project layout
 
-- `src/instruments/` — the six playable instrument modules
+- `src/instruments/` — Playable Mbira
 - `src/lib/canvasShim.tsx` — lightweight `grok/canvas` compatibility layer
 - `public/` — PWA manifest, service worker, real-photo icons, and CC0 samples
 - `resources/` — 1024×1024 master icon and Android launcher assets generated from the mbira photograph (`resources/android-launcher/`)

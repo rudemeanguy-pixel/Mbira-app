@@ -37,6 +37,9 @@ export const GUITAR_FACTORY: GuitarSettings = {
 /** Songs the guitar parts are written for. */
 export const GUITAR_SONGS: readonly string[] = ["karigamombe"];
 
+/** Short lock label shown when the current song cannot take the Karigamombe guitar parts. */
+export const GUITAR_LOCK_LABEL = "Locked · Karigamombe only";
+
 export interface GuitarAvailabilityInput {
   songId: string;
   song2Id: string;
@@ -54,7 +57,7 @@ export interface GuitarAvailability {
 
 export function guitarAvailability(i: GuitarAvailabilityInput): GuitarAvailability {
   if (!GUITAR_SONGS.includes(i.songId)) {
-    return { available: false, reason: "Guitar parts are written for Karigamombe only, for now." };
+    return { available: false, reason: GUITAR_LOCK_LABEL };
   }
   const mbira2Audible = i.mbira2Vol === undefined ? true : i.mbira2Vol > 0;
   if (mbira2Audible && !i.linkSong2 && i.song2Id !== i.songId) {
@@ -119,10 +122,20 @@ export function clearGuitarSettings(): void {
   }
 }
 
+/**
+ * Playback view of guitar switches. Persisted "on" state is ignored while the
+ * parts are locked, so a reload or a rapid song switch cannot leak guitar audio.
+ */
+export function forceMuteGuitarSettings(s: GuitarSettings, available: boolean): GuitarSettings {
+  if (available) return s;
+  return { ...s, electricOn: false, acousticOn: false };
+}
+
 /** True when at least one guitar should actually sound. */
 export function guitarsActive(s: GuitarSettings, available: boolean): boolean {
+  const live = forceMuteGuitarSettings(s, available);
   if (!available) return false;
-  return (s.electricOn && s.electricVol > 0) || (s.acousticOn && s.acousticVol > 0);
+  return (live.electricOn && live.electricVol > 0) || (live.acousticOn && live.acousticVol > 0);
 }
 
 /** Cache-key suffix. Empty when no guitar sounds, so the guitars-off key is the unchanged v5.2 key. */
