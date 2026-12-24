@@ -24,24 +24,28 @@ const removedSongIds = [
   ["mare", "hwarehwa"].join(""),
 ];
 
-check("studied song module is gone", !existsSync(join(root, "src/audio/studiedSongs.ts")));
-check("StudiedSongBox stays deleted", !existsSync(join(root, "src/components/StudiedSongBox.tsx")));
+const removedModule = ["studied", "Songs"].join("");
+const removedCard = ["Studied", "Song", "Box"].join("");
+check("studied song module is gone", !existsSync(join(root, "src/audio/" + removedModule + ".ts")));
+check("studied song card stays deleted", !existsSync(join(root, "src/components/" + removedCard + ".tsx")));
 check("research note stays on disk", existsSync(join(root, "docs/research/mawungira-enharira.md")));
 check("startup song list still begins with Bangiza", songList.trim().startsWith('{ id: "bangiza"'));
 check("built-in Mahororo stays in the song list", songList.includes('id: "mahororo"') && songList.includes('label: "Mahororo"'));
 check("Mbavarira stays in the song list", songList.includes('id: "mbavarira"'));
 check("Karigamombe stays in the song list", songList.includes('id: "karigamombe"'));
+check("Nhemamusasa stays in the song list", songList.includes('id: "nhemamusasa"'));
 check("song list has no video-study entries", !/prog: "Nharira"|prog: "Study"/.test(songList));
 for (const id of removedSongIds) {
   check(id + " is absent from the song list", !songList.includes(id));
   check(id + " is absent from the player", !mbiraSrc.includes(id));
   check(id + " is absent from share links", !mixShareSrc.includes(id));
 }
-check("app feature README no longer lists the 2007 study", !readme.includes("Title unknown — Mawungira Enharira"));
-check("separate studied-song card stays gone", !mbiraSrc.includes("<StudiedSongBox") && !mbiraSrc.includes("data-studied-song-box"));
+check("app feature README no longer lists the 2007 study", !readme.includes("Title unknown — Mawungira Enharira") && !readme.includes("Mawungira Enharira (2007 video, title unknown)"));
+check("separate studied-song card stays gone", !mbiraSrc.includes("<" + removedCard) && !mbiraSrc.includes("data-studied-song-box"));
 check("startup song remains Mbavarira", mbiraSrc.includes('const DEFAULT_MBIRA_SONG: SongId = "mbavarira"'));
 check("startup tempo stays 105", /demoBpm: 105/.test(mbiraSrc));
 check("Karigamombe guitars stay off by default", readFileSync(join(root, "src/audio/guitarParts.ts"), "utf8").includes("electricOn: false"));
+check("Root control stays in the Mixing Station", mbiraSrc.includes("OrchestraRootControl"));
 
 if (failures) {
   console.error(failures + " failed");

@@ -76,7 +76,7 @@ for (const id of ["guitars", "cross-tuning", "study-notes", "hosho-patterns", "s
 check("no disclosure is forced open on fresh load", !playable.includes("defaultOpen={true}") && !playable.includes("defaultOpen"));
 check("guitar station stays mounted inside the Guitars triangle", playable.includes('data-guitar-station="true"') && playable.includes("GUITAR_LOCK_LABEL"));
 check("Root control stays on the Mixing Station caption", playable.includes("<OrchestraRootControl"));
-check("separate StudiedSongBox card is gone", !playable.includes("<StudiedSongBox") && !playable.includes('testId="studied-song"'));
+check("separate studied-song card is gone", !playable.includes("<" + ["Studied", "Song", "Box"].join("")) && !playable.includes('testId="studied-song"'));
 check("built-in Mahororo stays in the main song list", playable.includes('id: "mahororo"') && playable.includes('label: "Mahororo"'));
 check("Mbavarira stays in the main song list", playable.includes('id: "mbavarira"'));
 check("Karigamombe stays in the main song list", playable.includes('id: "karigamombe"'));
