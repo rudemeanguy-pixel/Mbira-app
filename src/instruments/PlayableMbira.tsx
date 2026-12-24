@@ -29,16 +29,13 @@ import {
 } from "../audio/highLineGroup";
 import {
   MAWUNGIRA_ENHARIRA,
-  STUDIED_SONGS,
   libraryBpmForSong,
   studiedSongByLibraryId,
   clearStudiedSongStore,
   loadStudiedSongStore,
   saveStudiedSongStore,
-  studiedSongById,
   type StudiedSongStore,
 } from "../audio/studiedSongs";
-import { StudiedSongBox } from "../components/StudiedSongBox";
 import { DisclosureTriangle } from "../components/DisclosureTriangle";
 import { ShareMixPanel } from "../components/ShareMixPanel";
 import { OrchestraRootControl } from "../components/OrchestraRootControl";
@@ -587,7 +584,7 @@ const SONG_LIST: Array<{ id: SongId; label: string; prog: string }> = [
   { id: "shumbayemukwasha", label: "Shumba Yemukwasha", prog: "P3" },
   { id: "guruswa", label: "Guruswa", prog: "P3" },
   { id: "nhemamusasayepasi", label: "Nhemamusasa Yepasi", prog: "P5" },
-  { id: "mawungira_enharira", label: "Mawungira Enharira (2007 video, title unknown)", prog: "Study" },
+  { id: "mawungira_enharira", label: "Title unknown — Mawungira Enharira (2007, Mbira dzeNharira)", prog: "Nharira" },
 ];
 
 const DEGREE_COLORS = [
@@ -682,7 +679,7 @@ const SONG_STUDY_NOTES: Partial<Record<SongId, { tuning: string; masters: string
   guruswa: { tuning: "Nemakonde, Gandanga/Mavembe", masters: "Forward Kwenda", note: "Uses the Taireva structure" },
   nhemamusasayepasi: { tuning: "Nyamaropa", masters: "Muda Magaya", note: "Nhemamusasa Yekutanga / Yepasi variant" },
   mbavarira_mahealani: { tuning: "A Gandanga (measured from her recording)", masters: "Māhealani Uchiyama", note: "The Sky That Covers Us All (2013)" },
-  mawungira_enharira: { tuning: "Gandanga G", masters: "Mawungira Enharira", note: "Best-effort reconstruction by ear, title unknown. Two mbira parts and hosho, no guitars." },
+  mawungira_enharira: { tuning: "Gandanga G", masters: "Mawungira Enharira (performing group)", note: "Best-effort reconstruction by ear. Song title unknown. Mbira dzeNharira. Two mbira parts and hosho, no guitars. Other grooves stay locked." },
 };
 
 
@@ -3307,18 +3304,9 @@ export default function App({ sharedPayload }: { sharedPayload?: string | null }
   const guitarUrlRef = useRef<string | null>(null);
   const guitarRestartRef = useRef<(() => void) | null>(null);
   const [studiedBoot] = useState<StudiedSongStore>(() => loadStudiedSongStore());
-  const [studiedSongId, setStudiedSongId] = useState<string>(studiedBoot.selectedId);
   const [studiedStore, setStudiedStore] = useState<StudiedSongStore>(studiedBoot);
-  const [studiedPlaying, setStudiedPlaying] = useState<boolean>(false);
-  const [studiedLoading, setStudiedLoading] = useState<boolean>(false);
-  const [studiedLoadError, setStudiedLoadError] = useState<boolean>(false);
-  const studiedAudioRef = useRef<HTMLAudioElement | null>(null);
-  const studiedUrlRef = useRef<string | null>(null);
-  const studiedSessionRef = useRef<number>(0);
   const studiedStoreRef = useRef<StudiedSongStore>(studiedBoot);
   studiedStoreRef.current = studiedStore;
-  const studiedSongIdRef = useRef<string>(studiedSongId);
-  studiedSongIdRef.current = studiedSongId;
 
   const activeSongMetaRef = useRef<{
     url: string | null;
@@ -3796,119 +3784,6 @@ export default function App({ sharedPayload }: { sharedPayload?: string | null }
     setAudioStatus("");
   }, []);
 
-  const stopStudiedSong = useCallback(() => {
-    studiedSessionRef.current += 1;
-    if (studiedAudioRef.current) {
-      studiedAudioRef.current.pause();
-      try {
-        studiedAudioRef.current.currentTime = 0;
-      } catch {
-        // ignore
-      }
-    }
-    setStudiedPlaying(false);
-    setStudiedLoading(false);
-  }, []);
-
-  const pulsesToSteps = (pulses: string[][], label: string): LessonStep[] =>
-    pulses.map((keyIds, i) => ({
-      phrase: Math.floor(i / 12) + 1,
-      chordNum: 0,
-      chordLabel: label,
-      keyIds,
-      hint: label + " · pulse " + (i + 1),
-    }));
-
-  const playStudiedSong = useCallback(async () => {
-    const song = studiedSongById(studiedSongIdRef.current) ?? MAWUNGIRA_ENHARIRA;
-    const session = ++studiedSessionRef.current;
-    stopSongAudio();
-    setStudiedLoading(true);
-    setStudiedLoadError(false);
-    const tuningDef = TUNINGS.find((t) => t.id === song.tuningId) ?? TUNINGS[0];
-    try {
-      if (session !== studiedSessionRef.current) return;
-      const highOctave = song.kutsinhiraOctave ?? 0;
-      const secondSteps = pulsesToSteps(song.kutsinhira, "Second mbira");
-      const extraTracks: ExtraLoopTrack[] =
-        highOctave !== 0
-          ? [
-              {
-                steps: secondSteps,
-                tuning: tuningDef,
-                root: song.root,
-                voice: "mbira_clean",
-                level: song.levels.kutsinhira,
-                offsetSteps: song.kutsinhiraOffset,
-                detuneCents: 4,
-                octaveShift: highOctave,
-                pan: 0.3,
-              },
-            ]
-          : [];
-      const built = await runLoopGenSliced(
-        buildSongLoopWavUrlGen(
-          pulsesToSteps(song.kushaura, "First mbira"),
-          highOctave !== 0 ? pulsesToSteps(song.kushaura.map(() => []), "Silent") : secondSteps,
-          tuningDef,
-          song.root,
-          tuningDef,
-          song.root,
-          song.traditionalCents,
-          false,
-          song.bpm,
-          "both",
-          "loud",
-          {
-            kushaura: song.levels.kushaura,
-            kutsinhira: highOctave !== 0 ? 0 : song.levels.kutsinhira,
-            hosho: song.levels.hosho,
-            hoshoPattern: song.hoshoPattern,
-          },
-          { v1: "mbira_clean", v2: "mbira_clean" },
-          extraTracks,
-          song.kutsinhiraOffset,
-          { p1: 0, p2: 0.3 },
-          clarityRef.current,
-          song.hoshoBuzz
-        ),
-        () => session === studiedSessionRef.current
-      );
-      if (!built || session !== studiedSessionRef.current) return;
-      const url = built.url;
-      if (studiedUrlRef.current) URL.revokeObjectURL(studiedUrlRef.current);
-      studiedUrlRef.current = url;
-      const audio = studiedAudioRef.current ?? new Audio();
-      studiedAudioRef.current = audio;
-      audio.loop = true;
-      audio.dataset.studiedSongAudio = "true";
-      audio.style.display = "none";
-      if (!audio.isConnected) document.body.appendChild(audio);
-      audio.src = url;
-      await audio.play();
-      if (session !== studiedSessionRef.current) {
-        audio.pause();
-        return;
-      }
-      setStudiedPlaying(true);
-    } catch {
-      if (session === studiedSessionRef.current) setStudiedLoadError(true);
-    } finally {
-      if (session === studiedSessionRef.current) setStudiedLoading(false);
-    }
-  }, [stopSongAudio]);
-
-  useEffect(() => {
-    return () => {
-      studiedSessionRef.current += 1;
-      if (studiedAudioRef.current) {
-        studiedAudioRef.current.pause();
-        studiedAudioRef.current.remove();
-      }
-      if (studiedUrlRef.current) URL.revokeObjectURL(studiedUrlRef.current);
-    };
-  }, []);
-
   const handleFactoryReset = useCallback(() => {
     stopSongAudio();
     clearInstrumentState("mbira");
@@ -3949,11 +3824,9 @@ export default function App({ sharedPayload }: { sharedPayload?: string | null }
     setGuitarAcousticOn(false);
     setGuitarAcousticVol(GUITAR_DEFAULT_VOLUME);
     guitarRef.current = { electricOn: false, electricVol: GUITAR_DEFAULT_VOLUME, acousticOn: false, acousticVol: GUITAR_DEFAULT_VOLUME };
-    stopStudiedSong();
     clearStudiedSongStore();
     const studiedFactory = loadStudiedSongStore();
     setStudiedStore(studiedFactory);
-    setStudiedSongId(studiedFactory.selectedId);
     studiedStoreRef.current = studiedFactory;
     setHoshoBuzzOn(true);
     hoshoBuzzOnRef.current = true;
@@ -4107,7 +3980,6 @@ export default function App({ sharedPayload }: { sharedPayload?: string | null }
         setHoshoOn(true);
         setHoshoVol((v) => (v <= 0 ? 70 : v));
         const boxId = studied.id;
-        setStudiedSongId(boxId);
         const store = { ...studiedStoreRef.current, selectedId: boxId };
         studiedStoreRef.current = store;
         setStudiedStore(store);
@@ -5664,7 +5536,6 @@ export default function App({ sharedPayload }: { sharedPayload?: string | null }
   }, []);
 
   const togglePlaySong = useCallback(() => {
-    stopStudiedSong();
     if (demoPlaying) {
       stopSongAudio();
       setHoshoOn(false);
@@ -5682,7 +5553,6 @@ export default function App({ sharedPayload }: { sharedPayload?: string | null }
   }, [
     demoPlaying,
     stopSongAudio,
-    stopStudiedSong,
     lessonStage,
     hoshoVol,
     loudness,
@@ -9335,33 +9205,6 @@ export default function App({ sharedPayload }: { sharedPayload?: string | null }
             </div>
           </div>
           </DisclosureTriangle>
-          <DisclosureTriangle
-            testId="studied-song"
-            title="Studied song"
-            hint="Mawungira Enharira (2007)"
-            activeDot={studiedPlaying}
-          >
-          <StudiedSongBox
-            theme={theme}
-            song={studiedSongById(studiedSongId) ?? MAWUNGIRA_ENHARIRA}
-            playing={studiedPlaying}
-            loading={studiedLoading}
-            loadError={studiedLoadError}
-            onSelect={(id) => {
-              if (!STUDIED_SONGS.some((s) => s.id === id)) return;
-              stopStudiedSong();
-              setStudiedSongId(id);
-              const store = { ...studiedStoreRef.current, selectedId: id };
-              studiedStoreRef.current = store;
-              setStudiedStore(store);
-              saveStudiedSongStore(store);
-            }}
-            onPlay={() => {
-              void playStudiedSong();
-            }}
-            onStop={stopStudiedSong}
-          />
-          </DisclosureTriangle>
           {/* Variations tab: flavors of the selected song, locked to its 48-pulse chord core */}
           <div
             role="tabpanel"
@@ -9580,7 +9423,9 @@ export default function App({ sharedPayload }: { sharedPayload?: string | null }
                 linkSong2 ? songId : song2Id,
                 tuning2,
                 rootPitch2
-              )
+              ),
+              undefined,
+              songId
             )}
             hint="pairing presets"
           >
@@ -10265,7 +10110,7 @@ export default function App({ sharedPayload }: { sharedPayload?: string | null }
           {(SONG_STUDY_NOTES[songId] || studiedSongByLibraryId(songId)) && (
             <DisclosureTriangle
               testId="study-notes"
-              title="Study notes & credits"
+              title="Credits & Study Notes"
               hint={SONG_LIST.find((x) => x.id === songId)?.label ?? songId}
               style={{ flex: "1 1 100%" }}
             >

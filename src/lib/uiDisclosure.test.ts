@@ -3,15 +3,16 @@ import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import {
   CROSS_TUNING_PRESET_COUNT,
+  GROOVE_LOCK_LABEL,
   crossTuningDisclosureBadge,
   guitarDisclosureStatus,
   hoshoPatternDisclosureBadge,
+  studiedSongOwnsGroove,
 } from "./uiDisclosure.ts";
 
 const root = join(dirname(fileURLToPath(import.meta.url)), "../..");
 const playable = readFileSync(join(root, "src/instruments/PlayableMbira.tsx"), "utf8");
 const disclosure = readFileSync(join(root, "src/components/DisclosureTriangle.tsx"), "utf8");
-const studied = readFileSync(join(root, "src/components/StudiedSongBox.tsx"), "utf8");
 const readme = readFileSync(join(root, "README.md"), "utf8");
 
 let failed = 0;
@@ -66,19 +67,23 @@ const both = guitarDisclosureStatus({
 check("both live guitar parts share one badge", both.badge === "Electric + Acoustic on" && both.active === true);
 
 check("cross-tuning summary shows lock and pairing count", crossTuningDisclosureBadge(true) === `12-chord lock · ${CROSS_TUNING_PRESET_COUNT} pairings`);
+check("Mawungira owns its groove", studiedSongOwnsGroove("mawungira_enharira") && !studiedSongOwnsGroove("karigamombe"));
+check("Mawungira cross-tuning summary uses the groove lock", crossTuningDisclosureBadge(true, CROSS_TUNING_PRESET_COUNT, "mawungira_enharira") === GROOVE_LOCK_LABEL);
 check("classic hosho stays compact in the summary", hoshoPatternDisclosureBadge("Classic Kushaura", "classic") === "Classic");
 check("DisclosureTriangle defaults to collapsed", disclosure.includes("defaultOpen = false") && !disclosure.includes("defaultOpen = true"));
 check("Playable Mbira uses the shared triangle component", playable.includes('from "../components/DisclosureTriangle"'));
 
-for (const id of ["guitars", "studied-song", "cross-tuning", "study-notes", "hosho-patterns", "stereo-pan", "variations", "tuning-settings"]) {
+for (const id of ["guitars", "cross-tuning", "study-notes", "hosho-patterns", "stereo-pan", "variations", "tuning-settings"]) {
   check(`disclosure ${id} is present`, playable.includes(`testId="${id}"`));
 }
 
 check("no disclosure is forced open on fresh load", !playable.includes("defaultOpen={true}") && !playable.includes("defaultOpen"));
 check("guitar station stays mounted inside the Guitars triangle", playable.includes('data-guitar-station="true"') && playable.includes("GUITAR_LOCK_LABEL"));
 check("Root control stays on the Mixing Station caption", playable.includes("<OrchestraRootControl"));
-check("StudiedSongBox stays intact", playable.includes("<StudiedSongBox") && studied.includes("data-studied-song-honesty") && studied.includes("data-studied-song-credit"));
-check("library study credits stay in the source", playable.includes("data-library-study-credit"));
+check("separate StudiedSongBox card is gone", !playable.includes("<StudiedSongBox") && !playable.includes('testId="studied-song"'));
+check("untitled 2007 Mawungira Enharira entry sits in the main song list", playable.includes('id: "mawungira_enharira"') && playable.includes("Title unknown — Mawungira Enharira (2007, Mbira dzeNharira)"));
+check("library study credits stay in the source", playable.includes("data-library-study-credit") && playable.includes("Credits & Study Notes"));
+check("Mawungira honesty note stays available", playable.includes("studiedSongByLibraryId(songId)?.honesty"));
 check("v5.6 README describes mbira dzavadzimu focus", readme.includes("mbira dzavadzimu") && readme.includes("other mbira types"));
 check("README does not say other mbira types are not mbiras", !/aren.?t mbiras|are not mbiras/i.test(readme));
 

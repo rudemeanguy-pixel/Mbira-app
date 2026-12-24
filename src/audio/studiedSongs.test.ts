@@ -23,11 +23,10 @@ function check(name: string, cond: boolean) {
 
 const root = join(dirname(fileURLToPath(import.meta.url)), "../..");
 const mbiraSrc = readFileSync(join(root, "src/instruments/PlayableMbira.tsx"), "utf8");
-const boxSrc = readFileSync(join(root, "src/components/StudiedSongBox.tsx"), "utf8");
 const songListMatch = mbiraSrc.match(/const SONG_LIST: Array<\{ id: SongId; label: string; prog: string \}> = \[([\s\S]*?)\];/);
 const songList = songListMatch ? songListMatch[1] : "";
 
-check("only studied songs are listed", STUDIED_SONGS.every((s) => s.placement === "box"));
+check("studied songs stay available for the main song list", STUDIED_SONGS.length === 1 && STUDIED_SONGS[0].id === MAWUNGIRA_ENHARIRA.id);
 check("Mawungira is the remaining studied song", STUDIED_SONGS.length === 1 && STUDIED_SONGS[0].id === MAWUNGIRA_ENHARIRA.id);
 check("Mawungira middle has 48 pulses", MAWUNGIRA_ENHARIRA.kushaura.length === 48);
 check("Mawungira high has 48 pulses", MAWUNGIRA_ENHARIRA.kutsinhira.length === 48);
@@ -35,19 +34,22 @@ check("Mawungira middle keys are valid", pulsesAreValid(MAWUNGIRA_ENHARIRA.kusha
 check("Mawungira high keys are valid", pulsesAreValid(MAWUNGIRA_ENHARIRA.kutsinhira));
 check("Mawungira is Gandanga on G", MAWUNGIRA_ENHARIRA.tuningId === "gandanga" && MAWUNGIRA_ENHARIRA.root === "G");
 check("Mawungira is in SONG_LIST", songList.includes('id: "mawungira_enharira"'));
-check("Mawungira library label says the title is unknown", songList.includes("Mawungira Enharira (2007 video, title unknown)"));
-check("Mawungira stays in the studied-song box", MAWUNGIRA_ENHARIRA.placement === "box" && STUDIED_SONGS.some((s) => s.id === MAWUNGIRA_ENHARIRA.id));
+check("Mawungira library label says the title is unknown", songList.includes("Title unknown — Mawungira Enharira (2007, Mbira dzeNharira)"));
+check("song list does not treat Mawungira as the song name", !songList.includes('label: "Mawungira Enharira (2007 video, title unknown)"'));
+check("Mawungira plays from the main song list, not a separate card", !mbiraSrc.includes("<StudiedSongBox") && !mbiraSrc.includes("data-studied-song-box"));
 check("Mawungira library id matches the song list", MAWUNGIRA_ENHARIRA.libraryId === "mawungira_enharira");
 check("library playback uses the studied pulses", mbiraSrc.includes("pulses: MAWUNGIRA_ENHARIRA.kushaura"));
 check("library credits stay verbatim", mbiraSrc.includes("credit: MAWUNGIRA_ENHARIRA.credit.text"));
 check("startup song list still begins with Bangiza", songList.trim().startsWith('{ id: "bangiza"'));
 check("Mawungira title says the song is unknown", /title unknown/i.test(MAWUNGIRA_ENHARIRA.title));
+check("Mawungira title names the group and Mbira dzeNharira", MAWUNGIRA_ENHARIRA.title.includes("Mawungira Enharira") && MAWUNGIRA_ENHARIRA.title.includes("Mbira dzeNharira"));
 check("Mawungira honesty says reconstruction by ear", /reconstruction by ear/i.test(MAWUNGIRA_ENHARIRA.honesty));
 check("Mawungira credit names the group and uploader", MAWUNGIRA_ENHARIRA.credit.text.includes("Mawungira Enharira") && MAWUNGIRA_ENHARIRA.credit.text.includes("Yukiko Nakamura"));
 check("Mawungira video link is on the entry", MAWUNGIRA_ENHARIRA.credit.url === "https://www.youtube.com/watch?v=S6wID8jBbGA");
 check("Mawungira leaves guessed notes out", MAWUNGIRA_ENHARIRA.kushaura[0].length === 0 && MAWUNGIRA_ENHARIRA.kutsinhira[3].length === 0);
 check("Mawungira keeps clearly heard cadence notes", MAWUNGIRA_ENHARIRA.kushaura[11][0] === "R4" && MAWUNGIRA_ENHARIRA.kutsinhira[1][0] === "R2");
-check("studied-song box has no guitar toggles", !boxSrc.includes("studied-electric") && !boxSrc.includes("studied-acoustic") && !boxSrc.includes("Toggle studied song"));
+check("main player keeps Mawungira honesty and credits", mbiraSrc.includes("data-library-study-credit") && mbiraSrc.includes("Credits & Study Notes"));
+check("Mawungira stays isolated from other grooves", mbiraSrc.includes('s1 !== "mawungira_enharira" && s.id !== "mawungira_enharira"'));
 check("app root list includes G", /\{ value: "G", label: "G \(Marimba \/ Western\)" \}/.test(mbiraSrc));
 check("Gandanga tuning is present", mbiraSrc.includes('id: "gandanga"'));
 check("startup song remains Mbavarira", mbiraSrc.includes('const DEFAULT_MBIRA_SONG: SongId = "mbavarira"'));

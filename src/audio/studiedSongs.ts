@@ -1,7 +1,8 @@
 /**
- * Studied-song box entries. These are original parts written in a style, not
- * transcriptions. The same parts also appear in the main song list, with the
- * honesty label and the source credit kept on the entry.
+ * Studied-song entries. These are original parts written in a style, not
+ * transcriptions. They play from the main song list. "Own groove" means the
+ * piece stays musically isolated when it does not jam with another song,
+ * guitar part, or pairing — not a separate UI card.
  *
  * Add a later studied song by appending another StudiedSong. Do not invent
  * notes for a song that has not been studied yet.
@@ -170,9 +171,9 @@ const MAWUNGIRA_HIGH: string[][] = [
 export const MAWUNGIRA_ENHARIRA: StudiedSong = {
   id: "mawungira-enharira-2007",
   libraryId: "mawungira_enharira",
-  title: "Mawungira Enharira (2007 video, title unknown)",
-  pickLabel: "Mawungira Enharira (2007 video, title unknown)",
-  honesty: "Best-effort reconstruction by ear. The song title is unknown. Guessed notes from the study are left out.",
+  title: "Title unknown — Mawungira Enharira (2007, Mbira dzeNharira)",
+  pickLabel: "Title unknown — Mawungira Enharira (2007, Mbira dzeNharira)",
+  honesty: "Best-effort reconstruction by ear. The song title is unknown. Mawungira Enharira is the performing group, playing Mbira dzeNharira. Guessed notes from the study are left out.",
   credit: {
     text: "Best-effort reconstruction by ear of the mbira playing at the end of the 2007 video. Credit: Mawungira Enharira, the performers; Yukiko Nakamura, who uploaded the video.",
     url: "https://www.youtube.com/watch?v=S6wID8jBbGA",
@@ -192,7 +193,7 @@ export const MAWUNGIRA_ENHARIRA: StudiedSong = {
   placement: "box",
 };
 
-/** Studied songs shown in the separate box. */
+/** Studied songs that play from the main song list. */
 export const STUDIED_SONGS: StudiedSong[] = [MAWUNGIRA_ENHARIRA];
 
 export function studiedSongById(id: string): StudiedSong | undefined {
