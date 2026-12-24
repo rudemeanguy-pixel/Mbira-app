@@ -10,7 +10,7 @@ A standalone Vite + React + TypeScript app for playable Shona Mbira dzaVadzimu, 
 
 | Hash | Instrument |
 | --- | --- |
-| `#mbira` | Playable Mbira dzaVadzimu — 23 songs, Nhemamusasa 3, Cross-Tuning Mixer Station, latched Variations tab with High Lines. Fresh startup and Factory Reset open **Nhemamusasa 3 (Exact)** on Gandanga A with M1–M4 active on the **22-key** board; **23-key** (adds `R9`) and **24-key** (adds `R9` and `R10`) stay selectable. **Mbavarira**, **Mbira (No Buzzer)**, extra boards, and the other songs stay selectable. |
+| `#mbira` | Playable Mbira dzaVadzimu — 24 songs, Nhemamusasa 3, Cross-Tuning Mixer Station, latched Variations tab with High Lines. Fresh startup and Factory Reset open **Nhemamusasa 3 (Exact)** on Gandanga A with M1–M4 active on the **22-key** board; **23-key** (adds `R9`) and **24-key** (adds `R9` and `R10`) stay selectable. **Mbavarira**, **Mbira (No Buzzer)**, extra boards, and the other songs stay selectable. |
 
 Old bookmarks such as `#njari`, `#matepe`, `#nyunga-nyunga`, `#ngoni`, and `#electric-mbira` open Playable Mbira.
 
