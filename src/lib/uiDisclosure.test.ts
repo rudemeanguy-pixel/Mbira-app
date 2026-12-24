@@ -3,11 +3,9 @@ import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import {
   CROSS_TUNING_PRESET_COUNT,
-  GROOVE_LOCK_LABEL,
   crossTuningDisclosureBadge,
   guitarDisclosureStatus,
   hoshoPatternDisclosureBadge,
-  studiedSongOwnsGroove,
 } from "./uiDisclosure.ts";
 
 const root = join(dirname(fileURLToPath(import.meta.url)), "../..");
@@ -67,8 +65,6 @@ const both = guitarDisclosureStatus({
 check("both live guitar parts share one badge", both.badge === "Electric + Acoustic on" && both.active === true);
 
 check("cross-tuning summary shows lock and pairing count", crossTuningDisclosureBadge(true) === `12-chord lock · ${CROSS_TUNING_PRESET_COUNT} pairings`);
-check("Mawungira owns its groove", studiedSongOwnsGroove("mawungira_enharira") && !studiedSongOwnsGroove("karigamombe") && !studiedSongOwnsGroove("mahororo"));
-check("Mawungira cross-tuning summary uses the groove lock", crossTuningDisclosureBadge(true, CROSS_TUNING_PRESET_COUNT, "mawungira_enharira") === GROOVE_LOCK_LABEL);
 check("classic hosho stays compact in the summary", hoshoPatternDisclosureBadge("Classic Kushaura", "classic") === "Classic");
 check("DisclosureTriangle defaults to collapsed", disclosure.includes("defaultOpen = false") && !disclosure.includes("defaultOpen = true"));
 check("Playable Mbira uses the shared triangle component", playable.includes('from "../components/DisclosureTriangle"'));
@@ -81,16 +77,14 @@ check("no disclosure is forced open on fresh load", !playable.includes("defaultO
 check("guitar station stays mounted inside the Guitars triangle", playable.includes('data-guitar-station="true"') && playable.includes("GUITAR_LOCK_LABEL"));
 check("Root control stays on the Mixing Station caption", playable.includes("<OrchestraRootControl"));
 check("separate StudiedSongBox card is gone", !playable.includes("<StudiedSongBox") && !playable.includes('testId="studied-song"'));
-check("untitled 2007 Mawungira Enharira entry sits in the main song list", playable.includes('id: "mawungira_enharira"') && playable.includes("Title unknown — Mawungira Enharira (2007, Mbira dzeNharira)"));
 check("built-in Mahororo stays in the main song list", playable.includes('id: "mahororo"') && playable.includes('label: "Mahororo"'));
+check("Mbavarira stays in the main song list", playable.includes('id: "mbavarira"'));
+check("Karigamombe stays in the main song list", playable.includes('id: "karigamombe"'));
+const removedSongId = ["mawungira", "enharira"].join("_");
 const removedStudyId = ["mahororo", "magaya", "2010"].join("_");
-const removedStudyGroup = ["Mhuri", "yekwa", "Magaya"].join(" ");
-check("2010 Mahororo study is absent", !playable.includes(removedStudyId) && !playable.includes(removedStudyGroup) && !playable.includes("data-library-study-variation"));
-check("Play button uses the untitled study name", playable.includes('return "TITLE UNKNOWN"') && playable.includes("playButtonSongName(songId)"));
-check("studied-song cross-tuning presets stay locked", playable.includes("data-cross-tuning-groove-lock") && playable.includes("disabled={grooveLocked}"));
+check("video-study songs are absent", !playable.includes(removedSongId) && !playable.includes(removedStudyId) && !playable.includes("data-library-study-variation"));
 check("M1 song caption has no stray space before the progression", playable.includes('label ?? songId} ({SONG_LIST.find((x) => x.id === songId)?.prog ?? ""})'));
-check("library study credits stay in the source", playable.includes("data-library-study-credit") && playable.includes("Credits & Study Notes"));
-check("Mawungira honesty note stays available", playable.includes("studiedSongByLibraryId(songId)?.honesty"));
+check("Credits & Study Notes stays for built-in songs", playable.includes("Credits & Study Notes") && playable.includes("SONG_STUDY_NOTES[songId]"));
 check("v5.6 README describes mbira dzavadzimu focus", readme.includes("mbira dzavadzimu") && readme.includes("other mbira types"));
 check("README does not say other mbira types are not mbiras", !/aren.?t mbiras|are not mbiras/i.test(readme));
 

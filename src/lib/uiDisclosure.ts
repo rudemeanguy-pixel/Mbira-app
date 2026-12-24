@@ -1,11 +1,6 @@
 /** Summary-line helpers for the collapsed extra-control triangles. */
 
 export const CROSS_TUNING_PRESET_COUNT = 13;
-export const GROOVE_LOCK_LABEL = "Locked · doesn't match this groove";
-
-export function studiedSongOwnsGroove(songId: string): boolean {
-  return songId === "mawungira_enharira";
-}
 
 export type GuitarDisclosureInput = {
   available: boolean;
@@ -38,10 +33,8 @@ export function guitarDisclosureStatus(input: GuitarDisclosureInput): GuitarDisc
 
 export function crossTuningDisclosureBadge(
   harmonicallyLocked: boolean,
-  presetCount = CROSS_TUNING_PRESET_COUNT,
-  songId?: string
+  presetCount = CROSS_TUNING_PRESET_COUNT
 ): string {
-  if (songId && studiedSongOwnsGroove(songId)) return GROOVE_LOCK_LABEL;
   const lock = harmonicallyLocked ? "12-chord lock" : "Auto-aligned pitches";
   return `${lock} · ${presetCount} pairings`;
 }
