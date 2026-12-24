@@ -1158,11 +1158,11 @@ type InstrumentVoice =
   | "synth"
   | "steelpan";
 
-/** Fresh startup and Factory Reset: acoustic mbira with no bottle-cap buzzer. */
-const DEFAULT_MBIRA_VOICE: InstrumentVoice = "mbira_clean";
-const DEFAULT_MBIRA_BUZZ_ON = false;
-/** Fresh startup and Factory Reset: Mbavarira (Mavembe) on one classic mbira. */
-const DEFAULT_MBIRA_SONG: SongId = "mbavarira";
+/** Fresh startup and Factory Reset: Mbira (With Buzzer), with the machachara buzz on. */
+const DEFAULT_MBIRA_VOICE: InstrumentVoice = "real_mbira";
+const DEFAULT_MBIRA_BUZZ_ON = true;
+/** Fresh startup and Factory Reset: Nhemamusasa 3 (Exact) on Gandanga A, with M1–M4 linked. */
+const DEFAULT_MBIRA_SONG: SongId = "nhemamusasa3";
 const DEFAULT_MBIRA_TUNING = "gandanga";
 const DEFAULT_MBIRA_ROOT = "A";
 
@@ -1757,14 +1757,14 @@ interface ExtraMbiraCfg {
   voice: InstrumentVoice;
 }
 const EXTRA_DEFAULTS: Record<ExtraSlot, ExtraMbiraCfg> = {
-  5: { added: false, vol: 75, tuningId: "nyamaropa", root: "G", reg: 1, song: DEFAULT_MBIRA_SONG, linked: true, part: "high_counter", voice: DEFAULT_MBIRA_VOICE },
-  6: { added: false, vol: 72, tuningId: "dongonda", root: "G", reg: -1, song: DEFAULT_MBIRA_SONG, linked: true, part: "bass_interlock", voice: DEFAULT_MBIRA_VOICE },
+  5: { added: false, vol: 75, tuningId: "nyamaropa", root: "G", reg: 1, song: DEFAULT_MBIRA_SONG, linked: true, part: "high_counter", voice: "mbira_clean" },
+  6: { added: false, vol: 72, tuningId: "dongonda", root: "G", reg: -1, song: DEFAULT_MBIRA_SONG, linked: true, part: "bass_interlock", voice: "mbira_clean" },
   // M7-M10: off by default. They double existing core parts (kushaura, kutsinhira, duriro, dongonda)
   // in Mbira 1's own tuning, so adding them keeps the core instead of adding more high or bass lines.
-  7: { added: false, vol: 70, tuningId: "gandanga", root: "A", reg: 0, song: DEFAULT_MBIRA_SONG, linked: true, part: "kushaura", voice: DEFAULT_MBIRA_VOICE },
-  8: { added: false, vol: 70, tuningId: "gandanga", root: "A", reg: 0, song: DEFAULT_MBIRA_SONG, linked: true, part: "kutsinhira", voice: DEFAULT_MBIRA_VOICE },
-  9: { added: false, vol: 68, tuningId: "gandanga", root: "A", reg: 0, song: DEFAULT_MBIRA_SONG, linked: true, part: "duriro", voice: DEFAULT_MBIRA_VOICE },
-  10: { added: false, vol: 66, tuningId: "gandanga", root: "A", reg: 0, song: DEFAULT_MBIRA_SONG, linked: true, part: "dongonda", voice: DEFAULT_MBIRA_VOICE },
+  7: { added: false, vol: 70, tuningId: "gandanga", root: "A", reg: 0, song: DEFAULT_MBIRA_SONG, linked: true, part: "kushaura", voice: "mbira_clean" },
+  8: { added: false, vol: 70, tuningId: "gandanga", root: "A", reg: 0, song: DEFAULT_MBIRA_SONG, linked: true, part: "kutsinhira", voice: "mbira_clean" },
+  9: { added: false, vol: 68, tuningId: "gandanga", root: "A", reg: 0, song: DEFAULT_MBIRA_SONG, linked: true, part: "duriro", voice: "mbira_clean" },
+  10: { added: false, vol: 66, tuningId: "gandanga", root: "A", reg: 0, song: DEFAULT_MBIRA_SONG, linked: true, part: "dongonda", voice: "mbira_clean" },
 };
 /** Timing offset / detune of an extra board. M5/M6 keep their previous values; M7-M10 follow the part they double. */
 const extraOffsetSteps = (n: ExtraSlot, song: SongId, part: OrchestraPart): number =>
@@ -2842,22 +2842,23 @@ const MBIRA_FACTORY: PlayableMbiraPersisted = {
     part3: "duriro",
     part4: "dongonda",
     phraseFilter: 0,
-    lessonStage: "chords",
+    lessonStage: "both",
     appMode: "teacher",
     dualBoards: false,
     kushauraVol: 100,
-    kutsinhiraVol: 0,
-    hoshoVol: 70,
+    kutsinhiraVol: 60,
+    hoshoVol: 0,
     soloVol: 300,
-    m3Added: false,
-    m4Added: false,
+    m3Added: true,
+    m4Added: true,
     m3Vol: 80,
     m4Vol: 75,
     reg3: 0,
     reg4: 0,
     voice1: DEFAULT_MBIRA_VOICE,
     voice2: DEFAULT_MBIRA_VOICE,
-    voice3: DEFAULT_MBIRA_VOICE,
+    // William's mix omitted slot 3 voice, so Duriro stays Mbira (No Buzzer) until he confirms.
+    voice3: "mbira_clean" as InstrumentVoice,
     voice4: DEFAULT_MBIRA_VOICE,
     extras: cloneExtras(EXTRA_DEFAULTS),
     pans: { ...DEFAULT_PANS },
@@ -3272,8 +3273,8 @@ export default function App({ sharedPayload }: { sharedPayload?: string | null }
   };
   const guitarAvailRef = useRef<boolean>(false);
   const guitarAvailInputRef = useRef<GuitarAvailabilityInput>({
-    songId: "mbavarira",
-    song2Id: "mbavarira",
+    songId: DEFAULT_MBIRA_SONG,
+    song2Id: DEFAULT_MBIRA_SONG,
     linkSong2: true,
     phraseFilter: 0,
     chordsStage: false,
@@ -3475,8 +3476,8 @@ export default function App({ sharedPayload }: { sharedPayload?: string | null }
   // Live orchestra config. Kept in a ref so mixer changes can rebuild the loop synchronously
   // inside the tap gesture (before React re-renders) and resume at the same loop position.
   const orchRef = useRef({
-    m3Added: false,
-    m4Added: false,
+    m3Added: true,
+    m4Added: true,
     m3Vol: 80,
     m4Vol: 75,
     t3: tuning3,
@@ -3491,7 +3492,7 @@ export default function App({ sharedPayload }: { sharedPayload?: string | null }
     link4: true,
     p3: "duriro" as OrchestraPart,
     p4: "dongonda" as OrchestraPart,
-    v3: DEFAULT_MBIRA_VOICE,
+    v3: "mbira_clean" as InstrumentVoice,
     v4: DEFAULT_MBIRA_VOICE,
   });
   orchRef.current = {
@@ -3783,14 +3784,14 @@ export default function App({ sharedPayload }: { sharedPayload?: string | null }
     setLinkSong2(true);
     setPartMode("kushaura");
     setPhraseFilter(0);
-    setLessonStage("chords");
+    setLessonStage("both");
     setLessonStepIdx(0);
     setDemoBpm(105);
     setLoudness("max");
     setSoloVol(300);
     setKushauraVol(100);
-    setKutsinhiraVol(0);
-    setHoshoVol(70);
+    setKutsinhiraVol(60);
+    setHoshoVol(0);
     setHoshoPattern(DEFAULT_HOSHO_PATTERN);
     hoshoPatternRef.current = DEFAULT_HOSHO_PATTERN;
     clearGuitarSettings();
@@ -3802,8 +3803,8 @@ export default function App({ sharedPayload }: { sharedPayload?: string | null }
     setHoshoBuzzOn(true);
     hoshoBuzzOnRef.current = true;
     hoshoCacheRef.current = {};
-    setM3Added(false);
-    setM4Added(false);
+    setM3Added(true);
+    setM4Added(true);
     setM3Vol(80);
     setM4Vol(75);
     setTuning3Id(DEFAULT_MBIRA_TUNING);
@@ -3821,15 +3822,17 @@ export default function App({ sharedPayload }: { sharedPayload?: string | null }
     parts12Ref.current = { p1: "kushaura", p2: "kutsinhira" };
     setPart3("duriro");
     setPart4("dongonda");
-    setVoice3(DEFAULT_MBIRA_VOICE);
+    setVoice3("mbira_clean" as InstrumentVoice);
     setVoice4(DEFAULT_MBIRA_VOICE);
     setFocusMbira(1);
     orchRef.current = {
       ...orchRef.current,
-      m3Added: false,
-      m4Added: false,
+      m3Added: true,
+      m4Added: true,
       m3Vol: 80,
       m4Vol: 75,
+      v3: "mbira_clean" as InstrumentVoice,
+      v4: DEFAULT_MBIRA_VOICE,
     };
     {
       const resetExtras: Record<ExtraSlot, ExtraMbiraCfg> = cloneExtras(EXTRA_DEFAULTS);
