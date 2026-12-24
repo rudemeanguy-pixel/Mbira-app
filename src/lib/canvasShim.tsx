@@ -124,13 +124,13 @@ export function Page({
       style={{
         maxWidth,
         margin: "0 auto",
-        padding: "8px 12px 28px",
+        padding: "6px 10px 22px",
         color: theme.text.primary,
         fontFamily: theme.font.family,
       }}
     >
-      <header style={{ marginBottom: 12 }}>
-        <h1 style={{ margin: 0, fontSize: 22, lineHeight: 1.25, fontWeight: 800 }}>{title}</h1>
+      <header style={{ marginBottom: 8 }}>
+        <h1 style={{ margin: 0, fontSize: 20, lineHeight: 1.25, fontWeight: 800 }}>{title}</h1>
         {summary ? (
           <p style={{ margin: "6px 0 0", color: theme.text.secondary, fontSize: 13, lineHeight: 1.45 }}>{summary}</p>
         ) : null}
@@ -156,7 +156,7 @@ export function Section({
 }) {
   const theme = useGrokTheme();
   return (
-    <section style={{ marginTop: 18 }}>
+    <section style={{ marginTop: 10 }}>
       {(heading || actions) && (
         <div style={{ display: "flex", alignItems: "baseline", justifyContent: "space-between", gap: 10, marginBottom: 8 }}>
           {heading ? <h2 style={{ margin: 0, fontSize: 16, fontWeight: 800 }}>{heading}</h2> : <span />}

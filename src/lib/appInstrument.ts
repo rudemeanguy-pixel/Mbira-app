@@ -1,6 +1,7 @@
 /**
- * v5.6 is Mbira-only. Old bookmarks and saved instrument ids for Njari, Matepe,
- * Nyunga Nyunga, Ngoni, and Electric Mbira open Playable Mbira instead of a blank page.
+ * v5.6 focuses on mbira dzavadzimu. Old bookmarks and saved ids for the other
+ * mbira types (Njari, Matepe, Nyunga Nyunga) and for Ngoni and Electric Mbira
+ * open Playable Mbira instead of a blank page.
  */
 
 export const APP_INSTRUMENT_ID = "mbira" as const;

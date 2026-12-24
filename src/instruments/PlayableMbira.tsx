@@ -39,6 +39,7 @@ import {
   type StudiedSongStore,
 } from "../audio/studiedSongs";
 import { StudiedSongBox } from "../components/StudiedSongBox";
+import { DisclosureTriangle } from "../components/DisclosureTriangle";
 import { ShareMixPanel } from "../components/ShareMixPanel";
 import { OrchestraRootControl } from "../components/OrchestraRootControl";
 import { isOrchestraRoot, semitoneDelta, transposeRoot } from "../lib/orchestraRoot";
@@ -73,6 +74,11 @@ import {
 } from "../audio/guitarParts";
 import { createSampleYielder, runLoopGenSliced, runLoopGenSync, type LoopGen } from "../audio/loopRenderSlice";
 import { MidiKeyboardPanel } from "../components/MidiKeyboardPanel";
+import {
+  crossTuningDisclosureBadge,
+  guitarDisclosureStatus,
+  hoshoPatternDisclosureBadge,
+} from "../lib/uiDisclosure";
 import { concertNearestMidi } from "../lib/midiEngine";
 import { useMbiraMidi } from "../lib/useMbiraMidi";
 import {
@@ -4658,6 +4664,14 @@ export default function App({ sharedPayload }: { sharedPayload?: string | null }
   };
   guitarAvailInputRef.current = guitarAvailabilityInput;
   const guitarAvailabilityNow = guitarAvailability(guitarAvailabilityInput);
+  const guitarDisclosureNow = guitarDisclosureStatus({
+    available: guitarAvailabilityNow.available,
+    reason: guitarAvailabilityNow.reason,
+    electricOn: guitarElectricOn,
+    electricVol: guitarElectricVol,
+    acousticOn: guitarAcousticOn,
+    acousticVol: guitarAcousticVol,
+  });
   guitarAvailRef.current = guitarAvailabilityNow.available;
   guitarPitchRef.current = (degree: number, octave: number) =>
     computeFrequency(tuning, rootPitch, degree, octave, traditionalCents).freq;
@@ -9021,16 +9035,13 @@ export default function App({ sharedPayload }: { sharedPayload?: string | null }
             );
           })}
           {/* Stereo placement for every added mbira (M1–M6) */}
+          <DisclosureTriangle testId="stereo-pan" title="Stereo pan" hint="core and bass stay near centre">
           <div
             style={{
-              gridColumn: "1 / -1",
               display: "grid",
               gridTemplateColumns: "repeat(auto-fit, minmax(150px, 1fr))",
               gap: 8,
-              padding: "6px 8px",
-              borderRadius: 8,
-              background: theme.bg.subtle,
-              border: `1px solid ${theme.border.subtle}`,
+              padding: "2px 0 0",
             }}
           >
             <span style={{ gridColumn: "1 / -1", fontSize: 11, fontWeight: 800, color: theme.text.primary }}>
@@ -9078,6 +9089,7 @@ export default function App({ sharedPayload }: { sharedPayload?: string | null }
               </label>
             ))}
           </div>
+          </DisclosureTriangle>
           <div style={{ display: "flex", flexDirection: "column", gap: 4, gridColumn: "1 / -1" }}>
             <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", fontSize: 12, fontWeight: 700, gap: 6 }}>
               <span style={{ color: "#10B981" }}>Hosho · 6/8 Shaker</span>
@@ -9130,7 +9142,14 @@ export default function App({ sharedPayload }: { sharedPayload?: string | null }
               onChange={(next) => applyMixerUpdate(kushauraVol, kutsinhiraVol, next)}
               accentColor="#10B981"
             />
-            <HoshoPatternSelector value={hoshoPattern} onChange={selectHoshoPattern} />
+            <DisclosureTriangle
+              testId="hosho-patterns"
+              title="Hosho patterns"
+              badge={hoshoPatternDisclosureBadge(hoshoPatternById(hoshoPattern).label, hoshoPattern)}
+              activeDot={hoshoPattern !== DEFAULT_HOSHO_PATTERN}
+            >
+              <HoshoPatternSelector value={hoshoPattern} onChange={selectHoshoPattern} />
+            </DisclosureTriangle>
             <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", fontSize: 12, fontWeight: 700, gap: 6, marginTop: 4 }}>
               <span style={{ color: "#F59E0B" }}>Shaker Buzz</span>
               <button
@@ -9168,23 +9187,24 @@ export default function App({ sharedPayload }: { sharedPayload?: string | null }
             </div>
           </div>
           {/* Chimurenga guitars (v5.3 candidate): original parts for Karigamombe, off by default */}
+          <DisclosureTriangle
+            testId="guitars"
+            title="Guitars"
+            badge={guitarDisclosureNow.badge}
+            activeDot={guitarDisclosureNow.active}
+            hint="Sungura / electric lead and acoustic"
+          >
           <div
             data-guitar-station="true"
             data-guitar-locked={guitarAvailabilityNow.available ? "0" : "1"}
             style={{
-              gridColumn: "1 / -1",
               display: "grid",
               gridTemplateColumns: "repeat(auto-fit, minmax(175px, 1fr))",
               gap: 8,
-              marginTop: 4,
-              padding: "8px 10px",
-              borderRadius: 8,
-              background: theme.bg.subtle,
-              border: "1px solid " + theme.border.subtle,
             }}
           >
             <div style={{ gridColumn: "1 / -1", fontSize: 11, fontWeight: 800, color: theme.text.primary }}>
-              Guitars · chimurenga electric and Tuku-style acoustic (Karigamombe)
+              Chimurenga electric and Tuku-style acoustic (Karigamombe)
             </div>
             {!guitarAvailabilityNow.available && (
               <div data-guitar-unavailable="true" data-guitar-lock-label="true" style={{ gridColumn: "1 / -1", fontSize: 11, fontWeight: 800, color: theme.text.secondary }}>
@@ -9314,6 +9334,13 @@ export default function App({ sharedPayload }: { sharedPayload?: string | null }
               Chimurenga electric: two original guitars (right palm-muted ostinato, left answering line), written for Karigamombe. Acoustic: Tuku style. Guitar sounds: FreePats (CC0).
             </div>
           </div>
+          </DisclosureTriangle>
+          <DisclosureTriangle
+            testId="studied-song"
+            title="Studied song"
+            hint="Mawungira Enharira (2007)"
+            activeDot={studiedPlaying}
+          >
           <StudiedSongBox
             theme={theme}
             song={studiedSongById(studiedSongId) ?? MAWUNGIRA_ENHARIRA}
@@ -9334,6 +9361,7 @@ export default function App({ sharedPayload }: { sharedPayload?: string | null }
             }}
             onStop={stopStudiedSong}
           />
+          </DisclosureTriangle>
           {/* Variations tab: flavors of the selected song, locked to its 48-pulse chord core */}
           <div
             role="tabpanel"
@@ -9341,68 +9369,27 @@ export default function App({ sharedPayload }: { sharedPayload?: string | null }
             style={{
               gridColumn: "1 / -1",
               display: "flex",
-              flexDirection: "column",
+              flexWrap: "wrap",
+              alignItems: "flex-start",
               gap: 8,
-              padding: "8px 12px",
-              marginTop: 4,
-              borderRadius: 10,
-              background: theme.bg.subtle,
-              border: `1px solid ${variation.highLines ? "#F59E0B" : theme.border.subtle}`,
             }}
           >
-            <div style={{ display: "flex", flexWrap: "wrap", alignItems: "center", justifyContent: "space-between", gap: 8 }}>
-              <button
-                type="button"
-                role="tab"
-                aria-selected={variationOpen}
-                onClick={() => setVariationOpen((o) => !o)}
-                aria-expanded={variationOpen}
-                style={{
-                  padding: "8px 12px",
-                  minHeight: 44,
-                  minWidth: 168,
-                  borderRadius: 8,
-                  border: `1px solid ${theme.border.strong}`,
-                  background: theme.bg.elevated,
-                  color: theme.text.primary,
-                  fontSize: 13,
-                  fontWeight: 800,
-                  cursor: "pointer",
-                }}
-              >
-                {variationOpen ? "▾" : "▸"} Variations
-                {variationIsNeutral(variation)
-                  ? " · Core"
+            <DisclosureTriangle
+              testId="variations"
+              title="Variations"
+              badge={
+                variationIsNeutral(variation)
+                  ? "Core"
                   : variation.highLines
-                    ? " · High Lines"
-                    : " · " + (VARIATION_STYLE_OPTIONS.find((o) => o.value === variation.style)?.label ?? "")}
-              </button>
-              <button
-                type="button"
-                onClick={toggleHighLines}
-                aria-pressed={variation.highLines}
-                aria-label={variation.highLines ? "High Lines on. Tap to turn High Lines off" : "Activate High Lines"}
-                style={{
-                  flex: "0 0 160px",
-                  width: 160,
-                  minHeight: 44,
-                  minWidth: 160,
-                  maxWidth: 160,
-                  padding: "10px 16px",
-                  boxSizing: "border-box",
-                  borderRadius: 10,
-                  border: variation.highLines ? "2px solid #F59E0B" : `1px solid ${theme.border.strong}`,
-                  background: variation.highLines ? "#B45309" : theme.bg.elevated,
-                  color: variation.highLines ? "#FFFFFF" : theme.text.primary,
-                  fontSize: 15,
-                  fontWeight: 800,
-                  letterSpacing: "0.01em",
-                  cursor: "pointer",
-                  boxShadow: variation.highLines ? "0 2px 8px rgba(180, 83, 9, 0.35)" : "none",
-                }}
-              >
-                High Lines
-              </button>
+                    ? "High Lines"
+                    : VARIATION_STYLE_OPTIONS.find((o) => o.value === variation.style)?.label ?? ""
+              }
+              activeDot={!variationIsNeutral(variation) || variation.highLines}
+              open={variationOpen}
+              onOpenChange={setVariationOpen}
+              style={{ flex: "1 1 240px" }}
+            >
+              <div style={{ display: "flex", flexDirection: "column", gap: 8 }}>
               <span
                 style={{
                   fontSize: 12,
@@ -9427,9 +9414,6 @@ export default function App({ sharedPayload }: { sharedPayload?: string | null }
                   return "Cycle " + (c + 1) + " · " + labels[c] + (extra.length > 0 ? " + " + extra.join(" + ") : "");
                 })()}
               </span>
-            </div>
-            {variationOpen && (
-              <div style={{ display: "flex", flexDirection: "column", gap: 8 }}>
                 <div style={{ fontSize: 11, color: theme.text.secondary }}>
                   Every variation stays on {SONG_LIST.find((x) => x.id === songId)?.label ?? "the song"}&apos;s 48-pulse chord core: substitutions only use notes the song plays on the same pulse or tones of the chord sounding there. High Lines latches the song&apos;s upper-register / singing line across the active boards.
                 </div>
@@ -9556,20 +9540,55 @@ export default function App({ sharedPayload }: { sharedPayload?: string | null }
                   </button>
                 </div>
               </div>
-            )}
+            </DisclosureTriangle>
+              <button
+                type="button"
+                onClick={toggleHighLines}
+                aria-pressed={variation.highLines}
+                aria-label={variation.highLines ? "High Lines on. Tap to turn High Lines off" : "Activate High Lines"}
+                style={{
+                  flex: "0 0 160px",
+                  width: 160,
+                  minHeight: 44,
+                  minWidth: 160,
+                  maxWidth: 160,
+                  padding: "10px 16px",
+                  boxSizing: "border-box",
+                  borderRadius: 10,
+                  border: variation.highLines ? "2px solid #F59E0B" : `1px solid ${theme.border.strong}`,
+                  background: variation.highLines ? "#B45309" : theme.bg.elevated,
+                  color: variation.highLines ? "#FFFFFF" : theme.text.primary,
+                  fontSize: 15,
+                  fontWeight: 800,
+                  letterSpacing: "0.01em",
+                  cursor: "pointer",
+                  boxShadow: variation.highLines ? "0 2px 8px rgba(180, 83, 9, 0.35)" : "none",
+                }}
+              >
+                High Lines
+              </button>
           </div>
           {/* Dedicated Cross-Tuning Mixer Station: Live Ensemble Strip + Documented Song Pairings */}
+          <DisclosureTriangle
+            testId="cross-tuning"
+            title="Cross-Tuning"
+            badge={crossTuningDisclosureBadge(
+              songsHarmonicallyMatch(
+                songId,
+                tuning,
+                rootPitch,
+                linkSong2 ? songId : song2Id,
+                tuning2,
+                rootPitch2
+              )
+            )}
+            hint="pairing presets"
+          >
           <div
             style={{
-              gridColumn: "1 / -1",
               display: "flex",
               flexDirection: "column",
               gap: 8,
-              padding: "10px 12px",
-              marginTop: 4,
-              borderRadius: 10,
-              background: theme.bg.subtle,
-              border: `1px solid ${theme.border.strong}`,
             }}
           >
             <div
@@ -10019,6 +10038,7 @@ export default function App({ sharedPayload }: { sharedPayload?: string | null }
               in true 12-chord harmonic lock.
             </span>
           </div>
+          </DisclosureTriangle>
         </div>
 
         <div
@@ -10152,11 +10172,19 @@ export default function App({ sharedPayload }: { sharedPayload?: string | null }
             >
               {hoshoOn ? "Hosho 6/8 On" : "Hosho 6/8"}
             </button>
-            <HoshoPatternSelector
-              value={hoshoPattern}
-              onChange={selectHoshoPattern}
-              compact
-            />
+            <DisclosureTriangle
+              testId="hosho-patterns-songbar"
+              title="Hosho patterns"
+              badge={hoshoPatternDisclosureBadge(hoshoPatternById(hoshoPattern).label, hoshoPattern)}
+              activeDot={hoshoPattern !== DEFAULT_HOSHO_PATTERN}
+              style={{ flex: "1 1 180px", minWidth: 160 }}
+            >
+              <HoshoPatternSelector
+                value={hoshoPattern}
+                onChange={selectHoshoPattern}
+                compact
+              />
+            </DisclosureTriangle>
             <button
               type="button"
               role="switch"
@@ -10234,12 +10262,19 @@ export default function App({ sharedPayload }: { sharedPayload?: string | null }
               </button>
             </div>
           </div>
+          {(SONG_STUDY_NOTES[songId] || studiedSongByLibraryId(songId)) && (
+            <DisclosureTriangle
+              testId="study-notes"
+              title="Study notes & credits"
+              hint={SONG_LIST.find((x) => x.id === songId)?.label ?? songId}
+              style={{ flex: "1 1 100%" }}
+            >
           {SONG_STUDY_NOTES[songId] && (
             <div
               style={{
                 fontSize: 11,
                 color: theme.text.secondary,
-                margin: "-4px 0 10px 2px",
+                margin: "0 0 8px 2px",
                 lineHeight: 1.4,
               }}
             >
@@ -10255,7 +10290,7 @@ export default function App({ sharedPayload }: { sharedPayload?: string | null }
               style={{
                 fontSize: 11,
                 color: theme.text.secondary,
-                margin: "-4px 0 10px 2px",
+                margin: "0 0 4px 2px",
                 lineHeight: 1.4,
               }}
             >
@@ -10270,6 +10305,8 @@ export default function App({ sharedPayload }: { sharedPayload?: string | null }
                 {studiedSongByLibraryId(songId)?.credit.linkLabel}
               </a>
             </div>
+          )}
+            </DisclosureTriangle>
           )}
           <div style={{ display: "inline-flex", alignItems: "center", gap: 6 }}>
             <button
@@ -10519,7 +10556,7 @@ export default function App({ sharedPayload }: { sharedPayload?: string | null }
         )}
       </Section>
 
-      <Section heading="Tuning & Settings" caption={tuning.note}>
+      <DisclosureTriangle testId="tuning-settings" title="Tuning & Settings" hint={tuning.note}>
         <div
           style={{
             display: "grid",
@@ -10596,7 +10633,7 @@ export default function App({ sharedPayload }: { sharedPayload?: string | null }
         <Text>
           On desktop, use Q/W, A/S/D, and J/K/L/; in 9-key mode (or 1–7, Q–T/A–S, Y–P/H–K in 22-key mode). On mobile, tap multiple tines at once with both thumbs.
         </Text>
-      </Section>
+      </DisclosureTriangle>
       </div>
     </Page>
   );

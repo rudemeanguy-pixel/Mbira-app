@@ -4,7 +4,7 @@
 
 A standalone Vite + React + TypeScript app for playable Shona Mbira dzaVadzimu, with hosho, harmony-locked Karigamombe guitars, an installable PWA, GitHub Pages hosting, and versioned Android APK releases.
 
-**v5.6.0** is Mbira-only. Njari, Matepe, Nyunga Nyunga, Ngoni, and Electric Mbira are not in this build. Live **v5.4.0** and earlier versioned builds remain available with all six instruments.
+**v5.6.0** focuses solely on **mbira dzavadzimu**. Nyunga Nyunga, Njari, and Matepe are other mbira types; Ngoni and Electric Mbira also belong to the wider suite. Those instruments stay available in live **v5.4.0** and earlier versioned builds.
 
 ## Instrument
 
