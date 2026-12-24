@@ -37,7 +37,7 @@ const NOTE_NAMES = ["C", "C#", "D", "Eb", "E", "F", "F#", "G", "G#", "A", "Bb", 
 
 const COMPACT_LOWER_LEFT = ["B7", "B6", "B5", "B4", "B3", "B2", "B1"] as const;
 const COMPACT_UPPER_LEFT = ["L7", "L6", "L5", "L4", "L3", "L2", "L1"] as const;
-const COMPACT_RIGHT = ["R1", "R2", "R3", "R4", "R5", "R6", "R7", "R8"] as const;
+const COMPACT_RIGHT = ["R1", "R2", "R3", "R4", "R5", "R6", "R7", "R8", "R9", "R10"] as const;
 
 const COMPUTER_KEY_TO_MIDI: Record<string, number> = {
   a: 48,
@@ -172,9 +172,10 @@ export function isBlackMidiKey(note: number): boolean {
 }
 
 /**
- * 22/23 consecutive keys from C3, in manual order:
+ * 22–25 consecutive keys from C3, in manual order:
  * lower-left (outer to center), upper-left (outer to center), right (center to outer).
- * The extra low bass key B2x is the 23rd key (MIDI 70) when that tine is on the board.
+ * R9 and R10 follow R8 when those high nhetete tines are on the board.
+ * The extra low bass key B2x is appended after the right manual when that tine is on.
  */
 export function compactIdsForTines(tines: readonly MappableTine[], includeExtraBass: boolean): string[] {
   const present = new Set(tines.map((tine) => tine.id));

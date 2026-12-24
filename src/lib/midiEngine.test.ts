@@ -182,6 +182,7 @@ test("pitch match follows Gandanga, Nyamaropa, Dambatsoko, Mavembe, and Dongonda
   assert.equal(pitch("gandanga", "A", 69, true), "L6");
   assert.equal(pitch("gandanga", "A", 0, true), "B1");
   assert.equal(pitch("gandanga", "A", 127, true), "R8");
+  assert.equal(pitch("nyamaropa", "G", 127), "R8");
   // Mavembe uses the Gandanga interval frame.
   assert.equal(pitch("gandanga", "A", 60, true), "R1");
 
@@ -226,6 +227,40 @@ test("22-key compact mapping starts at C3 and reaches every manual", () => {
   assert.equal(mapCompactNote(48, ids23), "B7");
   assert.equal(mapMidiToTine(70, tinesFor("gandanga", "A", false, true), "compact", ids23)?.id, "B2x");
   assert.equal(mapMidiToTine(71, tinesFor("gandanga", "A", false, true), "compact", ids23), null);
+});
+
+test("24-key compact mapping adds R9 and R10 after R8", () => {
+  const keys24 = [
+    ...KEYS_22,
+    { id: "R9", manual: "right" as const, degree: 0, octave: 3 },
+    { id: "R10", manual: "right" as const, degree: 1, octave: 3 },
+  ];
+  const raw = keys24.map((spec) => ({
+    id: spec.id,
+    manual: spec.manual,
+    midi: concertNearestMidi({
+      rootMidi: ROOT.G,
+      octaveOffset: 0,
+      cents: TUNINGS.nyamaropa.cents,
+      etSemitones: TUNINGS.nyamaropa.etSemitones,
+      degree: spec.degree,
+      octave: spec.octave,
+      useTraditionalCents: false,
+    }),
+  }));
+  const ids24 = compactIdsForTines(raw, false);
+  assert.equal(ids24.length, 24);
+  assert.deepEqual(ids24.slice(14), ["R1", "R2", "R3", "R4", "R5", "R6", "R7", "R8", "R9", "R10"]);
+  assert.equal(mapCompactNote(69, ids24), "R8");
+  assert.equal(mapCompactNote(70, ids24), "R9");
+  assert.equal(mapCompactNote(71, ids24), "R10");
+  const r9 = raw.find((tine) => tine.id === "R9")!;
+  const r2 = raw.find((tine) => tine.id === "R2")!;
+  const r10 = raw.find((tine) => tine.id === "R10")!;
+  const r3 = raw.find((tine) => tine.id === "R3")!;
+  assert.equal(r9.midi, r2.midi + 12);
+  assert.equal(r10.midi, r3.midi + 12);
+  assert.equal(mapPitchMatch(127, raw)?.id, "R10");
 });
 
 test("velocity scales pluck intensity and zero stays silent", () => {

@@ -189,7 +189,7 @@ export function MidiKeyboardPanel({
       <div style={{ display: "flex", flexWrap: "wrap", gap: 8, alignItems: "center", minHeight: 32 }}>
         <span style={{ fontSize: 11, fontWeight: 700, color: theme.text.secondary }}>Mapping</span>
         {modeButton("pitch", "Pitch Match")}
-        {modeButton("compact", "22-Key Compact MIDI")}
+        {modeButton("compact", "Compact MIDI")}
         <span style={{ fontSize: 11, fontWeight: 700, color: theme.text.secondary, marginLeft: 4 }}>MIDI Out</span>
         <button
           type="button"
@@ -263,7 +263,7 @@ export function MidiKeyboardPanel({
             ? "Select an output to send Note On and Note Off when a tine or the sequencer plays."
             : midiOut
               ? "MIDI Out sends the tine's pitch when you play or when the lead pattern steps."
-              : "Pitch Match follows the tuning. 22-Key Compact MIDI starts at C3 and walks lower-left, upper-left, then right."}
+              : "Pitch Match follows the tuning. Compact MIDI starts at C3 and walks lower-left, upper-left, then right, including R9/R10 when those tines are on the board."}
       </div>
 
       <div

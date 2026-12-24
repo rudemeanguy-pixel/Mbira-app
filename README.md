@@ -10,7 +10,7 @@ A standalone Vite + React + TypeScript app for playable Shona Mbira dzaVadzimu, 
 
 | Hash | Instrument |
 | --- | --- |
-| `#mbira` | Playable Mbira dzaVadzimu — 23 songs, Nhemamusasa 3, Cross-Tuning Mixer Station, latched Variations tab with High Lines. Fresh startup and Factory Reset open **Nhemamusasa 3 (Exact)** on Gandanga A with M1–M4 active; **Mbavarira**, **Mbira (No Buzzer)**, extra boards, and the other songs stay selectable. |
+| `#mbira` | Playable Mbira dzaVadzimu — 23 songs, Nhemamusasa 3, Cross-Tuning Mixer Station, latched Variations tab with High Lines. Fresh startup and Factory Reset open **Nhemamusasa 3 (Exact)** on Gandanga A with M1–M4 active on the **22-key** board; **23-key** (adds `R9`) and **24-key** (adds `R9` and `R10`) stay selectable. **Mbavarira**, **Mbira (No Buzzer)**, extra boards, and the other songs stay selectable. |
 
 Old bookmarks such as `#njari`, `#matepe`, `#nyunga-nyunga`, `#ngoni`, and `#electric-mbira` open Playable Mbira.
 
@@ -20,7 +20,9 @@ The top bar has the **v5.6** badge and a persistent **Pitch** control: **432** /
 
 The Teacher & Mixing Station caption has a clickable **Root** button. Changing the root transposes M1–M10 together and updates the note/frequency readout without restarting a running loop.
 
-Playable Mbira keeps **Share Mix** and **MIDI** side by side in the main controls bar. **Share Mix** copies a link to the live song, tuning, six mbira slots, hosho, groove, and reference pitch; opening that link loads the mix and shows a banner. **MIDI** opens a **MIDI Keyboard** panel: Connect MIDI, input and output selectors, **Pitch Match** (closest tine for the current tuning and root) or **22-Key Compact MIDI** (22 or 23 keys from C3 across the lower-left, upper-left, and right manuals), MIDI Out, a live note readout, and an on-screen C3–C5 keyboard. Web MIDI is requested only from that Connect button. Browsers without it, including iOS Safari, keep the on-screen keyboard and do not crash. MIDI settings are session-only, so a reload still restores the saved song and mix.
+Playable Mbira keeps **Share Mix** and **MIDI** side by side in the main controls bar. **Share Mix** copies a link to the live song, tuning, six mbira slots, hosho, groove, and reference pitch; opening that link loads the mix and shows a banner. Existing `?mix=` links omit a key-count field and still open the **22-key** board, so their sound stays the same: every built-in song uses only `L1–L7`, `B1–B7`, and `R1–R8`. **MIDI** opens a **MIDI Keyboard** panel: Connect MIDI, input and output selectors, **Pitch Match** (closest tine for the current tuning and root) or **Compact MIDI** (22–25 keys from C3 across the lower-left, upper-left, and right manuals, including `R9`/`R10` and optional `B2x` when those tines are on the board), MIDI Out, a live note readout, and an on-screen C3–C5 keyboard. Web MIDI is requested only from that Connect button. Browsers without it, including iOS Safari, keep the on-screen keyboard and do not crash. MIDI settings are session-only, so a reload still restores the saved song and mix.
+
+`R9` is the exact octave above `R2`, and `R10` is the exact octave above `R3`, using the same cents and equal-temperament math as every other tine. High-nhetete layout credit: Mugove wekwa Chigwedere / Gwenyambira (mwana) wa Chigwedere, *Zimbabwe Mbira* (Dr. P. Chigwedere). Cosmas Magaya’s traditional 23-key mbira ends at `R9` ([Mahororo Kushaura 3](https://www.youtube.com/watch?v=coNnSWdusiY), 09:54–10:45).
 
 ## Live web app
 
