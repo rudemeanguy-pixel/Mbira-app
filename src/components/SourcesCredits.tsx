@@ -300,7 +300,7 @@ function AboutSourcesDialog({ open, onClose }: { open: boolean; onClose: () => v
             ×
           </button>
         </div>
-        <p
+        <div
           data-testid="about-dedication"
           style={{
             margin: "0 0 12px",
@@ -309,21 +309,12 @@ function AboutSourcesDialog({ open, onClose }: { open: boolean; onClose: () => v
             background: theme.bg.subtle,
             borderRadius: 8,
             fontSize: 13.5,
-            lineHeight: 1.5,
-            fontStyle: "italic",
+            lineHeight: 1.55,
             color: theme.text.primary,
           }}
         >
-          Special thanks to all the musicians who provided source material, the people of Zimbabwe, Mbira dzeNharira, Andy Fowler and Mbira Magic (
-          <ExtLink href={SOURCE_URLS.mbiraOnline} color={theme.text.primary}>
-            mbira.online
-          </ExtLink>
-          ) for compiling and sharing so much source material, Sympathetic Resonances (
-          <ExtLink href={SOURCE_URLS.sympatheticResonances} color={theme.text.primary}>
-            sympathetic-resonances.org
-          </ExtLink>
-          ) for the inspiration of a digital mbira, and the ancestors who made this music.
-        </p>
+          <p style={{ margin: 0, whiteSpace: "pre-wrap" }}>{ABOUT_COPY.dedication}</p>
+        </div>
         {ABOUT_COPY.paragraphs.map((paragraph) => (
           <p key={paragraph} style={{ margin: "0 0 10px", fontSize: 13.5, lineHeight: 1.5, color: theme.text.primary }}>
             {paragraph}

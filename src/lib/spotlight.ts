@@ -4,10 +4,11 @@
  */
 
 import type { MixShareState } from "./mixShare.ts";
-import { applyCoordinatedHighCap, highOccupancySlots } from "./williamVariations.ts";
+import { applyCoordinatedHighCap, capLowRegisters, highOccupancySlots, plannedBassSlots } from "./williamVariations.ts";
 
 export type SpotlightMode = "balanced" | "high-lines" | "bass-speak" | "call-response";
 export type CallResponsePhase = "call" | "response";
+export type CallResponseDirection = "low-first" | "high-first";
 
 export const SPOTLIGHT_PILLS: ReadonlyArray<{ id: SpotlightMode; label: string }> = [
   { id: "balanced", label: "Balanced" },
@@ -81,51 +82,67 @@ export function applyBassSpeak(state: MixShareState, saved: SpotlightSnapshot): 
   next.variation.highLines = false;
   next.variation.bass = Math.max(saved.bass, 55);
   next.variation.high = Math.min(saved.high, 20);
+  const bassSpeakers = new Set(plannedBassSlots(next));
   next.slots.forEach((slot, index) => {
     if (!slot.enabled || slot.volume <= 0) return;
-    if (isBassVoice(slot.part, index)) {
+    if (index >= 2 && bassSpeakers.has(index + 1)) {
       slot.volume = Math.min(100, Math.max(saved.volumes[index] ?? slot.volume, (saved.volumes[index] ?? slot.volume) + 8));
-      if (index >= 2 && slot.offset > -1) slot.offset = -1;
+      slot.offset = -1;
+    } else if (index >= 2 && isBassVoice(slot.part, index)) {
+      slot.volume = Math.min(100, Math.max(saved.volumes[index] ?? slot.volume, (saved.volumes[index] ?? slot.volume) + 4));
+      const savedOffset = saved.offsets[index] ?? slot.offset;
+      slot.offset = savedOffset === -1 ? 0 : savedOffset;
     } else if (index >= 2 && isHighVoice(slot.part, saved.offsets[index] ?? slot.offset)) {
       slot.volume = Math.max(28, Math.round((saved.volumes[index] ?? slot.volume) * 0.72));
       if (slot.offset === 1) slot.offset = 0;
+    } else if (index >= 2 && slot.offset === -1 && !bassSpeakers.has(index + 1)) {
+      slot.offset = 0;
     }
   });
-  return applyCoordinatedHighCap(lockRoot(next, state));
+  return applyCoordinatedHighCap(capLowRegisters(lockRoot(next, state)));
+}
+
+function applyLowCall(next: MixShareState, saved: SpotlightSnapshot): void {
+  next.variation.highLines = false;
+  next.slots.forEach((slot, index) => {
+    if (!slot.enabled || slot.volume <= 0) return;
+    if (isBassVoice(slot.part, index) || index === 0) {
+      slot.volume = Math.min(100, Math.round((saved.volumes[index] ?? slot.volume) * 1.06));
+    } else if (index >= 2 && isHighVoice(slot.part, saved.offsets[index] ?? slot.offset)) {
+      slot.volume = Math.max(30, Math.round((saved.volumes[index] ?? slot.volume) * 0.74));
+    }
+  });
+}
+
+function applyHighResponse(next: MixShareState, saved: SpotlightSnapshot): void {
+  next.variation.highLines = true;
+  next.slots.forEach((slot, index) => {
+    if (!slot.enabled || slot.volume <= 0) return;
+    slot.volume = saved.volumes[index] ?? slot.volume;
+    slot.offset = saved.offsets[index] ?? slot.offset;
+  });
 }
 
 export function applyCallResponsePhase(
   state: MixShareState,
   saved: SpotlightSnapshot,
-  phase: CallResponsePhase
+  phase: CallResponsePhase,
+  direction: CallResponseDirection = "low-first"
 ): MixShareState {
   const next = restoreSpotlightSnapshot(state, saved);
-  if (phase === "call") {
-    next.variation.highLines = false;
-    next.slots.forEach((slot, index) => {
-      if (!slot.enabled || slot.volume <= 0) return;
-      if (isBassVoice(slot.part, index) || index === 0) {
-        slot.volume = Math.min(100, Math.round((saved.volumes[index] ?? slot.volume) * 1.06));
-      } else if (index >= 2 && isHighVoice(slot.part, saved.offsets[index] ?? slot.offset)) {
-        slot.volume = Math.max(30, Math.round((saved.volumes[index] ?? slot.volume) * 0.74));
-      }
-    });
-  } else {
-    next.variation.highLines = true;
-    next.slots.forEach((slot, index) => {
-      if (!slot.enabled || slot.volume <= 0) return;
-      slot.volume = saved.volumes[index] ?? slot.volume;
-      slot.offset = saved.offsets[index] ?? slot.offset;
-    });
-  }
-  return applyCoordinatedHighCap(lockRoot(next, state));
+  const highLeads = direction === "high-first";
+  const lowSpeaks = highLeads ? phase === "response" : phase === "call";
+  if (lowSpeaks) applyLowCall(next, saved);
+  else applyHighResponse(next, saved);
+  return applyCoordinatedHighCap(capLowRegisters(lockRoot(next, state)));
 }
 
 export function applySpotlightMode(
   state: MixShareState,
   mode: SpotlightMode,
   saved: SpotlightSnapshot,
-  phase: CallResponsePhase = "call"
+  phase: CallResponsePhase = "call",
+  direction: CallResponseDirection = "low-first"
 ): MixShareState {
   if (mode === "balanced") return applyCoordinatedHighCap(restoreSpotlightSnapshot(state, saved));
   if (mode === "high-lines") {
@@ -134,11 +151,25 @@ export function applySpotlightMode(
     return applyCoordinatedHighCap(lockRoot(next, state));
   }
   if (mode === "bass-speak") return applyBassSpeak(state, saved);
-  return applyCallResponsePhase(state, saved, phase);
+  return applyCallResponsePhase(state, saved, phase, direction);
 }
 
 export function nextCallResponsePhase(phase: CallResponsePhase): CallResponsePhase {
   return phase === "call" ? "response" : "call";
+}
+
+export function nextCallResponseDirection(dir: CallResponseDirection): CallResponseDirection {
+  return dir === "low-first" ? "high-first" : "low-first";
+}
+
+export function callResponseHighLinesActive(
+  mode: SpotlightMode,
+  phase: CallResponsePhase,
+  direction: CallResponseDirection
+): boolean {
+  if (mode === "high-lines") return true;
+  if (mode !== "call-response") return false;
+  return direction === "high-first" ? phase === "call" : phase === "response";
 }
 
 export function callResponsePhaseMs(bpm: number): number {
