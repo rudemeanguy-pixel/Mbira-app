@@ -1,7 +1,7 @@
 {
   "name": "mbira-app",
   "private": true,
-  "version": "5.8.0",
+  "version": "5.9.0",
   "type": "module",
   "description": "Playable Mbira — Shona Mbira dzaVadzimu with hosho, Karigamombe guitars, and a Mixing Station, as a web app, PWA, and Android APK.",
   "scripts": {
