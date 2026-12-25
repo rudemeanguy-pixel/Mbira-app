@@ -49,6 +49,7 @@ import {
   BEGIN_BIRA_CYCLES,
   beginBiraBloomFlow,
   beginBiraBloomVariation,
+  beginBiraLiveBlendState,
   beginBiraOpeningState,
   beginBiraPhraseBpm,
   beginBiraSchedule,
@@ -3448,6 +3449,7 @@ export default function App({ sharedPayload }: { sharedPayload?: string | null }
   const biraSavedMixRef = useRef<MixShareState | null>(null);
   const biraSavedKnobsRef = useRef<{ circle: number; variation: number; flow: number; goLowHigh: number } | null>(null);
   const [biraFlowLabel, setBiraFlowLabel] = useState<string | null>(null);
+  const [activeBiraFlow, setActiveBiraFlow] = useState<BiraFlowId | null>(null);
   const [holdGroove, setHoldGroove] = useState(false);
   const holdGrooveRef = useRef(false);
   holdGrooveRef.current = holdGroove;
@@ -6168,6 +6170,7 @@ export default function App({ sharedPayload }: { sharedPayload?: string | null }
     const savedMix = biraSavedMixRef.current;
     const savedKnobs = biraSavedKnobsRef.current;
     biraActiveRef.current = null;
+    setActiveBiraFlow(null);
     biraSavedRef.current = null;
     biraSavedMixRef.current = null;
     biraSavedKnobsRef.current = null;
@@ -6240,9 +6243,14 @@ export default function App({ sharedPayload }: { sharedPayload?: string | null }
   };
 
   const beginBiraFlow = () => {
+    if (biraActiveRef.current === "begin") {
+      cancelBiraFlow(true);
+      return;
+    }
     cancelBiraFlow(true);
     const live = buildShareState("");
     const saved = captureVoiceGains(live);
+    const alreadyPlaying = demoPlayingRef.current;
     biraSavedRef.current = saved;
     biraSavedMixRef.current = JSON.parse(JSON.stringify(live)) as MixShareState;
     biraSavedFlowRef.current = williamFlowRef.current;
@@ -6253,50 +6261,70 @@ export default function App({ sharedPayload }: { sharedPayload?: string | null }
       goLowHigh: williamGoLowHighRef.current,
     };
     biraActiveRef.current = "begin";
+    setActiveBiraFlow("begin");
     setBiraFlowLabel(BIRA_FLOW_LABEL.begin);
-    settleWilliamCoreDials(live);
-    const opening = beginBiraOpeningState(live, saved);
-    applyBiraMix({ ...opening, referenceHz: live.referenceHz }, "Begin Bira", false);
-    const schedule = beginBiraSchedule(live.bpm);
-    if (!demoPlayingRef.current) {
-      const st: LessonStage = lessonStage === "off" || lessonStage === "chords" ? "both" : lessonStage;
-      startSongWav(st, loudness, opening.slots[0].volume, 0, 0);
-      setLessonStage(st);
-      setDemoPlaying(true);
-    }
     const phrasesPerCycle = 4;
     const totalPhrases = BEGIN_BIRA_CYCLES * phrasesPerCycle;
     const steps: Array<{ atMs: number; run: () => void }> = [];
     let atMs = 0;
-    for (let phrase = 1; phrase <= totalPhrases; phrase++) {
-      const fromBpm = beginBiraPhraseBpm(live.bpm, phrase - 1);
-      const toBpm = beginBiraPhraseBpm(live.bpm, phrase);
-      const phraseMs = biraPhraseMs(fromBpm);
-      atMs += phraseMs;
-      steps.push({
-        atMs,
-        run: () => {
-          setDemoBpm(toBpm);
-          demoBpmRef.current = toBpm;
-          rampSongPlaybackRate(fromBpm, toBpm, phraseMs);
-          if (phrase % phrasesPerCycle !== 0) return;
-          const cycleIndex = phrase / phrasesPerCycle;
-          const current = buildShareStateRef.current("");
-          const savedMix = biraSavedMixRef.current ?? live;
-          const next = beginBiraStateAtCycle(current, savedMix, saved, Math.min(BEGIN_BIRA_CYCLES, cycleIndex));
-          next.bpm = toBpm;
-          applyBiraMix({ ...next, referenceHz: current.referenceHz }, "Begin Bira", false);
-          const bloomCycle = Math.min(BEGIN_BIRA_CYCLES, cycleIndex);
-          const variation = beginBiraBloomVariation(biraSavedKnobsRef.current?.variation ?? 1, bloomCycle);
-          const flow = beginBiraBloomFlow(biraSavedFlowRef.current, bloomCycle);
-          setWilliamVariation(variation);
-          williamVariationRef.current = variation;
-          setWilliamFlow(flow);
-          williamFlowRef.current = flow;
-          setWilliamGoLowHigh(next.goLowHigh ?? 0);
-          williamGoLowHighRef.current = next.goLowHigh ?? 0;
-        },
-      });
+    if (alreadyPlaying) {
+      applyBiraMix({ ...live, referenceHz: live.referenceHz }, "Begin Bira", false);
+      for (let phrase = 1; phrase <= totalPhrases; phrase++) {
+        const phraseMs = biraPhraseMs(live.bpm);
+        atMs += phraseMs;
+        steps.push({
+          atMs,
+          run: () => {
+            if (phrase % phrasesPerCycle !== 0) return;
+            const cycleIndex = phrase / phrasesPerCycle;
+            const current = buildShareStateRef.current("");
+            const savedMix = biraSavedMixRef.current ?? live;
+            const next = beginBiraLiveBlendState(current, savedMix, Math.min(BEGIN_BIRA_CYCLES, cycleIndex));
+            next.bpm = live.bpm;
+            applyBiraMix({ ...next, referenceHz: current.referenceHz }, "Begin Bira", false);
+          },
+        });
+      }
+    } else {
+      settleWilliamCoreDials(live);
+      const opening = beginBiraOpeningState(live, saved);
+      applyBiraMix({ ...opening, referenceHz: live.referenceHz }, "Begin Bira", false);
+      const schedule = beginBiraSchedule(live.bpm);
+      const st: LessonStage = lessonStage === "off" || lessonStage === "chords" ? "both" : lessonStage;
+      startSongWav(st, loudness, opening.slots[0].volume, 0, 0);
+      setLessonStage(st);
+      setDemoPlaying(true);
+      for (let phrase = 1; phrase <= totalPhrases; phrase++) {
+        const fromBpm = beginBiraPhraseBpm(live.bpm, phrase - 1);
+        const toBpm = beginBiraPhraseBpm(live.bpm, phrase);
+        const phraseMs = biraPhraseMs(fromBpm);
+        atMs += phraseMs;
+        steps.push({
+          atMs,
+          run: () => {
+            setDemoBpm(toBpm);
+            demoBpmRef.current = toBpm;
+            rampSongPlaybackRate(fromBpm, toBpm, phraseMs);
+            if (phrase % phrasesPerCycle !== 0) return;
+            const cycleIndex = phrase / phrasesPerCycle;
+            const current = buildShareStateRef.current("");
+            const savedMix = biraSavedMixRef.current ?? live;
+            const next = beginBiraStateAtCycle(current, savedMix, saved, Math.min(BEGIN_BIRA_CYCLES, cycleIndex));
+            next.bpm = toBpm;
+            applyBiraMix({ ...next, referenceHz: current.referenceHz }, "Begin Bira", false);
+            const bloomCycle = Math.min(BEGIN_BIRA_CYCLES, cycleIndex);
+            const variation = beginBiraBloomVariation(biraSavedKnobsRef.current?.variation ?? 1, bloomCycle);
+            const flow = beginBiraBloomFlow(biraSavedFlowRef.current, bloomCycle);
+            setWilliamVariation(variation);
+            williamVariationRef.current = variation;
+            setWilliamFlow(flow);
+            williamFlowRef.current = flow;
+            setWilliamGoLowHigh(next.goLowHigh ?? 0);
+            williamGoLowHighRef.current = next.goLowHigh ?? 0;
+          },
+        });
+      }
+      rampSongPlaybackRate(schedule.startBpm, beginBiraPhraseBpm(live.bpm, 1), biraPhraseMs(schedule.startBpm));
     }
     steps.push({
       atMs: atMs + 40,
@@ -6326,19 +6354,24 @@ export default function App({ sharedPayload }: { sharedPayload?: string | null }
         biraSavedMixRef.current = null;
         biraSavedKnobsRef.current = null;
         biraActiveRef.current = null;
+        setActiveBiraFlow(null);
         setBiraFlowLabel(null);
       },
     });
     biraControllerRef.current.start(steps);
-    rampSongPlaybackRate(schedule.startBpm, beginBiraPhraseBpm(live.bpm, 1), biraPhraseMs(schedule.startBpm));
   };
 
   const gentlyFadeToCore = () => {
+    if (biraActiveRef.current === "fade") {
+      cancelBiraFlow(true);
+      return;
+    }
     cancelBiraFlow(true);
     const live = buildShareState("");
     const saved = captureVoiceGains(live);
     biraSavedRef.current = saved;
     biraActiveRef.current = "fade";
+    setActiveBiraFlow("fade");
     setBiraFlowLabel(BIRA_FLOW_LABEL.fade);
     applyWilliamMix({ ...live, referenceHz: live.referenceHz }, "Gently Fade", true);
     biraSavedMixRef.current = JSON.parse(JSON.stringify(live)) as MixShareState;
@@ -6372,6 +6405,7 @@ export default function App({ sharedPayload }: { sharedPayload?: string | null }
         biraSavedMixRef.current = null;
         biraSavedKnobsRef.current = null;
         biraActiveRef.current = null;
+        setActiveBiraFlow(null);
         setBiraFlowLabel(null);
       },
     });
@@ -6379,11 +6413,16 @@ export default function App({ sharedPayload }: { sharedPayload?: string | null }
   };
 
   const finishBiraSong = () => {
+    if (biraActiveRef.current === "finish") {
+      cancelBiraFlow(true);
+      return;
+    }
     cancelBiraFlow(true);
     const live = buildShareState("");
     const saved = captureVoiceGains(live);
     biraSavedRef.current = saved;
     biraActiveRef.current = "finish";
+    setActiveBiraFlow("finish");
     setBiraFlowLabel(BIRA_FLOW_LABEL.finish);
     setWilliamFlow(0);
     williamFlowRef.current = 0;
@@ -6422,6 +6461,7 @@ export default function App({ sharedPayload }: { sharedPayload?: string | null }
         biraSavedMixRef.current = null;
         biraSavedKnobsRef.current = null;
         biraActiveRef.current = null;
+        setActiveBiraFlow(null);
         applyBiraMix({ ...restored, referenceHz: current.referenceHz }, "Finish Song", false);
         cancelBiraFlowRef.current(false);
         stopSongAudio();
@@ -9120,8 +9160,9 @@ export default function App({ sharedPayload }: { sharedPayload?: string | null }
                       <button
                         type="button"
                         data-testid="begin-bira"
-                        aria-label="Begin Bira. Opens on M1 near 81 percent of the saved tempo, then M2, hosho, and the saved ensemble, easing to the saved BPM across full cycles."
-                        title="Open like a bira: M1 solo near 85 BPM for a 105 BPM target, then M2, hosho, and the saved ensemble, with a smooth cycle-based climb to the saved BPM. Root stays locked."
+                        aria-pressed={activeBiraFlow === "begin"}
+                        aria-label="Begin Bira. Opens on M1 near 81 percent of the saved tempo, then M2, hosho, and the saved ensemble, easing to the saved BPM across full cycles. If playback is already running, it keeps the live groove. Click again to turn Begin Bira off."
+                        title={activeBiraFlow === "begin" ? "Begin Bira is on. Click again to turn it off and restore the previous mix." : "Open like a bira: M1 solo near 85 BPM for a 105 BPM target, then M2, hosho, and the saved ensemble, with a smooth cycle-based climb to the saved BPM. If playback is already running, the live groove stays. Root stays locked."}
                         onClick={beginBiraFlow}
                         style={{
                           fontSize: 12,
@@ -9129,9 +9170,10 @@ export default function App({ sharedPayload }: { sharedPayload?: string | null }
                           padding: "7px 11px",
                           borderRadius: 999,
                           cursor: "pointer",
-                          border: "1px solid #8FA37A",
-                          background: "#3F5A3A",
+                          border: `1px solid ${activeBiraFlow === "begin" ? "#D9F99D" : "#8FA37A"}`,
+                          background: activeBiraFlow === "begin" ? "#4D7C3A" : "#3F5A3A",
                           color: "#F3F0E4",
+                          boxShadow: activeBiraFlow === "begin" ? "0 0 0 2px rgba(217, 249, 157, 0.45)" : "none",
                         }}
                       >
                         Begin Bira
@@ -9139,8 +9181,9 @@ export default function App({ sharedPayload }: { sharedPayload?: string | null }
                       <button
                         type="button"
                         data-testid="gently-fade"
-                        aria-label="Gently Fade to Core. Playback keeps going and the root stays locked."
-                        title="Fade M3–M13 back to the M1/M2 core, settle the Auto Mixer, and ease BPM back to the saved tempo."
+                        aria-pressed={activeBiraFlow === "fade"}
+                        aria-label="Gently Fade to Core. Playback keeps going and the root stays locked. Click again to turn Gently Fade off."
+                        title={activeBiraFlow === "fade" ? "Gently Fade is on. Click again to turn it off and restore the previous mix." : "Fade M3–M13 back to the M1/M2 core, settle the Auto Mixer, and ease BPM back to the saved tempo."}
                         onClick={gentlyFadeToCore}
                         style={{
                           fontSize: 12,
@@ -9148,9 +9191,10 @@ export default function App({ sharedPayload }: { sharedPayload?: string | null }
                           padding: "7px 11px",
                           borderRadius: 999,
                           cursor: "pointer",
-                          border: "1px solid #C4A574",
-                          background: "#8A6232",
+                          border: `1px solid ${activeBiraFlow === "fade" ? "#F6E8D4" : "#C4A574"}`,
+                          background: activeBiraFlow === "fade" ? "#A8743A" : "#8A6232",
                           color: "#F6E8D4",
+                          boxShadow: activeBiraFlow === "fade" ? "0 0 0 2px rgba(246, 232, 212, 0.35)" : "none",
                         }}
                       >
                         Gently Fade
@@ -9177,8 +9221,9 @@ export default function App({ sharedPayload }: { sharedPayload?: string | null }
                       <button
                         type="button"
                         data-testid="finish-song"
-                        aria-label="Finish Song. Slows and fades the cycle, then restores saved tempo and gains."
-                        title="Peel back outer voices, ease the tempo down, let M1 ring out, then stop and restore saved BPM and gains."
+                        aria-pressed={activeBiraFlow === "finish"}
+                        aria-label="Finish Song. Slows and fades the cycle, then restores saved tempo and gains. Click again to turn Finish Song off."
+                        title={activeBiraFlow === "finish" ? "Finish Song is on. Click again to turn it off and restore the previous mix." : "Peel back outer voices, ease the tempo down, let M1 ring out, then stop and restore saved BPM and gains."}
                         onClick={finishBiraSong}
                         style={{
                           fontSize: 12,
@@ -9186,9 +9231,10 @@ export default function App({ sharedPayload }: { sharedPayload?: string | null }
                           padding: "7px 11px",
                           borderRadius: 999,
                           cursor: "pointer",
-                          border: "1px solid #A3B18A",
-                          background: "#4F6344",
+                          border: `1px solid ${activeBiraFlow === "finish" ? "#D9F99D" : "#A3B18A"}`,
+                          background: activeBiraFlow === "finish" ? "#5F7A4E" : "#4F6344",
                           color: "#F3F0E4",
+                          boxShadow: activeBiraFlow === "finish" ? "0 0 0 2px rgba(217, 249, 157, 0.35)" : "none",
                         }}
                       >
                         Finish Song
