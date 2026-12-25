@@ -86,6 +86,23 @@ import {
   type GuitarAvailabilityInput,
   type GuitarSettings,
 } from "../audio/guitarParts";
+import {
+  NGOMA_FACTORY,
+  NGOMA_HONEST_NOTE,
+  NGOMA_PATTERN_LABEL,
+  NGOMA_VOICE_LABELS,
+  buildNgomaWavUrl,
+  clearNgomaSettings,
+  loadNgomaSettings,
+  mixNgomaIntoLoop,
+  ngomaDisclosureBadge,
+  ngomaHitsAt,
+  ngomaIsAudible,
+  ngomaStateKey,
+  saveNgomaSettings,
+  type NgomaSettings,
+  type NgomaVoice,
+} from "../audio/ngoma";
 import { createSampleYielder, runLoopGenSliced, runLoopGenSync, type LoopGen } from "../audio/loopRenderSlice";
 import { MidiKeyboardPanel } from "../components/MidiKeyboardPanel";
 import {
@@ -3107,6 +3124,7 @@ function resolveMbiraBoot(sharedPayload: string | null | undefined): { persisted
       const persisted = persistedFromShare(decoded.state);
       const banner = decoded.state.title || "Shared beat";
       saveInstrumentState("mbira", persisted);
+      saveNgomaSettings(decoded.state.ngoma);
       consumedSharePayload = payload;
       shareReplay = { payload, persisted, banner, open: true };
       queueMicrotask(() => {
@@ -3266,6 +3284,22 @@ export default function App({ sharedPayload }: { sharedPayload?: string | null }
   const guitarPitchRef = useRef<(degree: number, octave: number) => number>(() => 0);
   const guitarUrlRef = useRef<string | null>(null);
   const guitarRestartRef = useRef<(() => void) | null>(null);
+  const [ngomaBoot] = useState<NgomaSettings>(() => loadNgomaSettings());
+  const [ngomaOn, setNgomaOn] = useState<boolean>(ngomaBoot.on);
+  const [ngomaVol, setNgomaVol] = useState<number>(ngomaBoot.volume);
+  const [ngomaVoice, setNgomaVoice] = useState<NgomaVoice>(ngomaBoot.voice);
+  const [ngomaPattern] = useState<NgomaSettings["pattern"]>(ngomaBoot.pattern);
+  const [ngomaPocketMs, setNgomaPocketMs] = useState<number>(ngomaBoot.pocketMs);
+  const ngomaRef = useRef<NgomaSettings>(ngomaBoot);
+  ngomaRef.current = {
+    on: ngomaOn,
+    volume: ngomaVol,
+    voice: ngomaVoice,
+    pattern: ngomaPattern,
+    pocketMs: ngomaPocketMs,
+  };
+  const ngomaUrlRef = useRef<string | null>(null);
+  const ngomaCacheRef = useRef<{ low?: string; mid?: string; slap?: string }>({});
 
   const activeSongMetaRef = useRef<{
     url: string | null;
@@ -3806,6 +3840,13 @@ export default function App({ sharedPayload }: { sharedPayload?: string | null }
     setGuitarAcousticOn(false);
     setGuitarAcousticVol(GUITAR_DEFAULT_VOLUME);
     guitarRef.current = { electricOn: false, electricVol: GUITAR_DEFAULT_VOLUME, acousticOn: false, acousticVol: GUITAR_DEFAULT_VOLUME };
+    clearNgomaSettings();
+    setNgomaOn(false);
+    setNgomaVol(NGOMA_FACTORY.volume);
+    setNgomaVoice(NGOMA_FACTORY.voice);
+    setNgomaPocketMs(NGOMA_FACTORY.pocketMs);
+    ngomaRef.current = { ...NGOMA_FACTORY };
+    ngomaCacheRef.current = {};
     setHoshoBuzzOn(true);
     hoshoBuzzOnRef.current = true;
     hoshoCacheRef.current = {};
@@ -3988,6 +4029,48 @@ export default function App({ sharedPayload }: { sharedPayload?: string | null }
     }, pulseMs);
     return () => window.clearInterval(id);
   }, [hoshoOn, demoPlaying, demoBpm, hoshoBuzzOn]);
+
+  // Solo ngoma pulse when the song loop is idle. When the song is playing, ngoma is baked into the WAV.
+  useEffect(() => {
+    if (!ngomaOn || demoPlaying) return;
+    const pulseMs = Math.max(110, Math.round(60000 / (demoBpm * 2)));
+    let p = 0;
+    const timers: number[] = [];
+    const id = window.setInterval(() => {
+      const hits = ngomaHitsAt(ngomaRef.current, p);
+      const playHits = () => {
+        try {
+          if (!ngomaCacheRef.current.low) {
+            ngomaCacheRef.current.low = buildNgomaWavUrl("low");
+            ngomaCacheRef.current.mid = buildNgomaWavUrl("mid");
+            ngomaCacheRef.current.slap = buildNgomaWavUrl("slap");
+          }
+          for (const hit of hits) {
+            const url =
+              hit.kind === "low"
+                ? ngomaCacheRef.current.low
+                : hit.kind === "mid"
+                  ? ngomaCacheRef.current.mid
+                  : ngomaCacheRef.current.slap;
+            if (!url) continue;
+            const a = new Audio(url);
+            a.volume = Math.max(0, Math.min(1, ngomaRef.current.volume * hit.gain * (hit.kind === "slap" ? 0.45 : 0.7)));
+            void a.play().catch(() => {});
+          }
+        } catch {
+          // ignore audio errors
+        }
+      };
+      const delay = ngomaRef.current.pocketMs;
+      if (delay === 0) playHits();
+      else timers.push(window.setTimeout(playHits, Math.max(0, delay)));
+      p = (p + 1) % 48;
+    }, pulseMs);
+    return () => {
+      window.clearInterval(id);
+      timers.forEach((timer) => window.clearTimeout(timer));
+    };
+  }, [ngomaOn, demoPlaying, demoBpm, ngomaVoice, ngomaPocketMs]);
 
   const handleTuningChange = useCallback((nextId: string) => {
     setTuningId(nextId);
@@ -4562,6 +4645,30 @@ export default function App({ sharedPayload }: { sharedPayload?: string | null }
     }
   };
 
+  /** Add synthesized ngoma on top of a finished loop. Returns the loop unchanged when ngoma is off. */
+  const applyNgoma = (
+    built: { url: string; pcm: Float32Array; sampleRate: number; stepSec: number },
+    stepsLen: number
+  ): { url: string; pcm: Float32Array } => {
+    const settings = ngomaRef.current;
+    if (!ngomaIsAudible(settings)) return built;
+    try {
+      const mixed = mixNgomaIntoLoop(built.pcm, {
+        settings,
+        sampleRate: built.sampleRate,
+        stepSec: built.stepSec,
+        pulseCount: Math.max(1, stepsLen),
+      });
+      if (ngomaUrlRef.current && ngomaUrlRef.current !== activeSongMetaRef.current.url) {
+        URL.revokeObjectURL(ngomaUrlRef.current);
+      }
+      ngomaUrlRef.current = mixed.url;
+      return { url: mixed.url, pcm: mixed.pcm };
+    } catch {
+      return built;
+    }
+  };
+
   const applyGuitarsSliced = async (
     built: { url: string; pcm: Float32Array; sampleRate: number; stepSec: number },
     stepsLen: number,
@@ -4647,6 +4754,30 @@ export default function App({ sharedPayload }: { sharedPayload?: string | null }
     });
   }, [guitarElectricOn, guitarElectricVol, guitarAcousticOn, guitarAcousticVol]);
 
+  useEffect(() => {
+    saveNgomaSettings({
+      on: ngomaOn,
+      volume: ngomaVol,
+      voice: ngomaVoice,
+      pattern: ngomaPattern,
+      pocketMs: ngomaPocketMs,
+    });
+  }, [ngomaOn, ngomaVol, ngomaVoice, ngomaPattern, ngomaPocketMs]);
+
+  const updateNgoma = (next: Partial<NgomaSettings>) => {
+    if (next.on !== undefined) setNgomaOn(next.on);
+    if (next.volume !== undefined) setNgomaVol(next.volume);
+    if (next.voice !== undefined) setNgomaVoice(next.voice);
+    if (next.pocketMs !== undefined) setNgomaPocketMs(next.pocketMs);
+    ngomaRef.current = { ...ngomaRef.current, ...next };
+    if (demoPlayingRef.current) {
+      const st: LessonStage = lessonStage === "off" || lessonStage === "chords" ? "both" : lessonStage;
+      window.setTimeout(() => {
+        startSongWav(st, loudness, kushauraVol, kutsinhiraVol, hoshoVol);
+      }, 0);
+    }
+  };
+
   const updateGuitars = (next: Partial<GuitarSettings>) => {
     if (!guitarAvailability(guitarAvailInputRef.current).available) return;
     if (next.electricOn !== undefined) setGuitarElectricOn(next.electricOn);
@@ -4667,7 +4798,7 @@ export default function App({ sharedPayload }: { sharedPayload?: string | null }
     const stageForPlay: LessonStage =
       lessonStage === "off" || lessonStage === "chords" ? "both" : lessonStage;
     const effSong2 = linkSong2 ? songId : song2Id;
-    const key = `${songId}|${effSong2}|${stageForPlay}|${phraseFilter}|${tuning.id}|${rootPitch}|${tuning2.id}|${rootPitch2}|${voice1}|${voice2}|${traditionalCents ? 1 : 0}|${buzzOn ? 1 : 0}|${loudness}|${kushauraVol}|${kutsinhiraVol}|${hoshoVol}|hp:${hoshoPattern}|${orchKey(songId, orchRef.current)}|${realSamplesReady ? 1 : 0}|vm:${variationKey(variation)}|p12:${parts12Ref.current.p1},${parts12Ref.current.p2}|c:${Math.round(clarity)}|hb:${hoshoBuzzOn ? 1 : 0}|r:${referenceHz.toFixed(1)}${guitarKeyNow}`;
+    const key = `${songId}|${effSong2}|${stageForPlay}|${phraseFilter}|${tuning.id}|${rootPitch}|${tuning2.id}|${rootPitch2}|${voice1}|${voice2}|${traditionalCents ? 1 : 0}|${buzzOn ? 1 : 0}|${loudness}|${kushauraVol}|${kutsinhiraVol}|${hoshoVol}|hp:${hoshoPattern}|${orchKey(songId, orchRef.current)}|${realSamplesReady ? 1 : 0}|vm:${variationKey(variation)}|p12:${parts12Ref.current.p1},${parts12Ref.current.p2}|c:${Math.round(clarity)}|hb:${hoshoBuzzOn ? 1 : 0}|r:${referenceHz.toFixed(1)}${guitarKeyNow}|${ngomaStateKey({ on: ngomaOn, volume: ngomaVol, voice: ngomaVoice, pattern: ngomaPattern, pocketMs: ngomaPocketMs })}`;
     if (preparedSongRef.current?.key === key) return;
     // While a loop is playing, mixer rebuilds happen in slices inside startSongWav.
     // A second full pre-build here would only block the page.
@@ -4730,10 +4861,14 @@ export default function App({ sharedPayload }: { sharedPayload?: string | null }
         URL.revokeObjectURL(preparedSongRef.current.url);
       }
       const withGuitars = applyGuitars(built, kushSteps.length);
+      const withNgoma = applyNgoma(
+        { url: withGuitars.url, pcm: withGuitars.pcm, sampleRate: built.sampleRate, stepSec: built.stepSec },
+        kushSteps.length
+      );
       preparedSongRef.current = {
         key,
-        url: withGuitars.url,
-        pcm: withGuitars.pcm,
+        url: withNgoma.url,
+        pcm: withNgoma.pcm,
         sampleRate: built.sampleRate,
         totalSec: built.totalSec,
         stepSec: built.stepSec,
@@ -4741,11 +4876,16 @@ export default function App({ sharedPayload }: { sharedPayload?: string | null }
         steps: kushSteps,
         kutsinhiraSteps: kutsSteps,
       };
-      setPreparedSongUrl(withGuitars.url);
+      setPreparedSongUrl(withNgoma.url);
     }, 10);
     return () => window.clearTimeout(timer);
   }, [
     guitarKeyNow,
+    ngomaOn,
+    ngomaVol,
+    ngomaVoice,
+    ngomaPattern,
+    ngomaPocketMs,
     songId,
     song2Id,
     linkSong2,
@@ -4813,7 +4953,7 @@ export default function App({ sharedPayload }: { sharedPayload?: string | null }
       const s2 = overrideSong2 ?? (linkSong2 ? songId : song2Id);
       const guitarAvailableNow = guitarAvailability(guitarAvailInputRef.current).available;
       guitarAvailRef.current = guitarAvailableNow;
-      const key = `${songId}|${s2}|${nextStage}|${phraseFilter}|${tuning.id}|${rootPitch}|${t2.id}|${r2}|${v1}|${v2}|${traditionalCents ? 1 : 0}|${buzzOn ? 1 : 0}|${nextLoudness}|${nextKush}|${nextKuts}|${nextHosho}|hp:${hoshoPatternRef.current}|${orchKey(songId, orchRef.current)}|${realSamplesReady ? 1 : 0}|vm:${variationKey(variationRef.current)}|p12:${parts12Ref.current.p1},${parts12Ref.current.p2}|c:${Math.round(clarityRef.current)}|hb:${hoshoBuzzOnRef.current ? 1 : 0}|r:${getReferenceHz().toFixed(1)}${guitarStateKey(guitarRef.current, guitarAvailableNow)}${guitarBankTick && guitarStateKey(guitarRef.current, guitarAvailableNow) ? "|gb" + guitarBankTick : ""}`;
+      const key = `${songId}|${s2}|${nextStage}|${phraseFilter}|${tuning.id}|${rootPitch}|${t2.id}|${r2}|${v1}|${v2}|${traditionalCents ? 1 : 0}|${buzzOn ? 1 : 0}|${nextLoudness}|${nextKush}|${nextKuts}|${nextHosho}|hp:${hoshoPatternRef.current}|${orchKey(songId, orchRef.current)}|${realSamplesReady ? 1 : 0}|vm:${variationKey(variationRef.current)}|p12:${parts12Ref.current.p1},${parts12Ref.current.p2}|c:${Math.round(clarityRef.current)}|hb:${hoshoBuzzOnRef.current ? 1 : 0}|r:${getReferenceHz().toFixed(1)}${guitarStateKey(guitarRef.current, guitarAvailableNow)}${guitarBankTick && guitarStateKey(guitarRef.current, guitarAvailableNow) ? "|gb" + guitarBankTick : ""}|${ngomaStateKey(ngomaRef.current)}`;
 
       // Rapid mixer moves while a loop is already sounding: keep only the latest setting.
       if (rebuildInBackground() && !songWavFlushRef.current) {
@@ -4948,13 +5088,22 @@ export default function App({ sharedPayload }: { sharedPayload?: string | null }
                 revokeLoopUrl(built.url);
                 return;
               }
-              const mixed = await applyGuitarsSliced(
+              const mixedGuitars = await applyGuitarsSliced(
                 { url: built.url, pcm: built.pcm, sampleRate: built.sampleRate, stepSec: built.stepSec },
                 stepsLen,
                 alive
               );
+              const mixed = mixedGuitars
+                ? applyNgoma(
+                    { url: mixedGuitars.url, pcm: mixedGuitars.pcm, sampleRate: built.sampleRate, stepSec: built.stepSec },
+                    stepsLen
+                  )
+                : null;
               if (!mixed || !alive()) {
                 if (mixed && mixed.url !== built.url) revokeLoopUrl(mixed.url);
+                if (mixedGuitars && mixedGuitars.url !== built.url && mixedGuitars.url !== mixed?.url) {
+                  revokeLoopUrl(mixedGuitars.url);
+                }
                 revokeLoopUrl(built.url);
                 return;
               }
@@ -4965,6 +5114,9 @@ export default function App({ sharedPayload }: { sharedPayload?: string | null }
               totalSec = built.totalSec;
               stepSec = built.stepSec;
               commitPrepared(built, mixed);
+              if (mixedGuitars && mixedGuitars.url !== built.url && mixedGuitars.url !== mixed.url) {
+                revokeLoopUrl(mixedGuitars.url);
+              }
               if (built.url !== mixed.url) revokeLoopUrl(built.url);
               commitLoop();
             } catch {
@@ -4981,9 +5133,13 @@ export default function App({ sharedPayload }: { sharedPayload?: string | null }
         totalSec = built.totalSec;
         stepSec = built.stepSec;
         const withGuitarsStart = applyGuitars({ url, pcm, sampleRate, stepSec }, kushSteps.length);
-        url = withGuitarsStart.url;
-        pcm = withGuitarsStart.pcm;
-        commitPrepared(built, withGuitarsStart);
+        const withNgomaStart = applyNgoma(
+          { url: withGuitarsStart.url, pcm: withGuitarsStart.pcm, sampleRate, stepSec },
+          kushSteps.length
+        );
+        url = withNgomaStart.url;
+        pcm = withNgomaStart.pcm;
+        commitPrepared(built, withNgomaStart);
         }
       }
 
@@ -5619,6 +5775,12 @@ export default function App({ sharedPayload }: { sharedPayload?: string | null }
     hoshoCacheRef.current = {};
     hoshoPatternRef.current = persisted.hoshoPattern;
     setHoshoPattern(persisted.hoshoPattern);
+    setNgomaOn(state.ngoma.on);
+    setNgomaVol(state.ngoma.volume);
+    setNgomaVoice(state.ngoma.voice);
+    setNgomaPocketMs(state.ngoma.pocketMs);
+    ngomaRef.current = { ...state.ngoma };
+    saveNgomaSettings(state.ngoma);
     setFocusMbira(persisted.focusMbira);
     setVariationOpen(persisted.variationOpen);
     setReferenceHz(state.referenceHz);
@@ -7037,6 +7199,7 @@ export default function App({ sharedPayload }: { sharedPayload?: string | null }
     referenceHz,
     variation: { ...variation },
     hosho: { on: hoshoOn, volume: hoshoVol, pattern: hoshoPattern, buzz: hoshoBuzzOn },
+    ngoma: { on: ngomaOn, volume: ngomaVol, voice: ngomaVoice, pattern: ngomaPattern, pocketMs: ngomaPocketMs },
     slots: [
       { enabled: kushauraVol > 0, song: songId, linked: true, tuning: tuningId, root: rootPitch, voice: voice1, volume: kushauraVol, pan: pans[1], part: part1, offset: 0 },
       { enabled: kutsinhiraVol > 0, song: song2Id, linked: linkSong2, tuning: tuning2Id, root: rootPitch2, voice: voice2, volume: kutsinhiraVol, pan: pans[2], part: part2, offset: 0 },
@@ -9548,6 +9711,163 @@ export default function App({ sharedPayload }: { sharedPayload?: string | null }
               </button>
             </div>
           </div>
+          <DisclosureTriangle
+            testId="ngoma"
+            title="Ngoma"
+            badge={ngomaDisclosureBadge({ on: ngomaOn, volume: ngomaVol, voice: ngomaVoice, pattern: ngomaPattern, pocketMs: ngomaPocketMs }).badge}
+            activeDot={ngomaDisclosureBadge({ on: ngomaOn, volume: ngomaVol, voice: ngomaVoice, pattern: ngomaPattern, pocketMs: ngomaPocketMs }).active}
+            hint="Synthesized drum · placeholder pulse"
+          >
+            <div
+              data-ngoma-station="true"
+              style={{
+                display: "flex",
+                flexDirection: "column",
+                gap: 8,
+                maxWidth: "100%",
+                overflowX: "hidden",
+              }}
+            >
+              <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", fontSize: 12, fontWeight: 700, gap: 6 }}>
+                <span style={{ color: "#D97706" }}>Ngoma drum</span>
+                <div style={{ display: "flex", alignItems: "center", gap: 6 }}>
+                  <span style={{ fontSize: 11, color: theme.text.secondary, minWidth: 32, textAlign: "right" }}>
+                    {ngomaOn && ngomaVol > 0 ? `${Math.round(ngomaVol * 100)}%` : "Off"}
+                  </span>
+                  <button
+                    type="button"
+                    role="switch"
+                    aria-checked={ngomaOn}
+                    aria-label="Ngoma drum"
+                    onClick={() =>
+                      updateNgoma({
+                        on: !ngomaOn,
+                        ...(!ngomaOn && ngomaVol <= 0 ? { volume: NGOMA_FACTORY.volume } : {}),
+                      })
+                    }
+                    style={{
+                      position: "relative",
+                      width: 42,
+                      height: 22,
+                      borderRadius: 999,
+                      border: "1px solid #D97706",
+                      background: ngomaOn ? "#B45309" : theme.bg.subtle,
+                      cursor: "pointer",
+                      padding: 0,
+                      transition: "background 0.15s ease",
+                    }}
+                  >
+                    <span
+                      style={{
+                        position: "absolute",
+                        top: 2,
+                        left: ngomaOn ? 22 : 2,
+                        width: 16,
+                        height: 16,
+                        borderRadius: "50%",
+                        background: "#FFFFFF",
+                        boxShadow: "0 1px 3px rgba(0,0,0,0.35)",
+                        transition: "left 0.15s ease",
+                      }}
+                    />
+                  </button>
+                </div>
+              </div>
+              <label style={{ display: "flex", flexDirection: "column", gap: 4, fontSize: 11, fontWeight: 700, color: theme.text.secondary }}>
+                Level
+                <PercentSlider
+                  aria-label="Ngoma level"
+                  min={0}
+                  max={100}
+                  step={5}
+                  value={Math.round(ngomaVol * 100)}
+                  onChange={(next) => updateNgoma({ volume: next / 100 })}
+                  accentColor="#D97706"
+                />
+              </label>
+              <div
+                role="radiogroup"
+                aria-label="Ngoma voice"
+                data-ngoma-voice={ngomaVoice}
+                style={{ display: "flex", flexWrap: "wrap", gap: 4, maxWidth: "100%" }}
+              >
+                {(["low", "mid", "low_high"] as const).map((voice) => {
+                  const active = ngomaVoice === voice;
+                  return (
+                    <button
+                      key={voice}
+                      type="button"
+                      role="radio"
+                      aria-checked={active}
+                      aria-label={NGOMA_VOICE_LABELS[voice]}
+                      title={NGOMA_VOICE_LABELS[voice]}
+                      data-ngoma-voice-option={voice}
+                      onClick={() => updateNgoma({ voice })}
+                      style={{
+                        padding: "5px 8px",
+                        minHeight: 30,
+                        borderRadius: 8,
+                        border: active ? "1px solid #D97706" : "1px solid rgba(217,119,6,0.55)",
+                        background: active ? "#B45309" : "rgba(120, 53, 15, 0.35)",
+                        color: "#FFFBEB",
+                        fontSize: 11,
+                        fontWeight: 700,
+                        cursor: "pointer",
+                        lineHeight: 1.15,
+                        whiteSpace: "normal",
+                        maxWidth: "100%",
+                      }}
+                    >
+                      {NGOMA_VOICE_LABELS[voice]}
+                    </button>
+                  );
+                })}
+              </div>
+              <label style={{ display: "flex", flexDirection: "column", gap: 4, fontSize: 11, fontWeight: 700, color: theme.text.secondary }}>
+                Pattern
+                <select
+                  aria-label="Ngoma pattern"
+                  data-ngoma-pattern="soft_pulse"
+                  value={ngomaPattern}
+                  onChange={() => undefined}
+                  title="Placeholder guide pulse — not a transcription from a master drummer"
+                  style={{
+                    width: "100%",
+                    maxWidth: "100%",
+                    minHeight: 32,
+                    borderRadius: 8,
+                    border: `1px solid ${theme.border.strong}`,
+                    background: theme.bg.elevated,
+                    color: theme.text.primary,
+                    fontSize: 12,
+                    padding: "4px 8px",
+                  }}
+                >
+                  <option value="soft_pulse">{NGOMA_PATTERN_LABEL}</option>
+                </select>
+              </label>
+              <label style={{ display: "flex", flexDirection: "column", gap: 4, fontSize: 11, fontWeight: 700, color: theme.text.secondary }}>
+                Pocket {ngomaPocketMs > 0 ? `+${ngomaPocketMs}` : ngomaPocketMs} ms
+                <input
+                  type="range"
+                  min={-15}
+                  max={25}
+                  step={1}
+                  value={ngomaPocketMs}
+                  aria-label="Ngoma pocket"
+                  onChange={(e) => updateNgoma({ pocketMs: Number(e.target.value) })}
+                  style={{ width: "100%", maxWidth: "100%" }}
+                />
+              </label>
+              <div
+                data-ngoma-honest-note="true"
+                title="Placeholder guide pulse — not a transcription from a master drummer"
+                style={{ fontSize: 10, lineHeight: 1.4, color: theme.text.secondary, overflowWrap: "anywhere" }}
+              >
+                {NGOMA_HONEST_NOTE}
+              </div>
+            </div>
+          </DisclosureTriangle>
           {/* Chimurenga guitars (v5.3 candidate): original parts for Karigamombe, off by default */}
           <DisclosureTriangle
             testId="guitars"

@@ -5,10 +5,11 @@
  * Fields that match the factory mix (Mbavarira, Gandanga A, Mbira With Buzzer,
  * hosho ready but off) are omitted so untouched setups stay a few characters long.
  *
- * Playable Mbira's percussion bus is the hosho shaker (level, pattern, buzz).
- * Chopi timbila is a per-slot voice (`timbila`), not a separate track.
- * There is no ngoma / drum bus in this instrument — drum-like feel is the
- * hosho pattern. Groove lives in the variation block; concert pitch is `hz`.
+ * Playable Mbira's percussion buses are the hosho shaker (level, pattern, buzz)
+ * and an optional synthesized ngoma layer (`ng`). Ngoma is omitted from the
+ * wire when it is off or still at factory defaults, so legacy `?mix=` links
+ * stay byte-identical. Chopi timbila is a per-slot voice (`timbila`), not a
+ * separate track. Groove lives in the variation block; concert pitch is `hz`.
  */
 
 export const MIX_SHARE_VERSION = 1;
@@ -92,6 +93,8 @@ const PARTS = [
 
 const VARIATION_STYLES = ["core", "bass", "high", "sync", "dense", "sparse", "auto"] as const;
 const HOSHO_PATTERNS = ["classic", "driving", "cross", "halftime"] as const;
+const NGOMA_VOICES = ["low", "mid", "low_high"] as const;
+const NGOMA_PATTERNS = ["soft_pulse"] as const;
 const MODES = ["player", "teacher"] as const;
 const PART_MODES = ["kushaura", "kutsinhira"] as const;
 const STAGES = ["off", "chords", "left", "right", "both"] as const;
@@ -116,6 +119,15 @@ export interface MixHoshoShare {
   volume: number;
   pattern: (typeof HOSHO_PATTERNS)[number];
   buzz: boolean;
+}
+
+/** Optional synthesized ngoma bus. Factory default is off, so legacy links omit `ng`. */
+export interface MixNgomaShare {
+  on: boolean;
+  volume: number;
+  voice: (typeof NGOMA_VOICES)[number];
+  pattern: (typeof NGOMA_PATTERNS)[number];
+  pocketMs: number;
 }
 
 /** One mbira in the M1–M13 mixing station. `offset` is the octave register. */
@@ -154,6 +166,7 @@ export interface MixShareState {
   referenceHz: number;
   variation: MixVariationShare;
   hosho: MixHoshoShare;
+  ngoma: MixNgomaShare;
   /** M1–M13. Older links decode missing M7–M13 slots at their defaults (off). */
   slots: MixSlotShare[];
 }
@@ -216,6 +229,7 @@ export function defaultMixShareState(): MixShareState {
     referenceHz: 440,
     variation: { style: "core", bass: 0, high: 0, density: 50, every: 2, evolve: false, highLines: false },
     hosho: { on: false, volume: 70, pattern: "classic", buzz: true },
+    ngoma: { on: false, volume: 0.35, voice: "low_high", pattern: "soft_pulse", pocketMs: 0 },
     slots: DEFAULT_SLOTS.map((slot) => ({ ...slot })),
   };
 }
@@ -319,6 +333,37 @@ function sanitizeHosho(raw: unknown): MixHoshoShare {
   };
 }
 
+function clampNgomaVolume(value: unknown, fallback: number): number {
+  const n = typeof value === "number" ? value : typeof value === "string" && value.trim() !== "" ? Number(value) : NaN;
+  if (!Number.isFinite(n)) return fallback;
+  const unit = n > 1 ? n / 100 : n;
+  return Math.round(Math.max(0, Math.min(1, unit)) * 1000) / 1000;
+}
+
+function sanitizeNgoma(raw: unknown): MixNgomaShare {
+  const defaults = defaultMixShareState().ngoma;
+  const rec = asRecord(raw);
+  if (!rec) return { ...defaults };
+  return {
+    on: pickBool(rec.on, defaults.on),
+    volume: rec.volume !== undefined ? clampNgomaVolume(rec.volume, defaults.volume) : defaults.volume,
+    voice: pickEnum(rec.voice, NGOMA_VOICES, defaults.voice),
+    pattern: pickEnum(rec.pattern, NGOMA_PATTERNS, defaults.pattern),
+    pocketMs: clampInt(rec.pocketMs, defaults.pocketMs, -15, 25),
+  };
+}
+
+function ngomaIsDefault(ngoma: MixNgomaShare): boolean {
+  const defaults = defaultMixShareState().ngoma;
+  return (
+    ngoma.on === defaults.on &&
+    ngoma.volume === defaults.volume &&
+    ngoma.voice === defaults.voice &&
+    ngoma.pattern === defaults.pattern &&
+    ngoma.pocketMs === defaults.pocketMs
+  );
+}
+
 /** Fill any missing or illegal field from the factory mix. Never throws. */
 export function sanitizeMixShareState(input: unknown): MixShareState {
   const defaults = defaultMixShareState();
@@ -348,6 +393,7 @@ export function sanitizeMixShareState(input: unknown): MixShareState {
     referenceHz: clampHz(rec.referenceHz, defaults.referenceHz),
     variation: sanitizeVariation(rec.variation),
     hosho: sanitizeHosho(rec.hosho),
+    ngoma: sanitizeNgoma(rec.ngoma),
     slots: SLOT_INDEXES.map((index) => sanitizeSlot(index, slotsIn ? slotsIn[index] : undefined)),
   };
 }
@@ -381,6 +427,7 @@ function expandWire(rec: Record<string, unknown>): Record<string, unknown> {
   }
   const variation = asRecord(rec.va);
   const hosho = asRecord(rec.h);
+  const ngoma = asRecord(rec.ng);
   return {
     title: rec.t,
     bpm: rec.b,
@@ -419,6 +466,15 @@ function expandWire(rec: Record<string, unknown>): Record<string, unknown> {
           volume: hosho.g,
           pattern: hosho.p,
           buzz: hosho.z,
+        }
+      : undefined,
+    ngoma: ngoma
+      ? {
+          on: ngoma.o,
+          volume: ngoma.g,
+          voice: ngoma.v,
+          pattern: ngoma.p,
+          pocketMs: ngoma.k,
         }
       : undefined,
     slots,
@@ -480,6 +536,16 @@ function toWire(state: MixShareState): Record<string, unknown> {
   if (state.hosho.pattern !== defaults.hosho.pattern) hosho.p = state.hosho.pattern;
   if (state.hosho.buzz !== defaults.hosho.buzz) hosho.z = state.hosho.buzz;
   if (Object.keys(hosho).length > 0) wire.h = hosho;
+
+  if (!ngomaIsDefault(state.ngoma) && state.ngoma.on) {
+    wire.ng = {
+      o: state.ngoma.on,
+      g: Math.round(state.ngoma.volume * 100),
+      v: state.ngoma.voice,
+      p: state.ngoma.pattern,
+      k: state.ngoma.pocketMs,
+    };
+  }
 
   const slots: Record<string, unknown> = {};
   state.slots.forEach((slot, index) => {
