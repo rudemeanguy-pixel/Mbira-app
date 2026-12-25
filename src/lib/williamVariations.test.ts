@@ -7,6 +7,9 @@ import {
   applyCoordinatedHighCap,
   applyGoneWithThemStep,
   applyGoLowHigh,
+  capLowRegisters,
+  lowRegisterCap,
+  plannedBassSlots,
   applyTargetedMutation,
   applyVariationOnLiveMix,
   buildVariationState,
@@ -223,6 +226,21 @@ const lowered = applyGoLowHigh(natural, -100, baseline);
 check("Go Low -100 lowers secondary voices", lowered.slots.slice(2).filter((slot) => slot.enabled).every((slot) => slot.offset <= 0));
 check("Go Low keeps M1 untouched", lowered.slots[0].offset === natural.slots[0].offset);
 check("Go Low keeps M2 untouched", lowered.slots[1].offset === natural.slots[1].offset);
+{
+  const bigLow = applyCircleSize(buildVariationState(1, 13), 13);
+  const lowBaseline = registerOffsetsFromState(bigLow);
+  const fullLow = applyGoLowHigh(bigLow, -100, lowBaseline);
+  const lowCount = fullLow.slots.filter((slot, index) => index >= 2 && slot.enabled && slot.volume > 0 && slot.offset === -1).length;
+  check("13-voice Go Low caps -1 oct voices at 3", lowCount >= 1 && lowCount <= 3);
+  check("13-voice Go Low never drops every secondary to -1", lowCount < fullLow.slots.slice(2).filter((slot) => slot.enabled && slot.volume > 0).length);
+  check("13-voice Go Low keeps M1 and M2 intact", fullLow.slots[0].offset === bigLow.slots[0].offset && fullLow.slots[1].offset === bigLow.slots[1].offset);
+  check("13-voice Go Low keeps root song and BPM", fullLow.slots[0].root === bigLow.slots[0].root && fullLow.slots[0].song === bigLow.slots[0].song && fullLow.bpm === bigLow.bpm);
+  check("low register cap is 3 for 9+ voices", lowRegisterCap(13) === 3 && plannedBassSlots(bigLow).length <= 3);
+  const surplus = JSON.parse(JSON.stringify(bigLow));
+  for (let i = 2; i < surplus.slots.length; i++) surplus.slots[i].offset = -1;
+  const clamped = capLowRegisters(surplus);
+  check("surplus -1 voices clamp back to mid register", clamped.slots.filter((slot, index) => index >= 2 && slot.offset === -1).length <= 3);
+}
 
 const lifted = applyGoLowHigh(applyCircleSize(buildVariationState(1, 13), 13), 100, registerOffsetsFromState(applyCircleSize(buildVariationState(1, 13), 13)));
 const highCount = lifted.slots.filter((slot, index) => index >= 2 && slot.enabled && slot.volume > 0 && slot.offset === 1).length;

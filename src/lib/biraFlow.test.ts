@@ -14,6 +14,7 @@ import {
   beginBiraSchedule,
   beginBiraStateAtCycle,
   biraCycleMs,
+  biraFlowToggleAction,
   captureVoiceGains,
   createBiraFlowController,
   easedBeginBpm,
@@ -77,6 +78,8 @@ check("optional Full Bira lift stays off below 34", liftedBiraFlow(20, 1) === 0 
 check("Begin Bira schedule brings M2 after two full 48-pulse cycles", beginBiraSchedule(105).bringM2At === biraCycleMs(85) * 2);
 check("Begin Bira glide spans 7 full cycles, not a 1-BPM wall-clock staircase", beginBiraSchedule(105).cycles === 7 && BEGIN_BIRA_CYCLES >= 6 && BEGIN_BIRA_CYCLES <= 8);
 check("transition labels stay concise", BIRA_FLOW_LABEL.begin === "Opening bira…" && BIRA_FLOW_LABEL.fade === "Fading to core…" && BIRA_FLOW_LABEL.finish === "Finishing cycle…");
+check("second click on the active Bira Flow button stops it", biraFlowToggleAction("begin", "begin") === "stop" && biraFlowToggleAction("fade", "fade") === "stop" && biraFlowToggleAction("finish", "finish") === "stop");
+check("first click starts a Bira Flow transition", biraFlowToggleAction(null, "begin") === "start" && biraFlowToggleAction("fade", "begin") === "start");
 
 {
   const seq = beginBiraCycleBpms(105);

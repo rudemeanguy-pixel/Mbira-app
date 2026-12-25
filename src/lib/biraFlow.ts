@@ -9,6 +9,13 @@ import { applyCoordinatedHighCap, applyGoLowHigh, returnToCoreMix } from "./will
 
 export type BiraFlowId = "begin" | "fade" | "hard-return" | "finish";
 
+export function biraFlowToggleAction(
+  active: BiraFlowId | null,
+  clicked: "begin" | "fade" | "finish"
+): "start" | "stop" {
+  return active === clicked ? "stop" : "start";
+}
+
 export const BIRA_FLOW_LABEL: Record<BiraFlowId, string> = {
   begin: "Opening bira…",
   fade: "Fading to core…",

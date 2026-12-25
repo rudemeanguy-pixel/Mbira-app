@@ -47,6 +47,7 @@ import { decodeMixShare, formatMixBpm, readMixPayloadFromLocation, type MixShare
 import {
   BIRA_FLOW_LABEL,
   BEGIN_BIRA_CYCLES,
+  biraFlowToggleAction,
   beginBiraBloomFlow,
   beginBiraBloomVariation,
   beginBiraLiveBlendState,
@@ -4046,6 +4047,20 @@ export default function App({ sharedPayload }: { sharedPayload?: string | null }
   };
 
   const applySpotlightPill = (mode: SpotlightMode) => {
+    if (mode !== "balanced" && spotlightModeRef.current === mode) {
+      const live = buildShareState("");
+      const saved = spotlightSavedRef.current;
+      if (saved) {
+        const restored = restoreSpotlightSnapshot(live, saved);
+        setVariation({ ...variationRef.current, ...restored.variation });
+        variationRef.current = { ...variationRef.current, ...restored.variation };
+        applyWilliamMix({ ...restored, referenceHz: live.referenceHz }, "Balanced", true);
+      }
+      setSpotlightMode("balanced");
+      spotlightModeRef.current = "balanced";
+      spotlightSavedRef.current = null;
+      return;
+    }
     const live = buildShareState("");
     if (!spotlightSavedRef.current || spotlightModeRef.current === "balanced") {
       spotlightSavedRef.current = captureSpotlightSnapshot(live);
@@ -6243,7 +6258,7 @@ export default function App({ sharedPayload }: { sharedPayload?: string | null }
   };
 
   const beginBiraFlow = () => {
-    if (biraActiveRef.current === "begin") {
+    if (biraFlowToggleAction(biraActiveRef.current, "begin") === "stop") {
       cancelBiraFlow(true);
       return;
     }
@@ -6362,7 +6377,7 @@ export default function App({ sharedPayload }: { sharedPayload?: string | null }
   };
 
   const gentlyFadeToCore = () => {
-    if (biraActiveRef.current === "fade") {
+    if (biraFlowToggleAction(biraActiveRef.current, "fade") === "stop") {
       cancelBiraFlow(true);
       return;
     }
@@ -6413,7 +6428,7 @@ export default function App({ sharedPayload }: { sharedPayload?: string | null }
   };
 
   const finishBiraSong = () => {
-    if (biraActiveRef.current === "finish") {
+    if (biraFlowToggleAction(biraActiveRef.current, "finish") === "stop") {
       cancelBiraFlow(true);
       return;
     }
@@ -9395,14 +9410,25 @@ export default function App({ sharedPayload }: { sharedPayload?: string | null }
                               type="button"
                               data-testid={pill.id === "high-lines" ? "high-lines" : `spotlight-${pill.id}`}
                               aria-pressed={active}
+                              aria-label={
+                                pill.id === "balanced"
+                                  ? "Balanced. Normal mix following the four knobs."
+                                  : active
+                                    ? `${pill.label} is on. Click again to return to Balanced and restore the mix.`
+                                    : pill.id === "call-response"
+                                      ? `${pill.label}. ${callTitle}`
+                                      : pill.label
+                              }
                               title={
                                 pill.id === "balanced"
                                   ? "Normal mix following the four knobs."
-                                  : pill.id === "high-lines"
-                                    ? "Singing high-line emphasis, capped at 2–3 high voices when 6+ are active."
-                                    : pill.id === "bass-speak"
-                                      ? "Ease high shimmer back and let the bass foundation carry the room."
-                                      : callTitle
+                                  : active
+                                    ? `${pill.label} is on. Click again to return to Balanced and restore the mix.`
+                                    : pill.id === "high-lines"
+                                      ? "Singing high-line emphasis, capped at 2–3 high voices when 6+ are active."
+                                      : pill.id === "bass-speak"
+                                        ? "Ease high shimmer back and let a capped bass pair or trio carry the room."
+                                        : callTitle
                               }
                               onClick={() => applySpotlightPill(pill.id)}
                               style={{
