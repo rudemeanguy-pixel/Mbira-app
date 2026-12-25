@@ -73,10 +73,13 @@ import { audibleHoshoVolume, toggleHoshoPreservingSettings } from "../lib/hoshoT
 import {
   SPOTLIGHT_PILLS,
   applySpotlightMode,
+  callResponseHighLinesActive,
   callResponsePhaseMs,
   captureSpotlightSnapshot,
+  nextCallResponseDirection,
   nextCallResponsePhase,
   restoreSpotlightSnapshot,
+  type CallResponseDirection,
   type CallResponsePhase,
   type SpotlightMode,
   type SpotlightSnapshot,
@@ -3454,6 +3457,9 @@ export default function App({ sharedPayload }: { sharedPayload?: string | null }
   const [callPhase, setCallPhase] = useState<CallResponsePhase>("call");
   const callPhaseRef = useRef<CallResponsePhase>("call");
   callPhaseRef.current = callPhase;
+  const [callDirection, setCallDirection] = useState<CallResponseDirection>("low-first");
+  const callDirectionRef = useRef<CallResponseDirection>("low-first");
+  callDirectionRef.current = callDirection;
   const spotlightSavedRef = useRef<SpotlightSnapshot | null>(null);
   const variationEnteredAtRef = useRef(Date.now());
   williamCircleRef.current = williamCircle;
@@ -4043,13 +4049,32 @@ export default function App({ sharedPayload }: { sharedPayload?: string | null }
       spotlightSavedRef.current = captureSpotlightSnapshot(live);
     }
     const saved = spotlightSavedRef.current;
-    const next = applySpotlightMode(live, mode, saved, callPhaseRef.current);
+    const next = applySpotlightMode(live, mode, saved, callPhaseRef.current, callDirectionRef.current);
     setSpotlightMode(mode);
     spotlightModeRef.current = mode;
     setVariation({ ...variationRef.current, ...next.variation });
     variationRef.current = { ...variationRef.current, ...next.variation };
     applyWilliamMix({ ...next, referenceHz: live.referenceHz }, SPOTLIGHT_PILLS.find((pill) => pill.id === mode)?.label ?? "Spotlight", true);
     if (mode === "balanced") spotlightSavedRef.current = null;
+  };
+
+  const toggleCallResponseDirection = () => {
+    const nextDirection = nextCallResponseDirection(callDirectionRef.current);
+    setCallDirection(nextDirection);
+    callDirectionRef.current = nextDirection;
+    const action = nextDirection === "high-first" ? "Call & Response · High calls, Low answers" : "Call & Response · Low calls, High answers";
+    if (spotlightModeRef.current !== "call-response") {
+      setWilliamLastAction(action);
+      return;
+    }
+    const live = buildShareState("");
+    if (!spotlightSavedRef.current) spotlightSavedRef.current = captureSpotlightSnapshot(live);
+    setCallPhase("call");
+    callPhaseRef.current = "call";
+    const next = applySpotlightMode(live, "call-response", spotlightSavedRef.current, "call", nextDirection);
+    setVariation({ ...variationRef.current, ...next.variation });
+    variationRef.current = { ...variationRef.current, ...next.variation };
+    applyWilliamMix({ ...next, referenceHz: live.referenceHz }, action, false);
   };
 
   const setBeatCore = () => {
@@ -6420,7 +6445,10 @@ export default function App({ sharedPayload }: { sharedPayload?: string | null }
 
   useEffect(() => {
     if (williamFlow <= 0 || holdGroove) return;
-    const highLines = variation.highLines || spotlightMode === "high-lines" || (spotlightMode === "call-response" && callPhase === "response");
+    const highLines =
+      variation.highLines ||
+      spotlightMode === "high-lines" ||
+      callResponseHighLinesActive(spotlightMode, callPhase, callDirection);
     const interval = goneWithThemIntervalMs(williamFlow, demoBpm, {
       highLines,
       bassSpeak: spotlightMode === "bass-speak",
@@ -6459,7 +6487,7 @@ export default function App({ sharedPayload }: { sharedPayload?: string | null }
       applyWilliamMixRef.current({ ...drifted, referenceHz: live.referenceHz }, result.action.detail, recordUndo);
     }, interval);
     return () => window.clearInterval(id);
-  }, [williamFlow, demoBpm, holdGroove, variation.highLines, spotlightMode, callPhase]);
+  }, [williamFlow, demoBpm, holdGroove, variation.highLines, spotlightMode, callPhase, callDirection]);
 
   useEffect(() => {
     if (spotlightMode !== "call-response" || holdGroove) return;
@@ -6472,7 +6500,7 @@ export default function App({ sharedPayload }: { sharedPayload?: string | null }
       callPhaseRef.current = nextPhase;
       const live = buildShareStateRef.current("");
       applyWilliamMixRef.current(
-        { ...applySpotlightMode(live, "call-response", saved, nextPhase), referenceHz: live.referenceHz },
+        { ...applySpotlightMode(live, "call-response", saved, nextPhase, callDirectionRef.current), referenceHz: live.referenceHz },
         nextPhase === "call" ? "Call" : "Response",
         false
       );
@@ -9311,35 +9339,101 @@ export default function App({ sharedPayload }: { sharedPayload?: string | null }
                     <div data-testid="spotlight-focus" style={{ display: "inline-flex", flexWrap: "wrap", alignItems: "center", gap: 4 }}>
                       {SPOTLIGHT_PILLS.map((pill) => {
                         const active = spotlightMode === pill.id;
+                        const callTitle =
+                          callDirection === "high-first"
+                            ? "High calls, then Low answers. Hold freezes the current phase."
+                            : "Low calls, then High answers. Hold freezes the current phase.";
                         return (
-                          <button
-                            key={pill.id}
-                            type="button"
-                            data-testid={pill.id === "high-lines" ? "high-lines" : `spotlight-${pill.id}`}
-                            aria-pressed={active}
-                            title={
-                              pill.id === "balanced"
-                                ? "Normal mix following the four knobs."
-                                : pill.id === "high-lines"
-                                  ? "Singing high-line emphasis, capped at 2–3 high voices when 6+ are active."
-                                  : pill.id === "bass-speak"
-                                    ? "Ease high shimmer back and let the bass foundation carry the room."
-                                    : "Alternate Call and Response across phrases. Hold freezes the current phase."
-                            }
-                            onClick={() => applySpotlightPill(pill.id)}
-                            style={{
-                              padding: "5px 9px",
-                              borderRadius: 999,
-                              border: `1px solid ${active ? "#C4A574" : theme.border.strong}`,
-                              background: active ? "#6B4F2A" : theme.bg.elevated,
-                              color: active ? "#F6E8D4" : theme.text.primary,
-                              fontSize: 11,
-                              fontWeight: 800,
-                              cursor: "pointer",
-                            }}
-                          >
-                            {pill.label}
-                          </button>
+                          <span key={pill.id} style={{ display: "inline-flex", alignItems: "center", gap: 4 }}>
+                            <button
+                              type="button"
+                              data-testid={pill.id === "high-lines" ? "high-lines" : `spotlight-${pill.id}`}
+                              aria-pressed={active}
+                              title={
+                                pill.id === "balanced"
+                                  ? "Normal mix following the four knobs."
+                                  : pill.id === "high-lines"
+                                    ? "Singing high-line emphasis, capped at 2–3 high voices when 6+ are active."
+                                    : pill.id === "bass-speak"
+                                      ? "Ease high shimmer back and let the bass foundation carry the room."
+                                      : callTitle
+                              }
+                              onClick={() => applySpotlightPill(pill.id)}
+                              style={{
+                                padding: "5px 9px",
+                                borderRadius: 999,
+                                border: `1px solid ${active ? "#C4A574" : theme.border.strong}`,
+                                background: active ? "#6B4F2A" : theme.bg.elevated,
+                                color: active ? "#F6E8D4" : theme.text.primary,
+                                fontSize: 11,
+                                fontWeight: 800,
+                                cursor: "pointer",
+                              }}
+                            >
+                              {pill.label}
+                            </button>
+                            {pill.id === "call-response" ? (
+                              <button
+                                type="button"
+                                data-testid="call-response-direction"
+                                aria-pressed={callDirection === "high-first"}
+                                aria-label={
+                                  callDirection === "high-first"
+                                    ? "Call and Response direction: High to Low. Click to swap so Low calls and High answers."
+                                    : "Call and Response direction: Low to High. Click to swap so High calls and Low answers."
+                                }
+                                title={
+                                  callDirection === "high-first"
+                                    ? "High calls, Low answers. Click to swap Call & Response order."
+                                    : "Low calls, High answers. Click to swap Call & Response order."
+                                }
+                                onClick={toggleCallResponseDirection}
+                                style={{
+                                  display: "inline-flex",
+                                  alignItems: "center",
+                                  gap: 5,
+                                  minHeight: 35,
+                                  padding: "5px 9px",
+                                  borderRadius: 999,
+                                  border: `1px solid ${callDirection === "high-first" ? "#C4A574" : theme.border.strong}`,
+                                  background: callDirection === "high-first" ? "#6B4F2A" : theme.bg.elevated,
+                                  color: callDirection === "high-first" ? "#F6E8D4" : theme.text.primary,
+                                  fontSize: 11,
+                                  fontWeight: 800,
+                                  cursor: "pointer",
+                                }}
+                              >
+                                <svg
+                                  aria-hidden="true"
+                                  width="15"
+                                  height="15"
+                                  viewBox="0 0 16 16"
+                                  style={{
+                                    transform: callDirection === "high-first" ? "rotate(180deg)" : "rotate(0deg)",
+                                    transition: "transform 0.2s ease",
+                                  }}
+                                >
+                                  <path
+                                    d="M3.2 6.1A5 5 0 0 1 12.4 4.4"
+                                    fill="none"
+                                    stroke="currentColor"
+                                    strokeWidth="1.6"
+                                    strokeLinecap="round"
+                                  />
+                                  <path d="M12.7 2.6v2.5H10.2" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" />
+                                  <path
+                                    d="M12.8 9.9A5 5 0 0 1 3.6 11.6"
+                                    fill="none"
+                                    stroke="currentColor"
+                                    strokeWidth="1.6"
+                                    strokeLinecap="round"
+                                  />
+                                  <path d="M3.3 13.4v-2.5H5.8" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" />
+                                </svg>
+                                {callDirection === "high-first" ? "High → Low" : "Low → High"}
+                              </button>
+                            ) : null}
+                          </span>
                         );
                       })}
                     </div>
