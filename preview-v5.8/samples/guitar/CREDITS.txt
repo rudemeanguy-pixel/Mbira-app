@@ -1,0 +1,12 @@
+Guitar samples for the Playable Mbira guitar accompaniment (v5.3 candidate)
+
+Electric guitar: "Electric Guitar FSBS (clean)", version 2026-08-07, FreePats project.
+Acoustic guitar: "Spanish classical guitar", version 2019-06-18, recorded by roberto@zenvoid.org for the FreePats project.
+FreePats: http://freepats.zenvoid.org/
+
+Both banks are published under the Creative Commons CC0 1.0 public domain dedication:
+https://creativecommons.org/publicdomain/zero/1.0/
+
+The files here are trimmed, downmixed to mono, resampled to 22050 Hz and encoded as MP3.
+The guitar parts themselves are original parts written in the style of Thomas Mapfumo's
+chimurenga electric guitars and Oliver Mtukudzi's acoustic guitar; they are not transcriptions.
