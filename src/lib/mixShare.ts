@@ -2,9 +2,8 @@
  * Compact, versioned share links for a Playable Mbira mix.
  *
  * The wire format is a base64url JSON object with `v: 1` and short keys.
- * Fields that match the factory mix (Mbavarira, Gandanga A, single classic
- * no-buzzer mbira, hosho ready but off) are omitted so untouched setups
- * stay a few characters long.
+ * Fields that match the factory mix (Mbavarira, Gandanga A, Mbira With Buzzer,
+ * hosho ready but off) are omitted so untouched setups stay a few characters long.
  *
  * Playable Mbira's percussion bus is the hosho shaker (level, pattern, buzz).
  * Chopi timbila is a per-slot voice (`timbila`), not a separate track.
@@ -14,7 +13,7 @@
 
 export const MIX_SHARE_VERSION = 1;
 export const SAVED_BEATS_STORAGE_KEY = "mbira-app.savedBeats.v1";
-const MAX_PAYLOAD_CHARS = 8000;
+const MAX_PAYLOAD_CHARS = 12000;
 const MAX_SAVED_BEATS = 24;
 const MAX_TITLE_CHARS = 80;
 
@@ -119,7 +118,7 @@ export interface MixHoshoShare {
   buzz: boolean;
 }
 
-/** One mbira in the M1–M10 mixing station. `offset` is the octave register. */
+/** One mbira in the M1–M13 mixing station. `offset` is the octave register. */
 export interface MixSlotShare {
   enabled: boolean;
   song: string;
@@ -150,12 +149,12 @@ export interface MixShareState {
   octaveColors: boolean;
   dualBoards: boolean;
   soloVol: number;
-  focus: 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8 | 9 | 10;
+  focus: 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8 | 9 | 10 | 11 | 12 | 13;
   variationOpen: boolean;
   referenceHz: number;
   variation: MixVariationShare;
   hosho: MixHoshoShare;
-  /** M1–M10. Links made before M7–M10 existed decode with M7–M10 at their defaults (off). */
+  /** M1–M13. Older links decode missing M7–M13 slots at their defaults (off). */
   slots: MixSlotShare[];
 }
 
@@ -175,19 +174,23 @@ export interface SavedBeat {
 }
 
 const DEFAULT_SLOTS: readonly MixSlotShare[] = [
-  { enabled: true, song: "mbavarira", linked: true, tuning: "gandanga", root: "A", voice: "mbira_clean", volume: 100, pan: 0, part: "kushaura", offset: 0 },
-  { enabled: false, song: "mbavarira", linked: true, tuning: "gandanga", root: "A", voice: "mbira_clean", volume: 0, pan: 0.3, part: "kutsinhira", offset: 0 },
-  { enabled: false, song: "mbavarira", linked: true, tuning: "gandanga", root: "A", voice: "mbira_clean", volume: 80, pan: -0.38, part: "duriro", offset: 0 },
-  { enabled: false, song: "mbavarira", linked: true, tuning: "gandanga", root: "A", voice: "mbira_clean", volume: 75, pan: -0.08, part: "dongonda", offset: 0 },
-  { enabled: false, song: "mbavarira", linked: true, tuning: "nyamaropa", root: "G", voice: "mbira_clean", volume: 75, pan: 0.5, part: "high_counter", offset: 1 },
-  { enabled: false, song: "mbavarira", linked: true, tuning: "dongonda", root: "G", voice: "mbira_clean", volume: 72, pan: 0.12, part: "bass_interlock", offset: -1 },
+  { enabled: true, song: "mbavarira", linked: true, tuning: "gandanga", root: "A", voice: "real_mbira", volume: 100, pan: 0, part: "kushaura", offset: 0 },
+  { enabled: false, song: "mbavarira", linked: true, tuning: "gandanga", root: "A", voice: "real_mbira", volume: 0, pan: 0.3, part: "kutsinhira", offset: 0 },
+  { enabled: false, song: "mbavarira", linked: true, tuning: "gandanga", root: "A", voice: "real_mbira", volume: 80, pan: -0.38, part: "duriro", offset: 0 },
+  { enabled: false, song: "mbavarira", linked: true, tuning: "gandanga", root: "A", voice: "real_mbira", volume: 75, pan: -0.08, part: "dongonda", offset: 0 },
+  { enabled: false, song: "mbavarira", linked: true, tuning: "nyamaropa", root: "G", voice: "real_mbira", volume: 75, pan: 0.5, part: "high_counter", offset: 1 },
+  { enabled: false, song: "mbavarira", linked: true, tuning: "dongonda", root: "G", voice: "real_mbira", volume: 72, pan: 0.12, part: "bass_interlock", offset: -1 },
   // M7–M10 (v5.3): off by default, doubling existing core parts in Mbira 1's tuning.
-  { enabled: false, song: "mbavarira", linked: true, tuning: "gandanga", root: "A", voice: "mbira_clean", volume: 70, pan: -0.5, part: "kushaura", offset: 0 },
-  { enabled: false, song: "mbavarira", linked: true, tuning: "gandanga", root: "A", voice: "mbira_clean", volume: 70, pan: 0.4, part: "kutsinhira", offset: 0 },
-  { enabled: false, song: "mbavarira", linked: true, tuning: "gandanga", root: "A", voice: "mbira_clean", volume: 68, pan: -0.24, part: "duriro", offset: 0 },
-  { enabled: false, song: "mbavarira", linked: true, tuning: "gandanga", root: "A", voice: "mbira_clean", volume: 66, pan: 0.22, part: "dongonda", offset: 0 },
+  { enabled: false, song: "mbavarira", linked: true, tuning: "gandanga", root: "A", voice: "real_mbira", volume: 70, pan: -0.5, part: "kushaura", offset: 0 },
+  { enabled: false, song: "mbavarira", linked: true, tuning: "gandanga", root: "A", voice: "real_mbira", volume: 70, pan: 0.4, part: "kutsinhira", offset: 0 },
+  { enabled: false, song: "mbavarira", linked: true, tuning: "gandanga", root: "A", voice: "real_mbira", volume: 68, pan: -0.24, part: "duriro", offset: 0 },
+  { enabled: false, song: "mbavarira", linked: true, tuning: "gandanga", root: "A", voice: "real_mbira", volume: 66, pan: 0.22, part: "dongonda", offset: 0 },
+  // M11–M13: off by default. Second high line, second bass interlock, and a +1 oct solo.
+  { enabled: false, song: "mbavarira", linked: true, tuning: "nyamaropa", root: "C", voice: "real_mbira", volume: 64, pan: -0.62, part: "high_counter", offset: 1 },
+  { enabled: false, song: "mbavarira", linked: true, tuning: "dongonda", root: "C", voice: "real_mbira", volume: 62, pan: 0.56, part: "bass_interlock", offset: -1 },
+  { enabled: false, song: "mbavarira", linked: true, tuning: "gandanga", root: "A", voice: "real_mbira", volume: 60, pan: -0.14, part: "solo", offset: 1 },
 ];
-const SLOT_COUNT = 10;
+const SLOT_COUNT = 13;
 const SLOT_INDEXES = Array.from({ length: SLOT_COUNT }, (_, i) => i);
 
 export function defaultMixShareState(): MixShareState {
@@ -322,7 +325,7 @@ export function sanitizeMixShareState(input: unknown): MixShareState {
   const rec = asRecord(input);
   if (!rec) return defaults;
   const slotsIn = Array.isArray(rec.slots) ? rec.slots : null;
-  const focus = clampInt(rec.focus, defaults.focus, 1, 10);
+  const focus = clampInt(rec.focus, defaults.focus, 1, 13);
   return {
     title: sanitizeTitle(rec.title),
     bpm: clampInt(rec.bpm, defaults.bpm, 40, 200),
@@ -340,7 +343,7 @@ export function sanitizeMixShareState(input: unknown): MixShareState {
     octaveColors: pickBool(rec.octaveColors, defaults.octaveColors),
     dualBoards: pickBool(rec.dualBoards, defaults.dualBoards),
     soloVol: clampInt(rec.soloVol, defaults.soloVol, 0, 400),
-    focus: (focus >= 2 && focus <= 10 ? focus : 1) as MixShareState["focus"],
+    focus: (focus >= 2 && focus <= 13 ? focus : 1) as MixShareState["focus"],
     variationOpen: pickBool(rec.variationOpen, defaults.variationOpen),
     referenceHz: clampHz(rec.referenceHz, defaults.referenceHz),
     variation: sanitizeVariation(rec.variation),
