@@ -186,6 +186,10 @@ lowHigh.registerBaseline = lowHigh.slots.map((slot) => slot.offset);
 const lowHighBack = decodeMixShare(encodeMixShare(lowHigh));
 check("Go Low High round-trips when not centered", lowHighBack.state.goLowHigh === -40);
 check("older links decode Go Low High as 0", decodeMixShare(defaultPayload).state.goLowHigh === 0);
+const legacyHigh = decodeMixShare(encodeMixShare({ variation: { highLines: true, style: "high", highPlayers: 3 } }));
+check("older High Lines links still decode", legacyHigh.ok && legacyHigh.state.variation.highLines === true && legacyHigh.state.variation.style === "high");
+check("older High Lines links keep the player stepper", legacyHigh.state.variation.highPlayers === 3);
+check("older links still decode a closed Variations disclosure", decodeMixShare(defaultPayload).state.variationOpen === false);
 check("bad hosho pattern falls back and volume clamps", bpmOnly.state.hosho.pattern === "classic" && bpmOnly.state.hosho.volume === 0);
 
 function bytesOf(json: string): string {

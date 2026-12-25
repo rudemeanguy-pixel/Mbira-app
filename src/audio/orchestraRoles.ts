@@ -72,10 +72,12 @@ export function planRoles(audibleList: AudibleMbira[], setting: HighLineSetting,
     return { audible: n, requestedHigh: 0, high: 0, thirdJoins: false, capped: false, bass: false, highOrder: [], bassSlot: null, solo: true };
   }
   const auto = setting === "auto";
-  let requested = auto ? split.high : setting;
+  const rawRequested = auto ? split.high : setting;
   // Without High Lines on, the "high" slots are simply the players allowed to vary.
   void highLinesOn;
-  const cap = maxVarying(n);
+  // With 6+ audible voices, at most 3 may take the high line even if the stepper asks for 4.
+  const requested = n >= 6 ? Math.min(rawRequested, 3) : rawRequested;
+  const cap = n >= 6 ? Math.min(maxVarying(n), 3) : maxVarying(n);
   let high = Math.min(requested, cap);
   const thirdJoins = auto && split.thirdEvery > 0 && high + 1 <= cap;
   let bass = false;
@@ -90,7 +92,7 @@ export function planRoles(audibleList: AudibleMbira[], setting: HighLineSetting,
       bassSlot = cands[0].slot;
     }
   }
-  return { audible: n, requestedHigh: requested, high, thirdJoins, capped: high < requested, bass, bassSlot, highOrder, solo: false };
+  return { audible: n, requestedHigh: rawRequested, high, thirdJoins, capped: high < rawRequested, bass, bassSlot, highOrder, solo: false };
 }
 
 /** Roles for one cycle index (0-based) of the rendered sequence. */
