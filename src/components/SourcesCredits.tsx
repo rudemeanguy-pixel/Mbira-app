@@ -300,7 +300,7 @@ function AboutSourcesDialog({ open, onClose }: { open: boolean; onClose: () => v
             ×
           </button>
         </div>
-        <p
+        <div
           data-testid="about-dedication"
           style={{
             margin: "0 0 12px",
@@ -309,21 +309,16 @@ function AboutSourcesDialog({ open, onClose }: { open: boolean; onClose: () => v
             background: theme.bg.subtle,
             borderRadius: 8,
             fontSize: 13.5,
-            lineHeight: 1.5,
-            fontStyle: "italic",
+            lineHeight: 1.55,
             color: theme.text.primary,
           }}
         >
-          Special thanks to the ancestors who made this music (vadzimu), the people of Zimbabwe, and Zimbabwean mbira musicians and lineage holders; to Mbira dzeNharira, founded and led by Tendayi “Samaita” Gahamadze, and Nyamasvisva (Nyamasvisva MaAfrica; The Herald prints Tichaona “Nyamasvisva” MaAfrica); to Zimbabwean teachers, scholars, and oral archives; and to Andy Fowler and Mbira Magic (
-          <ExtLink href={SOURCE_URLS.mbiraOnline} color={theme.text.primary}>
-            mbira.online
-          </ExtLink>
-          ) and Stefan Franke / Sympathetic Resonances (
-          <ExtLink href={SOURCE_URLS.sympatheticResonances} color={theme.text.primary}>
-            sympathetic-resonances.org
-          </ExtLink>
-          ) for compiling source material and for the inspiration of a digital mbira.
-        </p>
+          {ABOUT_COPY.dedicationLines.map((line) => (
+            <p key={line} style={{ margin: "0 0 6px" }}>
+              {line}
+            </p>
+          ))}
+        </div>
         {ABOUT_COPY.paragraphs.map((paragraph) => (
           <p key={paragraph} style={{ margin: "0 0 10px", fontSize: 13.5, lineHeight: 1.5, color: theme.text.primary }}>
             {paragraph}

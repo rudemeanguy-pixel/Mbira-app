@@ -128,7 +128,7 @@ The optional ngoma layer is **synthesized ngoma (no CC0 Zimbabwean ngoma recordi
 
 ## Credits, Provenance & Sources
 
-Special thanks to the ancestors who made this music (*vadzimu*), the people of Zimbabwe, and Zimbabwean mbira musicians and lineage holders; to Mbira dzeNharira, founded and led by Tendayi “Samaita” Gahamadze, and Nyamasvisva (Nyamasvisva MaAfrica; *The Herald* prints Tichaona “Nyamasvisva” MaAfrica); to Zimbabwean teachers, scholars, and oral archives; and to Andy Fowler and Mbira Magic ([mbira.online](https://mbira.online/)) and Stefan Franke / Sympathetic Resonances ([sympathetic-resonances.org](https://sympathetic-resonances.org/)) for compiling source material and for the inspiration of a digital mbira.
+Thank you to the World Rhythm Festival in Seattle, where I first heard mbira. Thank you to that whole Seattle crew and the whole Pacific Northwest bira scene. Thank you to Dumisani “Dumi” Maraire for bringing this music out of Africa. Thank you to Zimfest for continually exposing the youth. Thank you to Africa. Thank you to Zimbabwe. Thank you to all the ancestors. Thank you to all of the mbira makers out there. Thank you to all of the mbira players out there for keeping the sacred tradition alive. This music is older than we think or are told — I’m sure it’s from before the great flood, and they claim it’s at least a thousand years. May it live on for the next thousand! Thank you to Mbira dzeNharira — your 2006 tour changed my life! You know that I’m an mbira player now! Thank you, vadzimu! Thank you, God!
 
 The app footer always shows clickable credits for [Mbira Magic (`mbira.online`)](https://mbira.online/), [Sympathetic Resonances](https://sympathetic-resonances.org/), [VCSL (CC0)](https://github.com/sgossner/VCSL), and [FreePats (CC0)](https://freepats.zenvoid.org/). Open **About & Sources** for the full record. Structured provenance lives in `src/data/sources.ts`.
 
@@ -136,12 +136,16 @@ Mbira Bliss is a personal learning and listening instrument for Shona mbira dzav
 
 ### Acknowledgments
 
-- **The ancestors (*vadzimu*), the people of Zimbabwe, and Zimbabwean mbira musicians and lineage holders.**
-- **Mbira dzeNharira**, founded and led by **Tendayi “Samaita” Gahamadze**.
-- **Nyamasvisva** (**Nyamasvisva MaAfrica**; *The Herald* prints *Tichaona “Nyamasvisva” MaAfrica*), original Mbira dzeNharira / Mawungira eNharira.
+- **The ancestors (*vadzimu*), Africa, Zimbabwe, and mbira makers & players.**
+- **Mbira dzeNharira**, founded and led by **Tendayi “Samaita” Gahamadze** ([Wikipedia](https://en.wikipedia.org/wiki/Mbira_dzeNharira), [Mbira Junction members](https://www.mbirajunction.com/artist/dzenharira/member.htm), [Samaita legacy](https://tendayigahamadze.org/samaita-legacy)). Documented original-lineup members include Crispen Mujongondi and Micah Munhemo / Munemo, with former Mawungira member Tonderai Ndava.
+- **Nyamasvisva** (**Nyamasvisva MaAfrica**; *The Herald* prints *Tichaona “Nyamasvisva” MaAfrica*, while Mbira Junction / Afromix print *Wilfred*), original Mbira dzeNharira / Mawungira eNharira ([Music In Africa](https://musicinafrica.net/directory/nyamasvisva/)).
+- **Dumisani “Dumi” Maraire & the Pacific Northwest Community** — World Rhythm Festival (Seattle), Zimfest ([performers](https://zimfest.org/festival/performers/)), Kutsinhira Cultural Arts Center ([ndangariro](https://kutsinhira.org/ndangariro/)), and Kutandara ([visiting artists](https://kutandara.org/visiting-artists/)).
+- **Zimbabwean master musicians & ensembles studied**, including Ambuya Stella Chiweshe, Garikayi Tirikoti, Tute and Irene Chigamba, Cosmas Magaya, Forward Kwenda, and the other masters named in About & Sources.
 - **Mugove wekwa Chigwedere / Gwenyambira (mwana) wa Chigwedere** (*Zimbabwe Mbira*, Dr. P. Chigwedere) and **Cosmas Magaya** ([Mahororo Kushaura 3](https://www.youtube.com/watch?v=coNnSWdusiY), 09:54–10:45): 23/24-key high-nhetete (`R9`/`R10`) layout credit.
 - **Chaka Chawasarira** — Nhimutimu story credit for the Chemutengure teaching skeleton.
 - **Māhealani Uchiyama** — *The Sky That Covers Us All* (2013): `mbavarira_mahealani` audio-analyzed pattern and measured A Gandanga intervals ([recording](https://youtu.be/Gv26W11BSZQ)).
+- **MBIRA, oral archives & teaching sites studied** — [MBIRA / Erica Azim](https://mbira.org/what-is-mbira/mbira-music/shona-mbira-music/), [Sekuru’s Stories](https://sekuru.org/nziyo/), [Tinotenda](https://tinotenda.org/pieces.htm), [Mbira Junction](https://www.mbirajunction.com/artist/garikai/e_top.htm), [PlayMbira](https://playmbira.com/garikayi), and [Chris Berry](https://chrisberry.world).
+- **Scholars, writers & ethnomusicologists**, including Paul Berliner, Hugh Tracey, Tute Chigamba, and the studies named in About & Sources.
 - **Paul Berliner** — *The Soul of Mbira*: *Nhemamusasa* transcriptions (`nhemamusasa`, `nhemamusasa2`, `nhemamusasa3`) via [sympathetic-resonances.org/view_piece/123](https://sympathetic-resonances.org/view_piece/123).
 - **Hugh Tracey** (1963 average Nyamaropa cents) and **Tute Chigamba** (Gandanga interval framing). The exact published Gandanga measurement citation is still to be verified.
 - **Andy Fowler / Mbira Magic** — [mbira.online](https://mbira.online/): 7-chord progression framework (`P1`–`P7` + raised `P1`), public song repertoire/masters reference pages, and *Mbira Song Book 1* transcription of *Bhuka Tiende Variations* (`bukatiende`). Any material included from *Mbira Song Book 1* / `mbira.online` is credited here and will be updated or removed on request.

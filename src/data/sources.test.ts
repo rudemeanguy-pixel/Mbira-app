@@ -78,6 +78,23 @@ const requiredUrlBits = [
   "tirikoti-family-hosho-and-ngoma-lessons",
   "zk-eShwNXnk",
   "GQfHAgLi8w4",
+  "en.wikipedia.org/wiki/Mbira_dzeNharira",
+  "mbirajunction.com/artist/dzenharira/member.htm",
+  "tendayigahamadze.org/samaita-legacy",
+  "musicinafrica.net/directory/nyamasvisva",
+  "zimfest.org/festival/performers",
+  "kutsinhira.org/ndangariro",
+  "kutandara.org/visiting-artists",
+  "mbira.org/what-is-mbira/mbira-music/the-role-of-mbira-in-shona-culture",
+  "sekuru.org/nziyo",
+  "tinotenda.org/pieces.htm",
+  "mbirajunction.com/artist/garikai/e_top.htm",
+  "playmbira.com/garikayi",
+  "chrisberry.world",
+  "mtosmt.org/issues/mto.10.16.4/mto.10.16.4.scherzinger.html",
+  "musicinafrica.net/magazine/mbira-music-and-spirituality-zimbabwe-learning-living-tradition",
+  "kalimbamagic.com/blog/item/the-system-of-the-mbira-part-1",
+  "nkenne.com/blog/bira-shona-ceremony",
 ];
 const catalogText = sourcesSrc + creditsSrc + readme;
 for (const bit of requiredUrlBits) {
@@ -100,27 +117,53 @@ check("visible attribution comment points at sources.ts", mbiraSrc.includes("src
 check("npm test runs sources.test.ts", pkg.includes("src/data/sources.test.ts"));
 check("README credits Mbira Magic", readme.includes("https://mbira.online/") && readme.includes("Credits, Provenance"));
 check(
+  "William's thank-you is in About copy and the modal",
+  sourcesSrc.includes("World Rhythm Festival") &&
+    sourcesSrc.includes("Dumisani") &&
+    sourcesSrc.includes("Zimfest") &&
+    sourcesSrc.includes("Mbira dzeNharira") &&
+    sourcesSrc.includes("Thank you, vadzimu!") &&
+    creditsSrc.includes("ABOUT_COPY.dedicationLines") &&
+    creditsSrc.includes("about-dedication")
+);
+check(
   "dedication is in About copy and README",
   sourcesSrc.includes("Mbira dzeNharira") &&
     sourcesSrc.includes("ancestors who made this music") &&
-    sourcesSrc.includes("inspiration of a digital mbira") &&
-    creditsSrc.includes("Mbira dzeNharira") &&
-    creditsSrc.includes("sympathetic-resonances.org") &&
+    creditsSrc.includes("ABOUT_COPY.dedicationLines") &&
+    sourcesSrc.includes("sympathetic-resonances.org") &&
     readme.includes("Mbira dzeNharira") &&
-    readme.includes("ancestors who made this music") &&
-    readme.includes("Sympathetic Resonances ([sympathetic-resonances.org](https://sympathetic-resonances.org/))")
+    readme.includes("World Rhythm Festival") &&
+    readme.includes("https://sympathetic-resonances.org/")
 );
 check("no personal email is published in sources", !/@[a-z0-9.-]+\.[a-z]{2,}/i.test(sourcesSrc + creditsSrc));
 {
   const ids = ACKNOWLEDGMENTS.map((item) => item.id);
   const andy = ids.indexOf("andy-fowler");
-  const nharira = ids.indexOf("mbira-dzenharira");
-  const nyamasvisva = ids.indexOf("nyamasvisva");
+  const stefan = ids.indexOf("stefan-franke");
   const ancestors = ids.indexOf("ancestors-zimbabwe");
-  check("acknowledgments begin with the ancestors, Zimbabwe, and lineage holders", ancestors === 0);
-  check("Mbira dzeNharira appears before Andy Fowler / Mbira Magic", nharira >= 0 && andy >= 0 && nharira < andy);
-  check("Nyamasvisva appears before Andy Fowler / Mbira Magic", nyamasvisva >= 0 && andy >= 0 && nyamasvisva < andy);
-  check("secondary teaching compilations stay after Zimbabwean teachers and scholars", andy > ids.indexOf("tracey-chigamba") && ids.indexOf("stefan-franke") > andy);
+  const beforeSecondary = [
+    "mbira-dzenharira",
+    "nyamasvisva",
+    "dumisani-maraire-pnw",
+    "zimbabwean-masters-studied",
+    "mbira-org-archives",
+    "scholars-and-writers",
+    "chigwedere-magaya",
+    "chaka-chawasarira",
+    "mahealani-uchiyama",
+    "paul-berliner",
+    "tracey-chigamba",
+  ];
+  check("acknowledgments begin with the ancestors, Africa, Zimbabwe, and mbira makers and players", ancestors === 0);
+  for (const id of beforeSecondary) {
+    const index = ids.indexOf(id);
+    check(id + " appears before Andy Fowler / Mbira Magic", index >= 0 && andy >= 0 && index < andy);
+    check(id + " appears before Stefan Franke / Sympathetic Resonances", index >= 0 && stefan >= 0 && index < stefan);
+  }
+  check("mbira.org archive links stay above secondary compilations", sourcesSrc.includes("mbira.org") && ids.indexOf("mbira-org-archives") < andy);
+  check("sekuru.org archive link stays above secondary compilations", sourcesSrc.includes("sekuru.org") && ids.indexOf("mbira-org-archives") < andy);
+  check("secondary teaching compilations stay last", andy === ids.length - 2 && stefan === ids.length - 1);
   check("Andy Fowler credit still keeps the updated-or-removed-on-request note", ACKNOWLEDGMENTS.find((item) => item.id === "andy-fowler")?.note.includes("updated or removed on request") === true);
 }
 check("ngoma sound source stays honest", sourcesSrc.includes("Synthesized ngoma (no CC0 Zimbabwean ngoma recording available yet)"));
