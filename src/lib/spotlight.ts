@@ -4,7 +4,7 @@
  */
 
 import type { MixShareState } from "./mixShare.ts";
-import { applyCoordinatedHighCap, highOccupancySlots } from "./williamVariations.ts";
+import { applyCoordinatedHighCap, capLowRegisters, highOccupancySlots, plannedBassSlots } from "./williamVariations.ts";
 
 export type SpotlightMode = "balanced" | "high-lines" | "bass-speak" | "call-response";
 export type CallResponsePhase = "call" | "response";
@@ -82,17 +82,24 @@ export function applyBassSpeak(state: MixShareState, saved: SpotlightSnapshot): 
   next.variation.highLines = false;
   next.variation.bass = Math.max(saved.bass, 55);
   next.variation.high = Math.min(saved.high, 20);
+  const bassSpeakers = new Set(plannedBassSlots(next));
   next.slots.forEach((slot, index) => {
     if (!slot.enabled || slot.volume <= 0) return;
-    if (isBassVoice(slot.part, index)) {
+    if (index >= 2 && bassSpeakers.has(index + 1)) {
       slot.volume = Math.min(100, Math.max(saved.volumes[index] ?? slot.volume, (saved.volumes[index] ?? slot.volume) + 8));
-      if (index >= 2 && slot.offset > -1) slot.offset = -1;
+      slot.offset = -1;
+    } else if (index >= 2 && isBassVoice(slot.part, index)) {
+      slot.volume = Math.min(100, Math.max(saved.volumes[index] ?? slot.volume, (saved.volumes[index] ?? slot.volume) + 4));
+      const savedOffset = saved.offsets[index] ?? slot.offset;
+      slot.offset = savedOffset === -1 ? 0 : savedOffset;
     } else if (index >= 2 && isHighVoice(slot.part, saved.offsets[index] ?? slot.offset)) {
       slot.volume = Math.max(28, Math.round((saved.volumes[index] ?? slot.volume) * 0.72));
       if (slot.offset === 1) slot.offset = 0;
+    } else if (index >= 2 && slot.offset === -1 && !bassSpeakers.has(index + 1)) {
+      slot.offset = 0;
     }
   });
-  return applyCoordinatedHighCap(lockRoot(next, state));
+  return applyCoordinatedHighCap(capLowRegisters(lockRoot(next, state)));
 }
 
 function applyLowCall(next: MixShareState, saved: SpotlightSnapshot): void {
@@ -127,7 +134,7 @@ export function applyCallResponsePhase(
   const lowSpeaks = highLeads ? phase === "response" : phase === "call";
   if (lowSpeaks) applyLowCall(next, saved);
   else applyHighResponse(next, saved);
-  return applyCoordinatedHighCap(lockRoot(next, state));
+  return applyCoordinatedHighCap(capLowRegisters(lockRoot(next, state)));
 }
 
 export function applySpotlightMode(

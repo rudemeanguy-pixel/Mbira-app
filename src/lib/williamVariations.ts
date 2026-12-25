@@ -1595,6 +1595,58 @@ function highLineCap(amount: number, audible: number, highLines = false): number
   return 2;
 }
 
+export function lowRegisterCap(audible: number): number {
+  if (audible < 6) return audible <= 2 ? 1 : 2;
+  return audible >= 9 ? 3 : 2;
+}
+
+function bassSpeakScore(part: string): number {
+  if (part === "dongonda") return 40;
+  if (part === "bass_interlock") return 30;
+  if (part === "kutsinhira") return 20;
+  return 5;
+}
+
+export function plannedBassSlots(state: MixShareState): number[] {
+  const audible = audibleSlotCount(state);
+  const cap = lowRegisterCap(audible);
+  return state.slots
+    .map((slot, index) => ({ slot, index }))
+    .filter(({ slot, index }) => index >= 2 && slot.enabled && slot.volume > 0)
+    .sort((a, b) => bassSpeakScore(b.slot.part) - bassSpeakScore(a.slot.part) || a.index - b.index)
+    .slice(0, cap)
+    .map(({ index }) => index + 1);
+}
+
+export function capLowRegisters(state: MixShareState): MixShareState {
+  const next = cloneMix(state);
+  const allowed = new Set(plannedBassSlots(next));
+  const cap = lowRegisterCap(audibleSlotCount(next));
+  const lows = next.slots
+    .map((slot, index) => ({ slot, index }))
+    .filter(({ slot, index }) => index >= 2 && slot.enabled && slot.volume > 0 && slot.offset === -1)
+    .sort((a, b) => {
+      const aAllowed = allowed.has(a.index + 1) ? 1 : 0;
+      const bAllowed = allowed.has(b.index + 1) ? 1 : 0;
+      return bAllowed - aAllowed || bassSpeakScore(b.slot.part) - bassSpeakScore(a.slot.part) || a.index - b.index;
+    });
+  for (let i = cap; i < lows.length; i++) next.slots[lows[i].index].offset = 0;
+  for (const item of lows.slice(0, cap)) {
+    if (!allowed.has(item.index + 1) && lows.length > cap) next.slots[item.index].offset = 0;
+  }
+  const remaining = next.slots.filter((slot, index) => index >= 2 && slot.enabled && slot.volume > 0 && slot.offset === -1);
+  if (remaining.length > cap) {
+    const extras = next.slots
+      .map((slot, index) => ({ slot, index }))
+      .filter(({ slot, index }) => index >= 2 && slot.enabled && slot.volume > 0 && slot.offset === -1)
+      .sort((a, b) => bassSpeakScore(b.slot.part) - bassSpeakScore(a.slot.part) || a.index - b.index);
+    for (let i = cap; i < extras.length; i++) next.slots[extras[i].index].offset = 0;
+  }
+  next.slots[0].offset = clampRegister(state.slots[0].offset);
+  next.slots[1].offset = clampRegister(state.slots[1].offset);
+  return sanitizeMixShareState(next);
+}
+
 function mixHighPlayers(state: MixShareState): HighLineSetting {
   const raw = state.variation.highPlayers;
   return raw === 1 || raw === 2 || raw === 3 || raw === 4 ? raw : "auto";
@@ -1718,6 +1770,9 @@ export function applyGoLowHigh(input: MixShareState, amount: number, baseline?: 
       }
       if (!moved) break;
     }
+    next.slots[0].offset = base[0];
+    next.slots[1].offset = base[1];
+    return applyCoordinatedHighCap(capLowRegisters(next));
   } else {
     const t = value / 100;
     const ordered = [...secondaries].sort(
@@ -1747,9 +1802,6 @@ export function applyGoLowHigh(input: MixShareState, amount: number, baseline?: 
     }
     return capHighRegisters(next, value);
   }
-
-  next.slots[0].offset = base[0];
-  return applyCoordinatedHighCap(sanitizeMixShareState(next));
 }
 
 export function coreCircleSize(state: MixShareState): number {

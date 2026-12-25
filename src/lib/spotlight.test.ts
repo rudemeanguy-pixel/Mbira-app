@@ -11,6 +11,7 @@ import {
   spotlightRootLocked,
 } from "./spotlight.ts";
 import { applyCircleSize, buildVariationState } from "./williamVariations.ts";
+import { lowRegisterCap } from "./williamVariations.ts";
 import type { MixShareState } from "./mixShare.ts";
 
 let failed = 0;
@@ -72,6 +73,21 @@ for (const root of ["B", "F#"] as const) {
   check(`high-first response keeps at most 3 high voices at root ${root}`, spotlightHighCount(highResponse) <= 3);
   const after = restoreSpotlightSnapshot(response, saved);
   check(`Call & Response restores gains at root ${root}`, after.slots.every((slot, i) => slot.volume === saved.volumes[i]));
+}
+
+{
+  const live = applyCircleSize(buildVariationState(24, 13), 13);
+  live.bpm = 105;
+  const saved = captureSpotlightSnapshot(live);
+  const bass = applySpotlightMode(live, "bass-speak", saved);
+  const lowCount = bass.slots.filter((slot, index) => index >= 2 && slot.enabled && slot.volume > 0 && slot.offset === -1).length;
+  check("13-voice Bass Speak caps -1 oct voices at 3", lowCount >= 1 && lowCount <= 3 && lowCount <= lowRegisterCap(13));
+  check("13-voice Bass Speak never drops every secondary to -1", lowCount < bass.slots.slice(2).filter((slot) => slot.enabled && slot.volume > 0).length);
+  check("13-voice Bass Speak keeps root song tuning and BPM", bass.slots[0].root === live.slots[0].root && bass.slots[0].song === live.slots[0].song && bass.slots[0].tuning === live.slots[0].tuning && bass.bpm === live.bpm);
+  check("13-voice Bass Speak preserves M1 and M2", bass.slots[0].offset === live.slots[0].offset && bass.slots[1].offset === live.slots[1].offset);
+  const lowCall = applyCallResponsePhase(live, saved, "call");
+  const callLows = lowCall.slots.filter((slot, index) => index >= 2 && slot.enabled && slot.volume > 0 && slot.offset === -1).length;
+  check("13-voice low call respects the low-register cap", callLows <= 3);
 }
 
 if (failed > 0) {
