@@ -66,6 +66,7 @@ function customMix(): MixShareState {
   state.referenceHz = 432;
   state.variation = { style: "dense", bass: 40, high: 20, density: 70, every: 4, evolve: true, highLines: true };
   state.hosho = { on: true, volume: 55, pattern: "driving", buzz: false };
+  state.ngoma = { on: false, volume: 0.35, voice: "low_high", pattern: "soft_pulse", pocketMs: 0 };
   state.slots[0] = {
     enabled: true,
     song: "nyamaropa",
@@ -269,6 +270,31 @@ const shiftedBack = decodeMixShare(encodeMixShare(shifted));
 same("shifted orchestra roots round-trip through a share link", shiftedBack.state, shifted);
 check("old factory link still opens on Root A", decodeMixShare(defaultPayload).state.slots[0].root === "A");
 check("unknown share fields stay ignored", decodeMixShare(bytesOf(JSON.stringify({ v: 1, rk: "C" }))).ok === true);
+
+check("default payload omits ngoma", wireJson(defaultPayload).ng == null);
+check("custom mix with ngoma off still omits ng", wireJson(customPayload).ng == null);
+const legacyFactory = defaultPayload;
+const legacyDecoded = decodeMixShare(legacyFactory);
+check("legacy factory link decodes ngoma off", legacyDecoded.ok === true && legacyDecoded.state.ngoma.on === false);
+check("legacy factory link re-encodes byte-identically", encodeMixShare(legacyDecoded.state) === legacyFactory);
+const legacyCustom = customPayload;
+const legacyCustomDecoded = decodeMixShare(legacyCustom);
+check("legacy custom link re-encodes byte-identically", encodeMixShare(legacyCustomDecoded.state) === legacyCustom);
+const oldHoshoWire = bytesOf(JSON.stringify({ v: 1, h: { o: true, g: 55, p: "driving", z: false } }));
+const oldHoshoDecoded = decodeMixShare(oldHoshoWire);
+check("legacy hosho-only link still opens", oldHoshoDecoded.ok === true && oldHoshoDecoded.state.hosho.on === true);
+check("legacy hosho-only link leaves ngoma off", oldHoshoDecoded.state.ngoma.on === false);
+check("legacy hosho-only link re-encodes byte-identically", encodeMixShare(oldHoshoDecoded.state) === oldHoshoWire);
+
+const ngomaOn = defaultMixShareState();
+ngomaOn.ngoma = { on: true, volume: 0.35, voice: "low_high", pattern: "soft_pulse", pocketMs: 0 };
+const ngomaPayload = encodeMixShare(ngomaOn);
+check("ngoma-on link writes ng", wireJson(ngomaPayload).ng != null);
+const ngomaBack = decodeMixShare(ngomaPayload);
+same("ngoma-on round-trip", ngomaBack.state.ngoma, ngomaOn.ngoma);
+const ngomaCustom = defaultMixShareState();
+ngomaCustom.ngoma = { on: true, volume: 0.42, voice: "low", pattern: "soft_pulse", pocketMs: 12 };
+same("custom ngoma round-trip", decodeMixShare(encodeMixShare(ngomaCustom)).state.ngoma, ngomaCustom.ngoma);
 
 if (failed > 0) {
   throw new Error(`${failed} mixShare test${failed === 1 ? "" : "s"} failed`);

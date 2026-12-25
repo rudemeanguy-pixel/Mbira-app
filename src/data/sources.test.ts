@@ -71,6 +71,10 @@ const requiredUrlBits = [
   "freepats.zenvoid.org",
   "Gv26W11BSZQ",
   "coNnSWdusiY",
+  "mbira.org/what-is-mbira/mbira-music/shona-mbira-music",
+  "ngomamusicanddance.art.blog/2020/06/02/type-of-ngoma-in-zimbabwe",
+  "10.21504/amj.v10i3.2195",
+  "tirikoti-family-hosho-and-ngoma-lessons",
 ];
 const catalogText = sourcesSrc + creditsSrc + readme;
 for (const bit of requiredUrlBits) {
@@ -104,6 +108,9 @@ check(
     readme.includes("Sympathetic Resonances ([sympathetic-resonances.org](https://sympathetic-resonances.org/))")
 );
 check("no personal email is published in sources", !/@[a-z0-9.-]+\.[a-z]{2,}/i.test(sourcesSrc + creditsSrc));
+check("ngoma sound source stays honest", sourcesSrc.includes("Synthesized ngoma (no CC0 Zimbabwean ngoma recording available yet)"));
+check("README ngoma note stays honest", readme.includes("placeholder — not a transcription") && readme.includes("no CC0 Zimbabwean ngoma recording available yet"));
+check("npm test runs ngoma.test.ts", pkg.includes("src/audio/ngoma.test.ts"));
 
 if (failures) {
   console.error(failures + " failed");

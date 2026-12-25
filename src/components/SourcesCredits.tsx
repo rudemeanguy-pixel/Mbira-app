@@ -6,6 +6,7 @@ import {
   ABOUT_OPEN_EVENT,
   ACKNOWLEDGMENTS,
   FOOTER_LINKS,
+  NGOMA_STUDY_LEADS,
   SONG_PROVENANCE,
   SOUND_SOURCES,
   SOURCE_URLS,
@@ -132,6 +133,20 @@ function ProvenanceTables() {
           {source.links.length > 0 ? (
             <div style={{ ...muted, marginTop: 4 }}>
               <LinkRow links={source.links} color={theme.text.primary} />
+            </div>
+          ) : null}
+        </article>
+      ))}
+
+      <h3 style={heading}>Ngoma context & study lead</h3>
+      {NGOMA_STUDY_LEADS.map((item) => (
+        <article key={item.id} style={card}>
+          <strong style={{ fontSize: 13 }}>{item.name}</strong>
+          <div style={muted}>{item.role}</div>
+          <div style={{ ...muted, marginTop: 4 }}>{item.note}</div>
+          {item.links.length > 0 ? (
+            <div style={{ ...muted, marginTop: 4 }}>
+              <LinkRow links={item.links} color={theme.text.primary} />
             </div>
           ) : null}
         </article>
