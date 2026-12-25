@@ -15,6 +15,7 @@ import {
   type MixShareState,
   type MixSlotShare,
 } from "./mixShare.ts";
+import { semitoneDelta, transposeRoot } from "./orchestraRoot.ts";
 
 export const WILLIAM_SNAPSHOTS_STORAGE_KEY = "mbira-app.williamSnapshots.v1";
 export const MIX_SLOT_COUNT = 13;
@@ -443,7 +444,7 @@ export function fullThirteenEnsembleState(from?: MixShareState): MixShareState {
         song,
         linked: current.linked || i >= 10,
         tuning: current.enabled ? current.tuning : DEFAULT_TUNINGS[i] === GANDANGA ? m1.tuning : DEFAULT_TUNINGS[i],
-        root: current.enabled ? current.root : DEFAULT_TUNINGS[i] === GANDANGA ? m1.root : DEFAULT_ROOTS[i],
+        root: current.enabled ? current.root : DEFAULT_TUNINGS[i] === GANDANGA ? m1.root : transposeRoot(DEFAULT_ROOTS[i], semitoneDelta("A", m1.root)),
         volume: current.volume > 0 ? current.volume : DEFAULT_VOLS[i],
         part: current.enabled ? current.part : DEFAULT_PARTS[i],
         offset: current.enabled ? current.offset : DEFAULT_OFFSETS[i],
@@ -694,7 +695,7 @@ export const ONE_BUTTON_ACTIONS: readonly OneButtonAction[] = [
   { id: "rotate-parts", label: "Rotate parts", detail: "Swap parts across two non-adjacent mbiras." },
   { id: "flip-register", label: "Flip register", detail: "Move one M3–M13 voice among −1 oct, Standard, and +1 oct." },
   { id: "related-song", label: "Related song", detail: "Swap one secondary voice to a harmony-locked song variant." },
-  { id: "shift-key", label: "Shift key", detail: "Move one secondary voice to a related A/G/C tuning and a locking song." },
+  { id: "shift-key", label: "Shift key", detail: "Move one secondary voice to a related tuning on the same root note." },
   { id: "toggle-mute", label: "Mute / unmute", detail: "Mute or restore one secondary voice." },
   { id: "nudge-volume", label: "Nudge volume", detail: "Raise or lower one secondary voice by a small step." },
   { id: "add-voice", label: "Add a voice", detail: "Turn on the next missing mbira toward M13." },
@@ -742,10 +743,11 @@ function keyShiftChoices(state: MixShareState, index: number): Array<{ tuning: s
   const m1 = state.slots[0];
   const target = state.slots[index];
   const out: Array<{ tuning: string; root: string; song: string }> = [];
-  for (const shift of WILLIAM_KEY_SHIFTS) {
-    if (shift.tuning === target.tuning && shift.root === target.root) continue;
-    const song = lockingSongFor(m1.song, m1.tuning, m1.root, shift.tuning, shift.root);
-    if (song) out.push({ ...shift, song });
+  const tunings = new Set<string>([...WILLIAM_KEY_SHIFTS.map((shift) => shift.tuning), target.tuning, m1.tuning]);
+  for (const tuning of tunings) {
+    if (tuning === target.tuning) continue;
+    const song = lockingSongFor(m1.song, m1.tuning, m1.root, tuning, target.root);
+    if (song) out.push({ tuning, root: target.root, song });
   }
   return out;
 }
@@ -857,14 +859,62 @@ function applyShiftKey(state: MixShareState, rng: MixRng): OneButtonAction {
   const shift = pickOne(keyShiftChoices(state, index), rng);
   const m1 = state.slots[0];
   state.slots[index].tuning = shift.tuning;
-  state.slots[index].root = shift.root;
+  state.slots[index].root = state.slots[index].root;
   state.slots[index].song = shift.song;
-  state.slots[index].linked = shift.song === m1.song && shift.tuning === m1.tuning && shift.root === m1.root;
+  state.slots[index].linked = shift.song === m1.song && shift.tuning === m1.tuning && state.slots[index].root === m1.root;
   return {
     id: "shift-key",
     label: "Shift key",
-    detail: `M${index + 1} → ${shift.root} ${shift.tuning}`,
+    detail: `M${index + 1} → ${state.slots[index].root} ${shift.tuning}`,
   };
+}
+
+export function lockLiveAnchor(state: MixShareState, live: MixShareState): MixShareState {
+  const next = cloneMix(state);
+  const anchor = live.slots[0];
+  next.slots[0].song = anchor.song;
+  next.slots[0].tuning = anchor.tuning;
+  next.slots[0].root = anchor.root;
+  next.slots[0].linked = true;
+  next.bpm = live.bpm;
+  next.layout = live.layout;
+  return sanitizeMixShareState(next);
+}
+
+/** Keep the live M1 song/tuning/root and transpose a template mix onto that root. */
+export function rebaseMixOntoLiveAnchor(template: MixShareState, live: MixShareState): MixShareState {
+  const next = cloneMix(template);
+  const fromRoot = next.slots[0].root;
+  const toRoot = live.slots[0].root;
+  const delta = semitoneDelta(fromRoot, toRoot);
+  if (delta !== 0) {
+    for (const slot of next.slots) slot.root = transposeRoot(slot.root, delta);
+  }
+  next.slots[0].song = live.slots[0].song;
+  next.slots[0].tuning = live.slots[0].tuning;
+  next.slots[0].root = live.slots[0].root;
+  next.slots[0].voice = live.slots[0].voice;
+  next.slots[0].linked = true;
+  next.bpm = live.bpm;
+  next.layout = live.layout;
+  for (let i = 1; i < next.slots.length; i++) {
+    if (next.slots[i].linked) {
+      next.slots[i].song = live.slots[0].song;
+      next.slots[i].tuning = live.slots[0].tuning;
+      next.slots[i].root = live.slots[0].root;
+    }
+  }
+  return lockLiveAnchor(harmonizeMix(next), live);
+}
+
+export function applyVariationOnLiveMix(
+  live: MixShareState,
+  variation: number,
+  circleSize: number,
+  options: MixMutationOptions = {}
+): MixShareState {
+  const size = clampCircleSize(circleSize);
+  return rebaseMixOntoLiveAnchor(applyCircleSize(buildVariationState(variation, size), size, options), live);
 }
 
 function applyToggleMute(state: MixShareState, rng: MixRng): OneButtonAction {
@@ -957,7 +1007,7 @@ export function applyTargetedMutation(
   }
   const state = cloneMix(before);
   const action = applyAction(state, id, rng);
-  return { state: keepCoreAnchors(state, options.varyInstruments === true), action };
+  return { state: lockLiveAnchor(keepCoreAnchors(state, options.varyInstruments === true), before), action };
 }
 
 export function applyControlledRandomStep(
@@ -979,12 +1029,12 @@ export function applyControlledRandomStep(
   for (const candidate of order) {
     const state = cloneMix(before);
     const action = applyAction(state, candidate.id, rng);
-    const next = keepCoreAnchors(state, options.varyInstruments === true);
+    const next = lockLiveAnchor(keepCoreAnchors(state, options.varyInstruments === true), before);
     if (!mixesEqual(before, next)) return { state: next, action };
   }
   const fallback = cloneMix(before);
   const action = applyAddVoice(fallback);
-  return { state: keepCoreAnchors(fallback, options.varyInstruments === true), action };
+  return { state: lockLiveAnchor(keepCoreAnchors(fallback, options.varyInstruments === true), before), action };
 }
 
 export function mixesEqual(a: MixShareState, b: MixShareState): boolean {
@@ -1276,14 +1326,63 @@ export function circleSizeFromState(state: MixShareState): number {
   return clampCircleSize(size);
 }
 
+export type GoneWithThemBand = "still" | "breathing" | "full-bira" | "gone-with-them";
+
+export function goneWithThemBand(flow: number): GoneWithThemBand {
+  const f = clampFlow(flow);
+  if (f <= 0) return "still";
+  if (f <= 33) return "breathing";
+  if (f <= 66) return "full-bira";
+  return "gone-with-them";
+}
+
+export function goneWithThemBandLabel(flow: number): string {
+  const band = goneWithThemBand(flow);
+  if (band === "still") return "Still";
+  if (band === "breathing") return "Breathing";
+  if (band === "full-bira") return "Full Bira";
+  return "Gone With Them";
+}
+
+export function goneWithThemBandHint(flow: number): string {
+  const band = goneWithThemBand(flow);
+  if (band === "still") return "Still · manual mixing";
+  if (band === "breathing") return "Breathing · slow drift";
+  if (band === "full-bira") return "Full Bira · lively circle";
+  return "Gone With Them · trance flow";
+}
+
 export function goneWithThemIntervalMs(flow: number, bpm: number): number {
   const f = clampFlow(flow);
   if (f <= 0) return 0;
   const beatMs = 60000 / Math.max(40, Math.min(200, bpm || 105));
   const barMs = beatMs * 4;
-  const t = (f - 1) / 99;
-  const bars = 4 - 3.5 * t;
+  const band = goneWithThemBand(f);
+  if (band === "breathing") {
+    const t = (f - 1) / 32;
+    const bars = 8 - 4 * t;
+    return Math.max(800, Math.round(barMs * bars));
+  }
+  if (band === "full-bira") {
+    const t = (f - 34) / 32;
+    const bars = 3 - t;
+    return Math.max(600, Math.round(barMs * bars));
+  }
+  const t = (f - 67) / 33;
+  const bars = 1.5 - 0.5 * t;
   return Math.max(400, Math.round(barMs * bars));
+}
+
+function driftIdsForBand(band: GoneWithThemBand, varyInstruments: boolean): OneButtonActionId[] {
+  if (band === "breathing") return ["nudge-volume", "toggle-mute", "flip-register"];
+  if (band === "full-bira") {
+    const ids: OneButtonActionId[] = ["rotate-parts", "swap-roles", "flip-register", "related-song", "nudge-volume"];
+    if (varyInstruments) ids.push("vary-instrument");
+    return ids;
+  }
+  const ids: OneButtonActionId[] = ["nudge-volume", "swap-roles", "flip-register", "toggle-mute", "rotate-parts"];
+  if (varyInstruments) ids.push("vary-instrument");
+  return ids;
 }
 
 export function applyGoneWithThemStep(
@@ -1291,34 +1390,229 @@ export function applyGoneWithThemStep(
   variation: number,
   circleSize: number,
   rng: MixRng = Math.random,
-  options: MixMutationOptions = {}
+  options: MixMutationOptions = {},
+  flow = 100
 ): OneButtonResult & { variation: number } {
   const size = clampCircleSize(circleSize);
   const current = clampVariationIndex(variation);
-  if (rng() < 0.4) {
+  const band = goneWithThemBand(flow);
+  if (band === "still") {
+    return {
+      state: lockLiveAnchor(applyCircleSize(input, size, options), input),
+      action: { id: "nudge-volume", label: "Gone With Them", detail: "Still" },
+      variation: current,
+    };
+  }
+  const hopChance = band === "breathing" ? 0 : band === "full-bira" ? 0.25 : 0.4;
+  if (rng() < hopChance) {
     const delta = rng() < 0.5 ? -1 : 1;
-    const hop = rng() < 0.35 ? 2 : 1;
+    const hop = band === "gone-with-them" && rng() < 0.35 ? 2 : 1;
     let nextVar = clampVariationIndex(current + delta * hop);
     if (nextVar === current) nextVar = clampVariationIndex(current - delta * hop);
     if (nextVar !== current) {
       return {
-        state: applyCircleSize(buildVariationState(nextVar, size), size, options),
-        action: { id: "related-song", label: "Gone With Them", detail: `Variation ${nextVar}` },
+        state: applyVariationOnLiveMix(input, nextVar, size, options),
+        action: { id: "related-song", label: goneWithThemBandLabel(flow), detail: `Variation ${nextVar}` },
         variation: nextVar,
       };
     }
   }
   const live = applyCircleSize(input, size, options);
-  const driftIds: OneButtonActionId[] = ["nudge-volume", "swap-roles", "flip-register", "toggle-mute", "rotate-parts"];
-  if (options.varyInstruments) driftIds.push("vary-instrument");
+  const driftIds = driftIdsForBand(band, options.varyInstruments === true);
+  if (band === "breathing" && rng() >= 0.18) {
+    const gentle = driftIds.filter((id) => id !== "flip-register");
+    const availableGentle = gentle.filter((id) => canApplyOneButton(live, id, options));
+    const id = availableGentle.length > 0 ? pickOne(availableGentle, rng) : "nudge-volume";
+    const mutated = applyTargetedMutation(live, id, rng, options);
+    return {
+      state: lockLiveAnchor(applyCircleSize(mutated.state, size, options), input),
+      action: { ...mutated.action, label: goneWithThemBandLabel(flow) },
+      variation: current,
+    };
+  }
   const available = driftIds.filter((id) => canApplyOneButton(live, id, options));
   const id = available.length > 0 ? pickOne(available, rng) : "nudge-volume";
   const mutated = applyTargetedMutation(live, id, rng, options);
   return {
-    state: applyCircleSize(mutated.state, size, options),
-    action: { ...mutated.action, label: "Gone With Them" },
+    state: lockLiveAnchor(applyCircleSize(mutated.state, size, options), input),
+    action: { ...mutated.action, label: goneWithThemBandLabel(flow) },
     variation: current,
   };
+}
+
+export function clampGoLowHigh(value: number): number {
+  if (!Number.isFinite(value)) return 0;
+  return Math.max(-100, Math.min(100, Math.round(value)));
+}
+
+export function registerOffsetsFromState(state: MixShareState): number[] {
+  return state.slots.map((slot) => Math.max(-1, Math.min(1, Math.round(slot.offset))));
+}
+
+export function goLowHighHint(amount: number): string {
+  const value = clampGoLowHigh(amount);
+  if (value === 0) return "Balanced registers";
+  if (value < 0) return `Go Low · ${value}`;
+  return `Go High · +${value}`;
+}
+
+function clampRegister(offset: number): number {
+  if (!Number.isFinite(offset)) return 0;
+  return Math.max(-1, Math.min(1, Math.round(offset)));
+}
+
+function audibleSlotCount(state: MixShareState): number {
+  return state.slots.filter((slot) => slot.enabled && slot.volume > 0).length;
+}
+
+function highLineCap(amount: number, audible: number): number {
+  if (audible < 6) return MIX_SLOT_COUNT;
+  return amount >= 67 ? 3 : 2;
+}
+
+function liftScore(part: string, offset: number): number {
+  if (part === "high_counter" || part === "solo") return 30 + offset;
+  if (part === "kushaura" || part === "duriro") return 20 + offset;
+  if (part === "kutsinhira") return 10 + offset;
+  return offset;
+}
+
+function lowerScore(part: string, offset: number): number {
+  if (offset === 1) return 40;
+  if (part === "high_counter" || part === "solo") return 25;
+  if (part === "kushaura" || part === "duriro") return 15;
+  return 5 - offset;
+}
+
+export function capHighRegisters(state: MixShareState, amount = 100): MixShareState {
+  const next = cloneMix(state);
+  const audible = audibleSlotCount(next);
+  const cap = highLineCap(clampGoLowHigh(amount), audible);
+  const highs = next.slots
+    .map((slot, index) => ({ slot, index }))
+    .filter(({ slot, index }) => index >= 2 && slot.enabled && slot.volume > 0 && slot.offset === 1)
+    .sort((a, b) => liftScore(b.slot.part, 1) - liftScore(a.slot.part, 1) || a.index - b.index);
+  for (let i = cap; i < highs.length; i++) next.slots[highs[i].index].offset = 0;
+  next.slots[0].offset = clampRegister(state.slots[0].offset);
+  return sanitizeMixShareState(next);
+}
+
+/** Shift M3–M13 registers from a natural baseline. M1 stays the harmonic anchor. */
+export function applyGoLowHigh(input: MixShareState, amount: number, baseline?: readonly number[]): MixShareState {
+  const value = clampGoLowHigh(amount);
+  const next = cloneMix(input);
+  const base = next.slots.map((slot, index) => clampRegister(baseline?.[index] ?? slot.offset));
+  next.slots[0].offset = base[0];
+  next.slots[1].offset = base[1];
+  for (let i = 2; i < next.slots.length; i++) next.slots[i].offset = base[i];
+  next.goLowHigh = value;
+  if (value === 0) {
+    delete next.registerBaseline;
+    return sanitizeMixShareState(next);
+  }
+  next.registerBaseline = [...base];
+
+  const secondaries = next.slots
+    .map((slot, index) => ({ slot, index }))
+    .filter(({ slot, index }) => index >= 2 && slot.enabled);
+
+  if (value < 0) {
+    const t = -value / 100;
+    const ordered = [...secondaries].sort(
+      (a, b) => lowerScore(b.slot.part, base[b.index]) - lowerScore(a.slot.part, base[a.index]) || a.index - b.index
+    );
+    const totalSteps = ordered.reduce((sum, item) => sum + (base[item.index] - -1), 0);
+    let steps = Math.round(t * totalSteps);
+    while (steps > 0) {
+      let moved = false;
+      for (const item of ordered) {
+        if (steps <= 0) break;
+        if (next.slots[item.index].offset > -1) {
+          next.slots[item.index].offset -= 1;
+          steps -= 1;
+          moved = true;
+        }
+      }
+      if (!moved) break;
+    }
+  } else {
+    const t = value / 100;
+    const ordered = [...secondaries].sort(
+      (a, b) => liftScore(b.slot.part, base[b.index]) - liftScore(a.slot.part, base[a.index]) || a.index - b.index
+    );
+    const totalSteps = ordered.reduce((sum, item) => sum + (1 - base[item.index]), 0);
+    let steps = Math.round(t * totalSteps);
+    while (steps > 0) {
+      let moved = false;
+      for (const item of ordered) {
+        if (steps <= 0) break;
+        if (next.slots[item.index].offset < 1) {
+          next.slots[item.index].offset += 1;
+          steps -= 1;
+          moved = true;
+        }
+      }
+      if (!moved) break;
+    }
+    return capHighRegisters(next, value);
+  }
+
+  next.slots[0].offset = base[0];
+  return sanitizeMixShareState(next);
+}
+
+export function coreCircleSize(state: MixShareState): number {
+  if (state.slots[1].volume <= 0 && state.slots.slice(2).every((item) => !item.enabled) && circleSizeFromState(state) === 1) {
+    return 1;
+  }
+  if (!state.slots[1].enabled || state.slots[1].volume <= 0) return 1;
+  return 2;
+}
+
+/** Keep the live song/tuning/root/BPM/layout/M1–M2 voices and restore the core pair. */
+export function returnToCoreMix(state: MixShareState): MixShareState {
+  const next = cloneMix(state);
+  const solo = coreCircleSize(state) === 1;
+  const m1 = next.slots[0];
+  m1.enabled = true;
+  m1.linked = true;
+  m1.offset = 0;
+  m1.part = "kushaura";
+  if (m1.volume < 80) m1.volume = 100;
+
+  const m2 = next.slots[1];
+  if (solo) {
+    m2.enabled = false;
+    m2.volume = 0;
+    m2.offset = 0;
+  } else {
+    m2.enabled = true;
+    m2.linked = true;
+    m2.song = m1.song;
+    m2.tuning = m1.tuning;
+    m2.root = m1.root;
+    m2.offset = 0;
+    m2.part = "kutsinhira";
+    if (m2.volume <= 0) m2.volume = DEFAULT_VOLS[1];
+  }
+
+  for (let i = 2; i < MIX_SLOT_COUNT; i++) {
+    next.slots[i].enabled = false;
+    next.slots[i].offset = 0;
+    next.slots[i].linked = true;
+    next.slots[i].song = m1.song;
+    next.slots[i].tuning = m1.tuning;
+    next.slots[i].root = m1.root;
+  }
+
+  next.goLowHigh = 0;
+  delete next.registerBaseline;
+  next.bpm = state.bpm;
+  next.layout = state.layout;
+  next.slots[0].song = state.slots[0].song;
+  next.slots[0].tuning = state.slots[0].tuning;
+  next.slots[0].root = state.slots[0].root;
+  return lockLiveAnchor(sanitizeMixShareState(next), state);
 }
 
 export function mixIsHarmonious(state: MixShareState): boolean {

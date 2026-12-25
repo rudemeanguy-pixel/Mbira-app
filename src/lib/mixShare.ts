@@ -168,8 +168,32 @@ export interface MixShareState {
   variation: MixVariationShare;
   hosho: MixHoshoShare;
   ngoma: MixNgomaShare;
+  /** Auto Mixer register balance. 0 is omitted from `?mix=` links. */
+  goLowHigh: number;
+  /** Natural M1–M13 offsets captured when Go Low · Go High leaves 0. */
+  registerBaseline?: number[];
   /** M1–M13. Older links decode missing M7–M13 slots at their defaults (off). */
   slots: MixSlotShare[];
+}
+
+export const MIX_BPM_MIN = 40;
+export const MIX_BPM_MAX = 200;
+
+export const MIX_BPM_STEP = 0.1;
+
+export function clampMixBpm(value: number): number {
+  if (!Number.isFinite(value)) return 105;
+  const clamped = Math.max(MIX_BPM_MIN, Math.min(MIX_BPM_MAX, value));
+  return Math.round(clamped * 10) / 10;
+}
+
+export function stepMixBpm(value: number, delta: number): number {
+  return clampMixBpm(clampMixBpm(value) + delta);
+}
+
+export function formatMixBpm(value: number): string {
+  const bpm = clampMixBpm(value);
+  return Number.isInteger(bpm) ? String(bpm) : bpm.toFixed(1);
 }
 
 export interface DecodeMixResult {
@@ -231,8 +255,18 @@ export function defaultMixShareState(): MixShareState {
     variation: { style: "core", bass: 0, high: 0, density: 50, every: 2, evolve: false, highLines: false },
     hosho: { on: false, volume: 70, pattern: "classic", buzz: true },
     ngoma: { on: false, volume: 0.35, voice: "low_high", pattern: "soft_pulse", pocketMs: 0 },
+    goLowHigh: 0,
     slots: DEFAULT_SLOTS.map((slot) => ({ ...slot })),
   };
+}
+
+function sanitizeRegisterBaseline(raw: unknown): number[] | undefined {
+  if (!Array.isArray(raw) || raw.length === 0) return undefined;
+  const out: number[] = [];
+  for (let i = 0; i < SLOT_COUNT; i++) {
+    out.push(clampInt(raw[i], 0, -1, 1));
+  }
+  return out;
 }
 
 function asRecord(value: unknown): Record<string, unknown> | null {
@@ -374,7 +408,7 @@ export function sanitizeMixShareState(input: unknown): MixShareState {
   const focus = clampInt(rec.focus, defaults.focus, 1, 13);
   return {
     title: sanitizeTitle(rec.title),
-    bpm: clampInt(rec.bpm, defaults.bpm, 40, 200),
+    bpm: clampMixBpm(typeof rec.bpm === "number" ? rec.bpm : typeof rec.bpm === "string" && rec.bpm.trim() !== "" ? Number(rec.bpm) : defaults.bpm),
     mode: pickEnum(rec.mode, MODES, defaults.mode),
     partMode: pickEnum(rec.partMode, PART_MODES, defaults.partMode),
     stage: pickEnum(rec.stage, STAGES, defaults.stage),
@@ -395,6 +429,12 @@ export function sanitizeMixShareState(input: unknown): MixShareState {
     variation: sanitizeVariation(rec.variation),
     hosho: sanitizeHosho(rec.hosho),
     ngoma: sanitizeNgoma(rec.ngoma),
+    goLowHigh: clampInt(rec.goLowHigh, defaults.goLowHigh, -100, 100),
+    ...(() => {
+      const baseline = sanitizeRegisterBaseline(rec.registerBaseline);
+      const amount = clampInt(rec.goLowHigh, defaults.goLowHigh, -100, 100);
+      return baseline && amount !== 0 ? { registerBaseline: baseline } : {};
+    })(),
     slots: SLOT_INDEXES.map((index) => sanitizeSlot(index, slotsIn ? slotsIn[index] : undefined)),
   };
 }
@@ -478,6 +518,8 @@ function expandWire(rec: Record<string, unknown>): Record<string, unknown> {
           pocketMs: ngoma.k,
         }
       : undefined,
+    goLowHigh: rec.gl,
+    registerBaseline: rec.gr,
     slots,
   };
 }
@@ -546,6 +588,11 @@ function toWire(state: MixShareState): Record<string, unknown> {
       p: state.ngoma.pattern,
       k: state.ngoma.pocketMs,
     };
+  }
+
+  if (state.goLowHigh !== 0) {
+    wire.gl = state.goLowHigh;
+    if (state.registerBaseline && state.registerBaseline.length > 0) wire.gr = state.registerBaseline;
   }
 
   const slots: Record<string, unknown> = {};

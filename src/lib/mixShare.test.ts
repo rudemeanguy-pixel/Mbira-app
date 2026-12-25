@@ -177,6 +177,15 @@ check("volume is clamped", illegalSong.state.slots[0].volume === 400);
 
 const bpmOnly = decodeMixShare(encodeMixShare({ bpm: 999, referenceHz: 400, hosho: { pattern: "nope", volume: -5 } }));
 check("bpm and pitch clamp", bpmOnly.ok && bpmOnly.state.bpm === 200 && bpmOnly.state.referenceHz === 428);
+const tenth = decodeMixShare(encodeMixShare({ bpm: 112.4 }));
+check("share links keep 0.1 BPM precision", tenth.ok && tenth.state.bpm === 112.4);
+check("default payload omits Go Low High", wireJson(defaultPayload).gl == null);
+const lowHigh = defaultMixShareState();
+lowHigh.goLowHigh = -40;
+lowHigh.registerBaseline = lowHigh.slots.map((slot) => slot.offset);
+const lowHighBack = decodeMixShare(encodeMixShare(lowHigh));
+check("Go Low High round-trips when not centered", lowHighBack.state.goLowHigh === -40);
+check("older links decode Go Low High as 0", decodeMixShare(defaultPayload).state.goLowHigh === 0);
 check("bad hosho pattern falls back and volume clamps", bpmOnly.state.hosho.pattern === "classic" && bpmOnly.state.hosho.volume === 0);
 
 function bytesOf(json: string): string {
