@@ -688,28 +688,15 @@ export const NGOMA_STUDY_LEADS: Acknowledgment[] = [
   },
 ];
 
-export const ABOUT_THANK_YOU_LINES = [
-  "Thank you to the World Rhythm Festival in Seattle, where I first heard mbira.",
-  "Thank you to that whole Seattle crew and the whole Pacific Northwest bira scene.",
-  "Thank you to Dumisani “Dumi” Maraire for bringing this music out of Africa.",
-  "Thank you to Zimfest for continually exposing the youth.",
-  "Thank you to Africa.",
-  "Thank you to Zimbabwe.",
-  "Thank you to all the ancestors.",
-  "Thank you to all of the mbira makers out there.",
-  "Thank you to all of the mbira players out there for keeping the sacred tradition alive.",
-  "This music is older than we think or are told — I’m sure it’s from before the great flood, and they claim it’s at least a thousand years.",
-  "May it live on for the next thousand!",
-  "Thank you to Mbira dzeNharira — your 2006 tour changed my life!",
-  "You know that I’m an mbira player now!",
-  "Thank you, vadzimu!",
-  "Thank you, God!",
-] as const;
+export const ABOUT_THANK_YOU =
+  "Here's my thank you to the music in order of my exposure. Thank you world rhythm festival in Seattle where I first heard mbira. And thank you that whole Seattle crew or the whole pac norwest . Bira scene. Thank you Dumi Sanimarie . For bringing this music out of Africa. Thank you zim fest. For continually exposing the youth. Thank you Africa. Thank you Zimbabwe. Thank you to all the ancestors.  Thank you to all the mbira makers out there.  Thank you to all of the mbira players out there. For keeping the sacred tradition alive.  This music is older than we think or are told. I'm sure it's from before the great flood.  But they claim it's at least a thousand years. May it live on for the next thousand. ! Thank you mbira dzenharira . Your 2006 tour change my life! You know that I'm an mbira player now!   Thank you vadzimu! thank you God!";
+
+export const ABOUT_THANK_YOU_LINES = [ABOUT_THANK_YOU] as const;
 
 export const ABOUT_COPY = {
   title: "Mbira Bliss",
   subtitle: "Honoring the Ancestors",
-  dedication: ABOUT_THANK_YOU_LINES.join(" "),
+  dedication: ABOUT_THANK_YOU,
   dedicationLines: ABOUT_THANK_YOU_LINES,
   paragraphs: [
     "Mbira Bliss is a personal learning and listening instrument built to help study Shona mbira dzavadzimu tunings, patterns, and interplay. It was created with deep respect for the living musicians, teachers, elders, and traditions of Zimbabwe. It is meant as a study companion, never a replacement for real instruments, gwenyambira teachers, or community gatherings.",

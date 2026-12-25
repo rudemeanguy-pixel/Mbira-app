@@ -2,6 +2,8 @@ import { existsSync, readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import {
+  ABOUT_COPY,
+  ABOUT_THANK_YOU,
   ACKNOWLEDGMENTS,
   SONG_PROVENANCE,
   SOURCE_URLS,
@@ -116,24 +118,23 @@ check("study notes dropdown stays intact", mbiraSrc.includes('data-testid="study
 check("visible attribution comment points at sources.ts", mbiraSrc.includes("src/data/sources.ts") && mbiraSrc.includes("SourcesCredits.tsx"));
 check("npm test runs sources.test.ts", pkg.includes("src/data/sources.test.ts"));
 check("README credits Mbira Magic", readme.includes("https://mbira.online/") && readme.includes("Credits, Provenance"));
+const WILLIAM_THANK_YOU =
+  "Here's my thank you to the music in order of my exposure. Thank you world rhythm festival in Seattle where I first heard mbira. And thank you that whole Seattle crew or the whole pac norwest . Bira scene. Thank you Dumi Sanimarie . For bringing this music out of Africa. Thank you zim fest. For continually exposing the youth. Thank you Africa. Thank you Zimbabwe. Thank you to all the ancestors.  Thank you to all the mbira makers out there.  Thank you to all of the mbira players out there. For keeping the sacred tradition alive.  This music is older than we think or are told. I'm sure it's from before the great flood.  But they claim it's at least a thousand years. May it live on for the next thousand. ! Thank you mbira dzenharira . Your 2006 tour change my life! You know that I'm an mbira player now!   Thank you vadzimu! thank you God!";
+check("William's thank-you is stored verbatim", ABOUT_THANK_YOU === WILLIAM_THANK_YOU && ABOUT_COPY.dedication === WILLIAM_THANK_YOU);
 check(
   "William's thank-you is in About copy and the modal",
-  sourcesSrc.includes("World Rhythm Festival") &&
-    sourcesSrc.includes("Dumisani") &&
-    sourcesSrc.includes("Zimfest") &&
-    sourcesSrc.includes("Mbira dzeNharira") &&
-    sourcesSrc.includes("Thank you, vadzimu!") &&
-    creditsSrc.includes("ABOUT_COPY.dedicationLines") &&
+  sourcesSrc.includes(WILLIAM_THANK_YOU) &&
+    creditsSrc.includes("ABOUT_COPY.dedication") &&
     creditsSrc.includes("about-dedication")
 );
 check(
   "dedication is in About copy and README",
   sourcesSrc.includes("Mbira dzeNharira") &&
     sourcesSrc.includes("ancestors who made this music") &&
-    creditsSrc.includes("ABOUT_COPY.dedicationLines") &&
+    creditsSrc.includes("ABOUT_COPY.dedication") &&
     sourcesSrc.includes("sympathetic-resonances.org") &&
     readme.includes("Mbira dzeNharira") &&
-    readme.includes("World Rhythm Festival") &&
+    readme.includes(WILLIAM_THANK_YOU) &&
     readme.includes("https://sympathetic-resonances.org/")
 );
 check("no personal email is published in sources", !/@[a-z0-9.-]+\.[a-z]{2,}/i.test(sourcesSrc + creditsSrc));
