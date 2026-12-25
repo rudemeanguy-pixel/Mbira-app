@@ -53,3 +53,16 @@ export function hoshoPatternDisclosureBadge(label: string, patternId: string): s
   if (patternId === "classic") return "Classic";
   return label;
 }
+
+export function mixingStationDisclosureBadge(
+  stage: string,
+  circleSize: number,
+  bpmLabel: string,
+  highLines: boolean,
+  holding = false
+): string {
+  const voices = `${circleSize} mbira${circleSize === 1 ? "" : "s"}`;
+  const high = highLines ? " · High Lines" : "";
+  const hold = holding ? " · Holding" : "";
+  return `${stage} · ${voices} · ${bpmLabel} BPM${high}${hold}`;
+}

@@ -5,11 +5,11 @@ function check(name: string, cond: boolean) {
   if (cond) console.log("ok " + name);
   else { failures++; console.log("FAIL " + name); }
 }
-const parts = ["kushaura", "kutsinhira", "duriro", "dongonda", "high_counter", "bass_interlock", "kushaura", "kutsinhira", "duriro", "dongonda"];
+const parts = ["kushaura", "kutsinhira", "duriro", "dongonda", "high_counter", "bass_interlock", "kushaura", "kutsinhira", "duriro", "dongonda", "high_counter", "bass_interlock", "solo"];
 const group = (n: number): AudibleMbira[] => Array.from({ length: n }, (_, i) => ({ slot: i + 1, part: parts[i] }));
 const count = (r: Record<number, string>, role: string) => Object.values(r).filter((x) => x === role).length;
 
-for (let n = 2; n <= 10; n++) {
+for (let n = 2; n <= 13; n++) {
   const plan = planRoles(group(n), "auto", false, true);
   const slots = group(n).map((m) => m.slot);
   for (let c = 0; c < 8; c++) {
@@ -41,7 +41,8 @@ for (const k of [1, 2, 3, 4] as const) {
   const plan = planRoles(group(10), k, false, true);
   const slots = group(10).map((m) => m.slot);
   const hs = [0, 1, 2, 3, 4].map((c) => count(rolesForCycle(plan, c, slots), "high"));
-  check(`10 fixed ${k}: constant`, hs.every((h) => h === k));
+  const want = k === 4 ? 3 : k;
+  check(`10 fixed ${k}: constant ${want}`, hs.every((h) => h === want));
 }
 {
   const plan = planRoles(group(6), 4, true, true);

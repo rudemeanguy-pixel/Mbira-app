@@ -1,4 +1,4 @@
-const CACHE = "mbira-app-v5.6.0";
+const CACHE = "mbira-app-v5.8.0";
 
 self.addEventListener("install", (event) => {
   event.waitUntil(
@@ -41,11 +41,12 @@ function scopePath() {
   return new URL(self.registration.scope).pathname;
 }
 
-/** Version folders (/v5.0.1/, /v5.2.0/, …) keep their own workers and files. */
+/** Version folders (/v5.0.1/, /v5.2.0/, …) and preview folders (/preview-v5.8/, …) keep their own workers and files. */
 function isPreservedVersionPath(url) {
   const scope = scopePath();
   if (!url.pathname.startsWith(scope)) return false;
-  return /^v\d+(?:\.\d+)*\//.test(url.pathname.slice(scope.length));
+  const rel = url.pathname.slice(scope.length);
+  return /^(?:v\d+(?:\.\d+)*|preview-[^/]+)(?:\/|$)/.test(rel);
 }
 
 function inScope(url) {

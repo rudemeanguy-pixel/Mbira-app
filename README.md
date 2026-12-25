@@ -4,21 +4,25 @@
 
 A standalone Vite + React + TypeScript app for playable Shona Mbira dzaVadzimu, with hosho, harmony-locked Karigamombe guitars, an installable PWA, GitHub Pages hosting, and versioned Android APK releases.
 
-**v5.6.0** focuses solely on **mbira dzavadzimu**. Nyunga Nyunga, Njari, and Matepe are other mbira types; Ngoni and Electric Mbira also belong to the wider suite. Those instruments stay available in live **v5.4.0** and earlier versioned builds.
+**v5.8.0** focuses solely on **mbira dzavadzimu**. Nyunga Nyunga, Njari, and Matepe are other mbira types; Ngoni and Electric Mbira also belong to the wider suite. Those instruments stay available in live **v5.4.0** and earlier versioned builds.
 
 ## Instrument
 
 | Hash | Instrument |
 | --- | --- |
-| `#mbira` | Playable Mbira dzaVadzimu — 23 songs, Nhemamusasa 3, Cross-Tuning Mixer Station, latched Variations tab with High Lines. Fresh startup and Factory Reset open **Nhemamusasa 3 (Exact)** on Gandanga A with M1–M4 active on the **22-key** board; **23-key** (adds `R9`) and **24-key** (adds `R9` and `R10`) stay selectable. **Mbavarira**, **Mbira (No Buzzer)**, extra boards, and the other songs stay selectable. |
+| `#mbira` | Playable Mbira dzaVadzimu — 24 songs, Nhemamusasa 3, Cross-Tuning Mixer Station, and one combined **Mixing Station & Variations** triangle with High Lines. Fresh startup and Factory Reset open **Nhemamusasa 3 (Exact)** on Gandanga A with M1–M4 active on the **22-key** board; **23-key** (adds `R9`) and **24-key** (adds `R9` and `R10`) stay selectable. **Mbavarira**, **Mbira (No Buzzer)**, extra boards, and the other songs stay selectable. |
 
 Old bookmarks such as `#njari`, `#matepe`, `#nyunga-nyunga`, `#ngoni`, and `#electric-mbira` open Playable Mbira.
 
-The app opens on Playable Mbira with **Nhemamusasa 3 (Exact)** on Gandanga A, M1–M4 active, and the machachara buzz toggle on. M1, M2, M3, and M4 use **Mbira (With Buzzer)**. Hosho starts off at volume 0. Playable Mbira keeps its working state in `localStorage` (versioned keys, with a safe fallback to factory defaults if stored data is missing or corrupt), so a page reload also brings the session back. Factory Reset restores that same Nhemamusasa 3 mix. Older `?mix=` links still decode omitted fields with the v5.4 wire defaults.
+The app opens on Playable Mbira with **Nhemamusasa 3 (Exact)** on Gandanga A, M1–M4 active, and the machachara buzz toggle on. M1–M13 default to **Mbira (With Buzzer)**, including newly added boards. Hosho starts off at volume 0. Playable Mbira keeps its working state in `localStorage` (versioned keys, with a safe fallback to factory defaults if stored data is missing or corrupt), so a page reload also brings the session back. Factory Reset restores that same Nhemamusasa 3 mix. Older `?mix=` links still decode omitted fields with the v5.4 wire defaults.
 
-The top bar has the **v5.6** badge and a persistent **Pitch** control: **432** / **440** presets plus a fine slider from 428–448 Hz. The app starts at A = 440 Hz so existing startup sound stays put until you retune. The chosen Hz is stored in `localStorage` and applies live to Playable Mbira Teacher/Mixing Station loops. Playable Mbira Factory Reset restores mix and song defaults and leaves the user's reference pitch unchanged; Mix Undo/Redo likewise leaves pitch alone.
+The top bar has the **v5.8** badge and a persistent **Pitch** control: **432** / **440** presets plus a fine slider from 428–448 Hz. The app starts at A = 440 Hz so existing startup sound stays put until you retune. The chosen Hz is stored in `localStorage` and applies live to Playable Mbira Teacher/Mixing Station loops. Playable Mbira Factory Reset restores mix and song defaults and leaves the user's reference pitch unchanged; Mix Undo/Redo likewise leaves pitch alone.
 
-The Teacher & Mixing Station caption has a clickable **Root** button. Changing the root transposes M1–M10 together and updates the note/frequency readout without restarting a running loop.
+The Teacher & Mixing Station caption has a clickable **Root** button. Changing the root transposes M1–M13 together and updates the note/frequency readout without restarting a running loop.
+
+The Mixing Station supports a **13-piece ensemble (M1–M13)**. **+ Add Mbira** walks through M13. M11 is a second high counter-line, M12 a second bass interlock, and M13 a +1 oct solo, all off until added. Orchestra headroom and mix drive step down again past 10 boards so 13 buzzing mbiras stay clearer and less likely to clip.
+
+**One Button at a Time** makes one harmonious mix change per click and records it on Mix Undo/Redo. The **Mixing Station & Variations** triangle sits below the instrument boards, collapsed by default. It holds the Auto Mixer and the original Variations controls together: a compact **Spotlight** row (**Balanced**, **High Lines**, **Bass Speak**, **Call & Response**), **Hold Groove**, high-line players, **Set Beat · Core**, flavor mixer, Circle Size, Variation, Go Low · Go High, and Gone With Them. **Bira Flow** is a four-button row: **Begin Bira** opens slowly on M1 then brings in M2 and hosho and climbs to the saved BPM; **Gently Fade** exhales M3–M13 back to the core and eases BPM home; **Hard Return to Core** instantly restores the M1/M2 foundation; **Finish Song** slows and fades the cycle, then restores saved BPM and gains. All four keep the current song, tuning, and locked root. Four rotary knobs: **Circle Size** (1–13), **Variation** (1–100 deterministic harmonious states), **Go Low · Go High** (−100 to +100, default 0; M1 stays the harmonic anchor), and **Gone With Them** (`0` Still, `1–33` Breathing, `34–66` Full Bira, `67–100` Gone With Them). Deeper Gone With Them states hold longer across full cycles instead of jumping every half-bar. With 6+ voices, High Lines and Go High share one cap of at most 2–3 high-line / +1 oct voices. **Set Beat · Core** restores the written 48-pulse pattern and leaves the **1 / 0.1 BPM** tempo controls alone. Tempo steps by **1 BPM** or **0.1 BPM** from 40–200. **Vary Instruments** stays off by default so pure With Buzzer listening remains the default; when it is on, one-button and drift may swap a secondary voice through the existing Sound selector instruments while M1/M2 stay on With Buzzer.
 
 Playable Mbira keeps **Share Mix** and **MIDI** side by side in the main controls bar. **Share Mix** copies a link to the live song, tuning, six mbira slots, hosho, groove, and reference pitch; opening that link loads the mix and shows a banner. Existing `?mix=` links omit a key-count field and still open the **22-key** board, so their sound stays the same: every built-in song uses only `L1–L7`, `B1–B7`, and `R1–R8`. **MIDI** opens a **MIDI Keyboard** panel: Connect MIDI, input and output selectors, **Pitch Match** (closest tine for the current tuning and root) or **Compact MIDI** (22–25 keys from C3 across the lower-left, upper-left, and right manuals, including `R9`/`R10` and optional `B2x` when those tines are on the board), MIDI Out, a live note readout, and an on-screen C3–C5 keyboard. Web MIDI is requested only from that Connect button. Browsers without it, including iOS Safari, keep the on-screen keyboard and do not crash. MIDI settings are session-only, so a reload still restores the saved song and mix.
 
@@ -120,6 +124,8 @@ These recordings come from the **Versilian Community Sample Library (VCSL)**, in
 
 The optional guitar accompaniment (Karigamombe only, off by default) uses FreePats **Electric Guitar FSBS (clean)** and **Spanish classical guitar** samples, released as **CC0**. See `public/samples/guitar/CREDITS.txt`. The guitar parts are original parts written in the style of Thomas Mapfumo and Oliver Mtukudzi, not transcriptions. Guitar samples load only when a guitar is switched on. On every other song the guitar controls stay locked and muted, with the status **Locked · Karigamombe only**.
 
+The optional ngoma layer is **synthesized ngoma (no CC0 Zimbabwean ngoma recording available yet)**. It is off by default. The low voice sits near 95 Hz, the mid open tone near 170 Hz, and the soft muted/slap near 320–420 Hz; those ranges are design choices, not measured drum tunings. No conga, bongo, djembe, darbuka, or other non-Zimbabwean drum sample is used. The only v1 pattern is **Soft pulse (placeholder — not a transcription)**. It is a quiet guide pulse under hosho, not a master-drummer transcription, and it is not *mhande*, *dinhe*, *dandanda*, or *jiti* dance-drumming.
+
 ## Credits, Provenance & Sources
 
 Special thanks to all the musicians who provided source material, the people of Zimbabwe, Mbira dzeNharira, Andy Fowler and Mbira Magic ([mbira.online](https://mbira.online/)) for compiling and sharing so much source material, Sympathetic Resonances ([sympathetic-resonances.org](https://sympathetic-resonances.org/)) for the inspiration of a digital mbira, and the ancestors who made this music.
@@ -139,10 +145,11 @@ Mbira Bliss is a personal learning and listening instrument for Shona mbira dzav
 
 ### Song cycles
 
-Exact key-by-key transcriptions (4):
+Exact key-by-key transcriptions (5):
 
 - `nhemamusasa`, `nhemamusasa2`, `nhemamusasa3` — Paul Berliner, *The Soul of Mbira*, via [sympathetic-resonances.org/view_piece/123](https://sympathetic-resonances.org/view_piece/123)
 - `bukatiende` — Andy Fowler / Mbira Magic, *Mbira Song Book 1*, via [sympathetic-resonances.org/view_piece/654](https://sympathetic-resonances.org/view_piece/654)
+- `chemutengure` — FFT-verified teaching skeleton (Kushaura + basic 4-bass Kutsinhira). Mugove wekwa Chigwedere / Gwenyambira (mwana) wa Chigwedere (*Zimbabwe Mbira*, Dr. P. Chigwedere); Nhimutimu story credit: Chaka Chawasarira. Lessons: [Kushaura 2](https://www.youtube.com/watch?v=zk-eShwNXnk) and [Kutsinhira 1 Basics](https://www.youtube.com/watch?v=GQfHAgLi8w4). Not a full performance transcription.
 
 Audio-analyzed recording (1):
 
@@ -163,6 +170,14 @@ Algorithmic chord-progression patterns (18): `bangiza`, `nyamaropa`, `karigamomb
 - Resonator buzz and pure synth mbira voices: synthesized in Web Audio.
 - Guitars (Karigamombe electric and Tuku-style acoustic): **FreePats (CC0)** ([freepats.zenvoid.org](https://freepats.zenvoid.org/)), packs *Electric Guitar FSBS (clean)* and *Spanish classical guitar*. Original Chimurenga electric / Tuku-style acoustic patterns written for Karigamombe.
 - Hosho: synthesized in Web Audio (no recording).
+- Ngoma: synthesized ngoma (no CC0 Zimbabwean ngoma recording available yet). Frequency ranges (~95 Hz, ~170 Hz, 320–420 Hz) are design choices, not measured drum tunings. No non-Zimbabwean drum samples are substituted.
+
+### Ngoma context & study lead
+
+- **MBIRA (Erica Azim)**, [*Shona Mbira Music*](https://mbira.org/what-is-mbira/mbira-music/shona-mbira-music/): “In some areas, a drum played softly may also be included.”
+- **Othnell “Mangoma” Moyo**, [*Types of Ngoma in Zimbabwe Part 1*](https://ngomamusicanddance.art.blog/2020/06/02/type-of-ngoma-in-zimbabwe/) (2 Jun 2020): two differently pitched bira drums and a *kutsinhira* relationship. The default Low + high response voice is inspired by that description, not transcribed from it.
+- **Vimbai Chamisa** (2017), *African Music* 10(3), pp. 45–61, DOI [10.21504/amj.v10i3.2195](https://doi.org/10.21504/amj.v10i3.2195): dance-drumming genres such as *mhande*, *dinhe*, and *dandanda* are distinct from mbira dzavadzimu accompaniment and are not shipped here.
+- **Tirikoti Family**, “Hosho + Ngoma Skills” via Andy Fowler / Mbira Magic — [mbira.online lesson](https://www.mbira.online/archive/tirikoti-family-hosho-and-ngoma-lessons): study lead, not yet transcribed. The YouTube description writes “ngoni” while `mbira.online` writes “ngoma”.
 
 ## Research notes
 

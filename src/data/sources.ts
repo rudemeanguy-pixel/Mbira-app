@@ -17,6 +17,12 @@ export const SOURCE_URLS = {
   magayaMahororo: "https://www.youtube.com/watch?v=coNnSWdusiY",
   githubIssues: "https://github.com/rudemeanguy-pixel/Mbira-app/issues",
   cc0: "https://creativecommons.org/publicdomain/zero/1.0/",
+  mbiraOrgShonaMusic: "https://mbira.org/what-is-mbira/mbira-music/shona-mbira-music/",
+  othnellNgomaTypes: "https://ngomamusicanddance.art.blog/2020/06/02/type-of-ngoma-in-zimbabwe/",
+  chamisaNgomaAdaptation: "https://doi.org/10.21504/amj.v10i3.2195",
+  tirikotiHoshoNgoma: "https://www.mbira.online/archive/tirikoti-family-hosho-and-ngoma-lessons",
+  chemutengureKushaura: "https://www.youtube.com/watch?v=zk-eShwNXnk",
+  chemutengureKutsinhira: "https://www.youtube.com/watch?v=GQfHAgLi8w4",
 } as const;
 
 export const PENDING_PRESET_CITATION =
@@ -109,7 +115,7 @@ export const ACKNOWLEDGMENTS: Acknowledgment[] = [
     role: "23/24-key high-nhetete (R9/R10) layout credit",
     links: [{ label: "Mahororo Kushaura 3", href: SOURCE_URLS.magayaMahororo }],
     note:
-      "High-nhetete layout credit: Mugove wekwa Chigwedere / Gwenyambira (mwana) wa Chigwedere, Zimbabwe Mbira (Dr. P. Chigwedere). Cosmas Magaya’s traditional 23-key mbira ends at R9 (Mahororo Kushaura 3, 09:54–10:45).",
+      "High-nhetete layout credit: Mugove wekwa Chigwedere / Gwenyambira (mwana) wa Chigwedere, Zimbabwe Mbira (Dr. P. Chigwedere). Cosmas Magaya’s traditional 23-key mbira ends at R9 (Mahororo Kushaura 3, 09:54–10:45). Chemutengure (P1) is an FFT-verified teaching skeleton from Mugove’s Kushaura 2 and Kutsinhira 1 Basics lessons, with Nhimutimu story credit Chaka Chawasarira.",
   },
   {
     id: "tracey-chigamba",
@@ -158,6 +164,18 @@ export const SONG_PROVENANCE: SongProvenance[] = [
     links: [
       { label: "Mbira Magic (mbira.online)", href: SOURCE_URLS.mbiraOnline },
       { label: "sympathetic-resonances.org/view_piece/654", href: SOURCE_URLS.bukatiendePiece },
+    ],
+  },
+  {
+    id: "chemutengure",
+    label: "Chemutengure (P1)",
+    kind: "exact",
+    category: "Exact key-by-key transcriptions",
+    summary:
+      "FFT-verified teaching skeleton (Kushaura + basic 4-bass Kutsinhira). Mugove wekwa Chigwedere / Gwenyambira (mwana) wa Chigwedere, Zimbabwe Mbira (Dr. P. Chigwedere); Nhimutimu story credit: Chaka Chawasarira. Not a full performance transcription.",
+    links: [
+      { label: "Kushaura 2 (zk-eShwNXnk)", href: SOURCE_URLS.chemutengureKushaura },
+      { label: "Kutsinhira 1 Basics (GQfHAgLi8w4)", href: SOURCE_URLS.chemutengureKutsinhira },
     ],
   },
   {
@@ -513,6 +531,48 @@ export const SOUND_SOURCES: SoundSource[] = [
     name: "Hosho",
     summary: "Synthesized in Web Audio. No hosho recording is used.",
     links: [],
+  },
+  {
+    id: "ngoma",
+    name: "Ngoma",
+    summary:
+      "Synthesized ngoma (no CC0 Zimbabwean ngoma recording available yet). The low voice sits near 95 Hz, the mid open tone near 170 Hz, and the soft muted/slap near 320–420 Hz. Those frequency ranges are design choices for this synthesizer, not measured drum tunings. No conga, bongo, djembe, darbuka, or other non-Zimbabwean drum sample is substituted. The only v1 pattern is a placeholder guide pulse, not a transcription from a master drummer, and it is not mhande, dinhe, dandanda, or jiti dance-drumming.",
+    links: [],
+  },
+];
+
+export const NGOMA_STUDY_LEADS: Acknowledgment[] = [
+  {
+    id: "mbira-org-drum",
+    name: "MBIRA (Erica Azim)",
+    role: "Shona Mbira Music — hosho, and a softly played drum in some areas",
+    links: [{ label: "Shona Mbira Music", href: SOURCE_URLS.mbiraOrgShonaMusic }],
+    note:
+      "MBIRA writes that hosho complete the mbira ensemble and that “In some areas, a drum played softly may also be included.” This app’s ngoma layer is a quiet optional accompaniment, not a claimed transcription of any regional drum part.",
+  },
+  {
+    id: "othnell-moyo-ngoma",
+    name: "Othnell “Mangoma” Moyo",
+    role: "Types of Ngoma in Zimbabwe Part 1 (2 Jun 2020) — two differently pitched bira drums",
+    links: [{ label: "Types of Ngoma in Zimbabwe Part 1", href: SOURCE_URLS.othnellNgomaTypes }],
+    note:
+      "Othnell “Mangoma” Moyo describes KaRanga Mhande, Bira, and Shangara/Mbakumba using two drums with different pitches, with the kutsinhira concept. The app’s default “Low + high response” voice is inspired by that lead/response description. It is not a transcription of a named bira drum part.",
+  },
+  {
+    id: "vimbai-chamisa-ngoma",
+    name: "Vimbai Chamisa",
+    role: "African Music 10(3), 2017, pp. 45–61 — dance-drumming genres contrasted with mbira contexts",
+    links: [{ label: "DOI 10.21504/amj.v10i3.2195", href: SOURCE_URLS.chamisaNgomaAdaptation }],
+    note:
+      "Chamisa’s 2017 article treats mhande, dinhe, dandanda, and related ngoma genres as dance-drumming musics with their own repertoires. Those dance-drumming rhythms are not shipped here and are not labeled as mbira dzavadzimu accompaniment.",
+  },
+  {
+    id: "tirikoti-hosho-ngoma",
+    name: "Tirikoti Family / Andy Fowler / Mbira Magic",
+    role: "Hosho + Ngoma Skills — study lead, not yet transcribed",
+    links: [{ label: "Tirikoti Family hosho and ngoma lessons", href: SOURCE_URLS.tirikotiHoshoNgoma }],
+    note:
+      "Study lead only: the Tirikoti Family hosho and ngoma lessons have not been transcribed into this app. mbira.online writes “ngoma”. A related YouTube description has been noted as writing “ngoni”; that spelling difference is recorded here rather than silently corrected.",
   },
 ];
 
