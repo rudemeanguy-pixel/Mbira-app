@@ -270,6 +270,17 @@ const thirteenBack = decodeMixShare(encodeMixShare(thirteen));
 same("M11-M13 round-trip through a share link", thirteenBack.state, thirteen);
 check("focus on M13 survives", thirteenBack.state.focus === 13);
 check("full 13-slot share link stays under the payload cap", encodeMixShare(thirteen).length < 12000);
+const chemuThirteen = defaultMixShareState();
+chemuThirteen.focus = 13;
+chemuThirteen.slots[0] = { ...chemuThirteen.slots[0], song: "chemutengure", tuning: "nyamaropa", root: "Bb" };
+for (let i = 1; i < 13; i++) chemuThirteen.slots[i] = { ...chemuThirteen.slots[i], enabled: true, song: "chemutengure", linked: true };
+const chemuThirteenBack = decodeMixShare(encodeMixShare(chemuThirteen));
+same("chemutengure 13-slot mix round-trips with ngoma omitted", chemuThirteenBack.state, chemuThirteen);
+check("chemutengure 13-slot default mix omits ng", wireJson(encodeMixShare(chemuThirteen)).ng == null);
+chemuThirteen.ngoma = { on: true, volume: 0.35, voice: "low_high", pattern: "soft_pulse", pocketMs: 0 };
+const chemuNgomaBack = decodeMixShare(encodeMixShare(chemuThirteen));
+same("chemutengure 13-slot mix round-trips with ngoma on", chemuNgomaBack.state, chemuThirteen);
+check("chemutengure 13-slot ngoma-on mix writes ng", wireJson(encodeMixShare(chemuThirteen)).ng != null);
 
 const shifted = defaultMixShareState();
 shifted.slots[0] = { ...shifted.slots[0], root: "C" };

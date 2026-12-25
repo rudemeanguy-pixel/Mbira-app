@@ -80,6 +80,7 @@ check("persisted guitar-on is force-muted off Karigamombe", !guitarsActive(store
 check("persisted guitar-on is force-muted on Mbavarira", !guitarsActive(storedOn, guitarAvailability({ ...base, songId: "mbavarira", song2Id: "mbavarira" }).available));
 check("persisted guitar-on is force-muted on built-in Mahororo", !guitarsActive(storedOn, guitarAvailability({ ...base, songId: "mahororo", song2Id: "mahororo" }).available));
 check("persisted guitar-on can sound on Karigamombe", guitarsActive(storedOn, guitarAvailability(base).available));
+check("persisted guitar-on is force-muted on Chemutengure", !guitarsActive(storedOn, guitarAvailability({ ...base, songId: "chemutengure", song2Id: "chemutengure" }).available));
 check("rapid switch Karigamombe -> Nhemamusasa mutes", guitarsActive(storedOn, true) && !guitarsActive(storedOn, guitarAvailability({ ...base, songId: "nhemamusasa", song2Id: "nhemamusasa" }).available));
 
 // persistence

@@ -21,6 +21,8 @@ export const SOURCE_URLS = {
   othnellNgomaTypes: "https://ngomamusicanddance.art.blog/2020/06/02/type-of-ngoma-in-zimbabwe/",
   chamisaNgomaAdaptation: "https://doi.org/10.21504/amj.v10i3.2195",
   tirikotiHoshoNgoma: "https://www.mbira.online/archive/tirikoti-family-hosho-and-ngoma-lessons",
+  chemutengureKushaura: "https://www.youtube.com/watch?v=zk-eShwNXnk",
+  chemutengureKutsinhira: "https://www.youtube.com/watch?v=GQfHAgLi8w4",
 } as const;
 
 export const PENDING_PRESET_CITATION =
@@ -113,7 +115,7 @@ export const ACKNOWLEDGMENTS: Acknowledgment[] = [
     role: "23/24-key high-nhetete (R9/R10) layout credit",
     links: [{ label: "Mahororo Kushaura 3", href: SOURCE_URLS.magayaMahororo }],
     note:
-      "High-nhetete layout credit: Mugove wekwa Chigwedere / Gwenyambira (mwana) wa Chigwedere, Zimbabwe Mbira (Dr. P. Chigwedere). Cosmas Magaya’s traditional 23-key mbira ends at R9 (Mahororo Kushaura 3, 09:54–10:45).",
+      "High-nhetete layout credit: Mugove wekwa Chigwedere / Gwenyambira (mwana) wa Chigwedere, Zimbabwe Mbira (Dr. P. Chigwedere). Cosmas Magaya’s traditional 23-key mbira ends at R9 (Mahororo Kushaura 3, 09:54–10:45). Chemutengure (P1) is an FFT-verified teaching skeleton from Mugove’s Kushaura 2 and Kutsinhira 1 Basics lessons, with Nhimutimu story credit Chaka Chawasarira.",
   },
   {
     id: "tracey-chigamba",
@@ -162,6 +164,18 @@ export const SONG_PROVENANCE: SongProvenance[] = [
     links: [
       { label: "Mbira Magic (mbira.online)", href: SOURCE_URLS.mbiraOnline },
       { label: "sympathetic-resonances.org/view_piece/654", href: SOURCE_URLS.bukatiendePiece },
+    ],
+  },
+  {
+    id: "chemutengure",
+    label: "Chemutengure (P1)",
+    kind: "exact",
+    category: "Exact key-by-key transcriptions",
+    summary:
+      "FFT-verified teaching skeleton (Kushaura + basic 4-bass Kutsinhira). Mugove wekwa Chigwedere / Gwenyambira (mwana) wa Chigwedere, Zimbabwe Mbira (Dr. P. Chigwedere); Nhimutimu story credit: Chaka Chawasarira. Not a full performance transcription.",
+    links: [
+      { label: "Kushaura 2 (zk-eShwNXnk)", href: SOURCE_URLS.chemutengureKushaura },
+      { label: "Kutsinhira 1 Basics (GQfHAgLi8w4)", href: SOURCE_URLS.chemutengureKutsinhira },
     ],
   },
   {

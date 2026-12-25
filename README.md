@@ -4,19 +4,19 @@
 
 A standalone Vite + React + TypeScript app for playable Shona Mbira dzaVadzimu, with hosho, harmony-locked Karigamombe guitars, an installable PWA, GitHub Pages hosting, and versioned Android APK releases.
 
-**v5.6.0** focuses solely on **mbira dzavadzimu**. Nyunga Nyunga, Njari, and Matepe are other mbira types; Ngoni and Electric Mbira also belong to the wider suite. Those instruments stay available in live **v5.4.0** and earlier versioned builds.
+**v5.8.0** focuses solely on **mbira dzavadzimu**. Nyunga Nyunga, Njari, and Matepe are other mbira types; Ngoni and Electric Mbira also belong to the wider suite. Those instruments stay available in live **v5.4.0** and earlier versioned builds.
 
 ## Instrument
 
 | Hash | Instrument |
 | --- | --- |
-| `#mbira` | Playable Mbira dzaVadzimu — 23 songs, Nhemamusasa 3, Cross-Tuning Mixer Station, latched Variations tab with High Lines. Fresh startup and Factory Reset open **Nhemamusasa 3 (Exact)** on Gandanga A with M1–M4 active on the **22-key** board; **23-key** (adds `R9`) and **24-key** (adds `R9` and `R10`) stay selectable. **Mbavarira**, **Mbira (No Buzzer)**, extra boards, and the other songs stay selectable. |
+| `#mbira` | Playable Mbira dzaVadzimu — 24 songs, Nhemamusasa 3, Cross-Tuning Mixer Station, latched Variations tab with High Lines. Fresh startup and Factory Reset open **Nhemamusasa 3 (Exact)** on Gandanga A with M1–M4 active on the **22-key** board; **23-key** (adds `R9`) and **24-key** (adds `R9` and `R10`) stay selectable. **Mbavarira**, **Mbira (No Buzzer)**, extra boards, and the other songs stay selectable. |
 
 Old bookmarks such as `#njari`, `#matepe`, `#nyunga-nyunga`, `#ngoni`, and `#electric-mbira` open Playable Mbira.
 
 The app opens on Playable Mbira with **Nhemamusasa 3 (Exact)** on Gandanga A, M1–M4 active, and the machachara buzz toggle on. M1–M13 default to **Mbira (With Buzzer)**, including newly added boards. Hosho starts off at volume 0. Playable Mbira keeps its working state in `localStorage` (versioned keys, with a safe fallback to factory defaults if stored data is missing or corrupt), so a page reload also brings the session back. Factory Reset restores that same Nhemamusasa 3 mix. Older `?mix=` links still decode omitted fields with the v5.4 wire defaults.
 
-The top bar has the **v5.6** badge and a persistent **Pitch** control: **432** / **440** presets plus a fine slider from 428–448 Hz. The app starts at A = 440 Hz so existing startup sound stays put until you retune. The chosen Hz is stored in `localStorage` and applies live to Playable Mbira Teacher/Mixing Station loops. Playable Mbira Factory Reset restores mix and song defaults and leaves the user's reference pitch unchanged; Mix Undo/Redo likewise leaves pitch alone.
+The top bar has the **v5.8** badge and a persistent **Pitch** control: **432** / **440** presets plus a fine slider from 428–448 Hz. The app starts at A = 440 Hz so existing startup sound stays put until you retune. The chosen Hz is stored in `localStorage` and applies live to Playable Mbira Teacher/Mixing Station loops. Playable Mbira Factory Reset restores mix and song defaults and leaves the user's reference pitch unchanged; Mix Undo/Redo likewise leaves pitch alone.
 
 The Teacher & Mixing Station caption has a clickable **Root** button. Changing the root transposes M1–M13 together and updates the note/frequency readout without restarting a running loop.
 
@@ -145,10 +145,11 @@ Mbira Bliss is a personal learning and listening instrument for Shona mbira dzav
 
 ### Song cycles
 
-Exact key-by-key transcriptions (4):
+Exact key-by-key transcriptions (5):
 
 - `nhemamusasa`, `nhemamusasa2`, `nhemamusasa3` — Paul Berliner, *The Soul of Mbira*, via [sympathetic-resonances.org/view_piece/123](https://sympathetic-resonances.org/view_piece/123)
 - `bukatiende` — Andy Fowler / Mbira Magic, *Mbira Song Book 1*, via [sympathetic-resonances.org/view_piece/654](https://sympathetic-resonances.org/view_piece/654)
+- `chemutengure` — FFT-verified teaching skeleton (Kushaura + basic 4-bass Kutsinhira). Mugove wekwa Chigwedere / Gwenyambira (mwana) wa Chigwedere (*Zimbabwe Mbira*, Dr. P. Chigwedere); Nhimutimu story credit: Chaka Chawasarira. Lessons: [Kushaura 2](https://www.youtube.com/watch?v=zk-eShwNXnk) and [Kutsinhira 1 Basics](https://www.youtube.com/watch?v=GQfHAgLi8w4). Not a full performance transcription.
 
 Audio-analyzed recording (1):
 

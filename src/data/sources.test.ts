@@ -35,11 +35,11 @@ const provenanceIds = new Set(SONG_PROVENANCE.map((song) => song.id));
 const kinds = new Set(SONG_PROVENANCE.map((song) => song.kind));
 const tuningCatalogIds = new Set(TUNING_PROVENANCE.map((tuning) => tuning.id));
 
-check("SONG_LIST parsed", songIds.length === 23);
+check("SONG_LIST parsed", songIds.length === 24);
 check("every SONG_LIST id is in the provenance catalog", songIds.every((id) => provenanceIds.has(id)));
 check("provenance catalog has no extra songs", SONG_PROVENANCE.length === songIds.length);
 check("provenance kinds stay exact, audio-analysis, or algorithmic", [...kinds].every((kind) => kind === "exact" || kind === "audio-analysis" || kind === "algorithmic"));
-check("four exact transcriptions", SONG_PROVENANCE.filter((song) => song.kind === "exact").map((song) => song.id).join(",") === "nhemamusasa,nhemamusasa2,nhemamusasa3,bukatiende");
+check("five exact transcriptions", SONG_PROVENANCE.filter((song) => song.kind === "exact").map((song) => song.id).join(",") === "nhemamusasa,nhemamusasa2,nhemamusasa3,bukatiende,chemutengure");
 check("one audio-analyzed song", SONG_PROVENANCE.filter((song) => song.kind === "audio-analysis").map((song) => song.id).join(",") === "mbavarira_mahealani");
 check("eighteen algorithmic songs", SONG_PROVENANCE.filter((song) => song.kind === "algorithmic").length === 18);
 
@@ -75,6 +75,8 @@ const requiredUrlBits = [
   "ngomamusicanddance.art.blog/2020/06/02/type-of-ngoma-in-zimbabwe",
   "10.21504/amj.v10i3.2195",
   "tirikoti-family-hosho-and-ngoma-lessons",
+  "zk-eShwNXnk",
+  "GQfHAgLi8w4",
 ];
 const catalogText = sourcesSrc + creditsSrc + readme;
 for (const bit of requiredUrlBits) {

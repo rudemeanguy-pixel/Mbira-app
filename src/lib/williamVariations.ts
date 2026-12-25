@@ -143,6 +143,7 @@ const SONG_PROGRESSIONS: Record<string, readonly number[]> = {
   shumbayemukwasha: [3, 5, 7, 3, 5, 1, 3, 6, 1, 4, 6, 1],
   guruswa: [3, 5, 7, 3, 5, 1, 3, 6, 1, 4, 6, 1],
   nhemamusasayepasi: [5, 7, 2, 5, 7, 3, 5, 1, 3, 6, 1, 3],
+  chemutengure: [1, 3, 4, 3, 1, 3, 5, 3, 1, 3, 4, 3],
 };
 
 export type WilliamPresetId =
@@ -582,6 +583,7 @@ export function songsHarmonicallyMatch(
   t2: string,
   r2: string
 ): boolean {
+  if ((s1 === "chemutengure") !== (s2 === "chemutengure")) return false;
   if (!samePitchSet(pitchClasses(t1, r1), pitchClasses(t2, r2))) return false;
   const c1 = chordRoots(s1, t1, r1);
   const c2 = chordRoots(s2, t2, r2);

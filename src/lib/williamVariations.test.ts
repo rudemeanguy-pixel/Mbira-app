@@ -49,6 +49,7 @@ check("full 13 preset enables every slot", ensemble13.slots.every((slot) => slot
 check("Yepasi locks on Katsanzaira G with Nhemamusasa 3 / Gandanga A", songsHarmonicallyMatch("nhemamusasa3", "gandanga", "A", "nhemamusasayepasi", "katsanzaira", "G"));
 check("Nyamamusango locks on Chakwi G with Nhemamusasa 3 / Gandanga A", songsHarmonicallyMatch("nhemamusasa3", "gandanga", "A", "nyamamusango", "chakwi", "G"));
 check("Mbavarira locks on Nyamaropa C with Nhemamusasa 3 / Gandanga A", songsHarmonicallyMatch("nhemamusasa3", "gandanga", "A", "mbavarira", "nyamaropa", "C"));
+check("Chemutengure pairs only with itself", songsHarmonicallyMatch("chemutengure", "nyamaropa", "Bb", "chemutengure", "nyamaropa", "Bb") && !songsHarmonicallyMatch("chemutengure", "nyamaropa", "Bb", "nhemamusasa3", "nyamaropa", "Bb") && !songsHarmonicallyMatch("nhemamusasa3", "gandanga", "A", "chemutengure", "gandanga", "A"));
 
 for (let variation = 1; variation <= 100; variation++) {
   for (const size of [1, 4, 10, 13]) {
