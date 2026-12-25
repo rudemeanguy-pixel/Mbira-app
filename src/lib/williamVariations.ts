@@ -1410,21 +1410,21 @@ export function goneWithThemIntervalMs(flow: number, bpm: number, options: GoneW
   const beatMs = 60000 / Math.max(40, Math.min(200, bpm || 105));
   const barMs = beatMs * 4;
   const band = goneWithThemBand(f);
-  let bars = 4;
+  let bars = 8;
   if (band === "breathing") {
     const t = (f - 1) / 32;
     bars = 16 - 8 * t;
   } else if (band === "full-bira") {
     const t = (f - 34) / 32;
-    bars = 12 - 6 * t;
+    bars = 12 - 4 * t;
   } else {
     const t = (f - 67) / 33;
     bars = 12 + 12 * t;
   }
-  const ms = Math.max(Math.round(barMs * 4), Math.round(barMs * bars));
+  const ms = Math.max(Math.round(barMs * 8), Math.round(barMs * bars));
   if (options.highLines || options.bassSpeak) {
     const stretched = Math.round(ms * HIGH_LINES_DWELL_MULTIPLIER);
-    const minHold = Math.max(Math.round(barMs * 3), ms * 2);
+    const minHold = Math.max(Math.round(barMs * 8), ms * 2);
     return Math.min(Math.round(ms * 3), Math.max(stretched, minHold));
   }
   return ms;
@@ -1449,9 +1449,55 @@ function driftIdsForBand(band: GoneWithThemBand, varyInstruments: boolean): OneB
     if (varyInstruments) ids.push("vary-instrument");
     return ids;
   }
-  const ids: OneButtonActionId[] = ["nudge-volume", "swap-roles", "flip-register", "toggle-mute", "rotate-parts"];
+  const ids: OneButtonActionId[] = ["nudge-volume", "swap-roles", "flip-register", "toggle-mute", "rotate-parts", "related-song"];
   if (varyInstruments) ids.push("vary-instrument");
   return ids;
+}
+
+function keepCorePair(next: MixShareState, live: MixShareState): MixShareState {
+  next.slots[0] = { ...live.slots[0] };
+  next.slots[1] = { ...live.slots[1] };
+  return next;
+}
+
+function applyAdventurousGoneWithThemWeave(
+  input: MixShareState,
+  variation: number,
+  circleSize: number,
+  rng: MixRng,
+  options: MixMutationOptions & GoneWithThemTimingOptions & { msSinceVariationEnter?: number; minDwellMs?: number }
+): OneButtonResult & { variation: number } {
+  const size = clampCircleSize(circleSize);
+  const current = clampVariationIndex(variation);
+  let nextVar = current;
+  let woven = cloneMix(input);
+  let action: OneButtonAction = { id: "rotate-parts", label: "Gone With Them", detail: "Weave" };
+  if (goneWithThemHopAllowed(options) && rng() < 0.4) {
+    const delta = rng() < 0.5 ? -1 : 1;
+    const hop = rng() < 0.35 ? 2 : 1;
+    nextVar = clampVariationIndex(current + delta * hop);
+    if (nextVar === current) nextVar = clampVariationIndex(current - delta * hop);
+    if (nextVar !== current) {
+      woven = applyVariationOnLiveMix(input, nextVar, size, options);
+      action = { id: "related-song", label: "Gone With Them", detail: `Variation ${nextVar}` };
+    }
+  }
+  if (nextVar === current) {
+    const live = applyCircleSize(input, size, options);
+    const driftIds = driftIdsForBand("gone-with-them", options.varyInstruments === true);
+    const steps = 2 + Math.floor(rng() * 3);
+    let last = live;
+    for (let i = 0; i < steps; i++) {
+      const available = driftIds.filter((id) => canApplyOneButton(last, id, options));
+      const id = available.length > 0 ? pickOne(available, rng) : "nudge-volume";
+      const mutated = applyTargetedMutation(last, id, rng, options);
+      last = mutated.state;
+      action = { ...mutated.action, label: "Gone With Them" };
+    }
+    woven = last;
+  }
+  const anchored = applyCoordinatedHighCap(lockLiveAnchor(keepCorePair(woven, input), input));
+  return { state: anchored, action, variation: nextVar };
 }
 
 export function applyGoneWithThemStep(
@@ -1479,12 +1525,14 @@ export function applyGoneWithThemStep(
       variation: current,
     };
   }
-  const hopChance = band === "breathing" ? 0 : band === "full-bira" ? 0.25 : 0.4;
+  if (band === "gone-with-them") {
+    return applyAdventurousGoneWithThemWeave(input, current, size, rng, options);
+  }
+  const hopChance = band === "breathing" ? 0 : 0.25;
   if (goneWithThemHopAllowed(options) && rng() < hopChance) {
     const delta = rng() < 0.5 ? -1 : 1;
-    const hop = band === "gone-with-them" && rng() < 0.35 ? 2 : 1;
-    let nextVar = clampVariationIndex(current + delta * hop);
-    if (nextVar === current) nextVar = clampVariationIndex(current - delta * hop);
+    let nextVar = clampVariationIndex(current + delta);
+    if (nextVar === current) nextVar = clampVariationIndex(current - delta);
     if (nextVar !== current) {
       return {
         state: applyVariationOnLiveMix(input, nextVar, size, options),

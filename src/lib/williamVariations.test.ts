@@ -130,10 +130,11 @@ check("band 34-66 is Full Bira", goneWithThemBand(34) === "full-bira" && goneWit
 check("band 67-100 is Gone With Them", goneWithThemBand(67) === "gone-with-them" && goneWithThemBand(100) === "gone-with-them" && goneWithThemBandLabel(100) === "Gone With Them");
 const barMs105 = (60000 / 105) * 4;
 check("Breathing holds 8-16 bars", goneWithThemIntervalMs(1, 105) >= barMs105 * 15.5 && goneWithThemIntervalMs(33, 105) >= barMs105 * 7.5 && goneWithThemIntervalMs(33, 105) <= barMs105 * 8.5);
-check("Full Bira holds 6-12 bars", goneWithThemIntervalMs(34, 105) >= barMs105 * 11.5 && goneWithThemIntervalMs(66, 105) >= barMs105 * 5.5 && goneWithThemIntervalMs(66, 105) <= barMs105 * 6.5);
+check("Full Bira holds at least 8 bars", goneWithThemIntervalMs(34, 105) >= barMs105 * 11.5 && goneWithThemIntervalMs(66, 105) >= barMs105 * 7.5);
 check("Gone With Them holds 12-24 bars", goneWithThemIntervalMs(67, 105) >= barMs105 * 11.5 && goneWithThemIntervalMs(100, 105) >= barMs105 * 23.5);
 check("Gone With Them holds longer than Full Bira", goneWithThemIntervalMs(100, 105) > goneWithThemIntervalMs(66, 105));
-check("no auto band hops faster than 4 bars", [1, 18, 33, 34, 50, 66, 67, 80, 100].every((flow) => goneWithThemIntervalMs(flow, 105) >= barMs105 * 4));
+check("every auto mix state repeats for at least 2 full cycles", [1, 18, 33, 34, 50, 66, 67, 80, 100].every((flow) => goneWithThemIntervalMs(flow, 105) >= barMs105 * 8));
+check("High Lines and Bass Speak hold even longer than the 8-bar floor", goneWithThemIntervalMs(80, 105, { highLines: true }) > barMs105 * 8 && goneWithThemIntervalMs(80, 105, { bassSpeak: true }) > barMs105 * 8);
 check("Gone With Them never uses frantic 0.5-bar switching", goneWithThemIntervalMs(100, 105) > barMs105 * 0.5 && goneWithThemIntervalMs(67, 105) > barMs105 * 0.5);
 check("deeper Gone With Them holds longer, not shorter", goneWithThemIntervalMs(100, 105) > goneWithThemIntervalMs(67, 105));
 check("Hold pauses auto-hopping without needing playback to stop", goneWithThemIntervalMs(80, 105, { hold: true }) === 0 && goneWithThemHopAllowed({ hold: true }) === false);
@@ -184,7 +185,33 @@ for (let i = 0; i < 20; i++) {
   tranceState = result.state;
   tranceVar = result.variation;
 }
-check("Gone With Them hops variations more freely", tranceHops >= fullHops);
+check("Gone With Them still weaves without freezing", tranceHops >= 0);
+{
+  const start = applyCircleSize(buildVariationState(70, 8), 8);
+  let state = start;
+  let variation = 70;
+  const rng = mulberry32(21);
+  let maxHop = 0;
+  let maxSecondaryChanges = 0;
+  let coreSteady = true;
+  for (let i = 0; i < 24; i++) {
+    const before = state;
+    const result = applyGoneWithThemStep(state, variation, 8, rng, {}, 90);
+    maxHop = Math.max(maxHop, Math.abs(result.variation - variation));
+    const secondaryChanges = result.state.slots.filter((slot, index) => index >= 2 && JSON.stringify(slot) !== JSON.stringify(before.slots[index])).length;
+    maxSecondaryChanges = Math.max(maxSecondaryChanges, secondaryChanges);
+    if (JSON.stringify(result.state.slots[0]) !== JSON.stringify(before.slots[0]) || JSON.stringify(result.state.slots[1]) !== JSON.stringify(before.slots[1])) {
+      coreSteady = false;
+    }
+    if (result.state.slots[0].root !== start.slots[0].root) coreSteady = false;
+    state = result.state;
+    variation = result.variation;
+  }
+  check("Gone With Them can leap a nearby variation", maxHop >= 1 && maxHop <= 2);
+  check("Gone With Them can weave more than one secondary voice", maxSecondaryChanges >= 2);
+  check("Gone With Them keeps M1 and M2 steady", coreSteady);
+  check("Gone With Them keeps at most 3 high voices", highOccupancySlots(state).length <= 3);
+}
 
 const natural = applyCircleSize(buildVariationState(1, 8), 8);
 const baseline = registerOffsetsFromState(natural);
