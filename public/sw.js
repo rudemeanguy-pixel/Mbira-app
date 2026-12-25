@@ -1,4 +1,4 @@
-const CACHE = "mbira-app-preview-v5.9.0";
+const CACHE = "mbira-app-preview-v5.9.1";
 
 self.addEventListener("install", (event) => {
   event.waitUntil(

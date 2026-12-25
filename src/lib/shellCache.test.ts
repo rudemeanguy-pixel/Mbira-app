@@ -21,7 +21,7 @@ function check(name: string, cond: boolean): void {
 
 check("package.json version is 5.9.0", pkg.version === "5.9.0");
 check("in-app version matches package.json", APP_VERSION === pkg.version && APP_VERSION_LABEL === "v5.9.0");
-check("service worker cache is preview v5.9.0", sw.includes('const CACHE = "mbira-app-preview-v5.9.0";'));
+check("service worker cache is preview v5.9.1", sw.includes('const CACHE = "mbira-app-preview-v5.9.1";'));
 check("service worker preserves preview folders", sw.includes("preview-"));
 check("service worker skipWaiting", sw.includes("self.skipWaiting()"));
 check("service worker clients.claim", sw.includes("self.clients.claim()"));
