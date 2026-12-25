@@ -7,6 +7,7 @@
  * the harmonic and volume anchor. Mix Undo reverses each click.
  */
 
+import { planRoles, rolesForCycle, type HighLineSetting } from "../audio/orchestraRoles.ts";
 import {
   decodeMixShare,
   encodeMixShare,
@@ -14,6 +15,7 @@ import {
   sanitizeTitle,
   type MixShareState,
   type MixSlotShare,
+  type MixVariationShare,
 } from "./mixShare.ts";
 import { semitoneDelta, transposeRoot } from "./orchestraRoot.ts";
 
@@ -869,6 +871,45 @@ function applyShiftKey(state: MixShareState, rng: MixRng): OneButtonAction {
   };
 }
 
+const CORE_VARIATION: MixVariationShare = {
+  style: "core",
+  bass: 0,
+  high: 0,
+  density: 50,
+  every: 2,
+  evolve: false,
+  highLines: false,
+  highPlayers: "auto",
+};
+
+/** Keep High Lines, flavor mixer, hosho, and other live session fields when a template mix is applied. */
+export function preserveLiveSession(next: MixShareState, live: MixShareState): MixShareState {
+  const out = cloneMix(next);
+  out.variation = { ...live.variation };
+  out.variationOpen = live.variationOpen;
+  out.hosho = { ...live.hosho };
+  out.ngoma = { ...live.ngoma };
+  out.clarity = live.clarity;
+  out.showLabels = live.showLabels;
+  out.octaveColors = live.octaveColors;
+  out.dualBoards = live.dualBoards;
+  out.soloVol = live.soloVol;
+  out.focus = live.focus;
+  out.referenceHz = live.referenceHz;
+  out.traditionalCents = live.traditionalCents;
+  out.extraBass = live.extraBass;
+  out.loudness = live.loudness;
+  out.buzz = live.buzz;
+  out.mode = live.mode;
+  out.partMode = live.partMode;
+  out.stage = live.stage;
+  out.phrase = live.phrase;
+  out.goLowHigh = live.goLowHigh ?? 0;
+  if (live.registerBaseline && (live.goLowHigh ?? 0) !== 0) out.registerBaseline = [...live.registerBaseline];
+  else delete out.registerBaseline;
+  return sanitizeMixShareState(out);
+}
+
 export function lockLiveAnchor(state: MixShareState, live: MixShareState): MixShareState {
   const next = cloneMix(state);
   const anchor = live.slots[0];
@@ -904,7 +945,7 @@ export function rebaseMixOntoLiveAnchor(template: MixShareState, live: MixShareS
       next.slots[i].root = live.slots[0].root;
     }
   }
-  return lockLiveAnchor(harmonizeMix(next), live);
+  return preserveLiveSession(lockLiveAnchor(harmonizeMix(next), live), live);
 }
 
 export function applyVariationOnLiveMix(
@@ -914,7 +955,9 @@ export function applyVariationOnLiveMix(
   options: MixMutationOptions = {}
 ): MixShareState {
   const size = clampCircleSize(circleSize);
-  return rebaseMixOntoLiveAnchor(applyCircleSize(buildVariationState(variation, size), size, options), live);
+  return applyCoordinatedHighCap(
+    rebaseMixOntoLiveAnchor(applyCircleSize(buildVariationState(variation, size), size, options), live)
+  );
 }
 
 function applyToggleMute(state: MixShareState, rng: MixRng): OneButtonAction {
@@ -1310,7 +1353,7 @@ export function applyCircleSize(state: MixShareState, circleSize: number, option
     }
   }
   next.buzz = true;
-  return harmonizeMix(next);
+  return applyCoordinatedHighCap(harmonizeMix(next));
 }
 
 function variationBandSafeMute(state: MixShareState, index: number): boolean {
@@ -1352,25 +1395,51 @@ export function goneWithThemBandHint(flow: number): string {
   return "Gone With Them · trance flow";
 }
 
-export function goneWithThemIntervalMs(flow: number, bpm: number): number {
+export const HIGH_LINES_DWELL_MULTIPLIER = 2.5;
+
+export interface GoneWithThemTimingOptions {
+  highLines?: boolean;
+  bassSpeak?: boolean;
+  hold?: boolean;
+}
+
+export function goneWithThemIntervalMs(flow: number, bpm: number, options: GoneWithThemTimingOptions = {}): number {
+  if (options.hold) return 0;
   const f = clampFlow(flow);
   if (f <= 0) return 0;
   const beatMs = 60000 / Math.max(40, Math.min(200, bpm || 105));
   const barMs = beatMs * 4;
   const band = goneWithThemBand(f);
+  let bars = 8;
   if (band === "breathing") {
     const t = (f - 1) / 32;
-    const bars = 8 - 4 * t;
-    return Math.max(800, Math.round(barMs * bars));
-  }
-  if (band === "full-bira") {
+    bars = 16 - 8 * t;
+  } else if (band === "full-bira") {
     const t = (f - 34) / 32;
-    const bars = 3 - t;
-    return Math.max(600, Math.round(barMs * bars));
+    bars = 12 - 4 * t;
+  } else {
+    const t = (f - 67) / 33;
+    bars = 12 + 12 * t;
   }
-  const t = (f - 67) / 33;
-  const bars = 1.5 - 0.5 * t;
-  return Math.max(400, Math.round(barMs * bars));
+  const ms = Math.max(Math.round(barMs * 8), Math.round(barMs * bars));
+  if (options.highLines || options.bassSpeak) {
+    const stretched = Math.round(ms * HIGH_LINES_DWELL_MULTIPLIER);
+    const minHold = Math.max(Math.round(barMs * 8), ms * 2);
+    return Math.min(Math.round(ms * 3), Math.max(stretched, minHold));
+  }
+  return ms;
+}
+
+export function goneWithThemHopAllowed(
+  options: GoneWithThemTimingOptions & { msSinceVariationEnter?: number; minDwellMs?: number } = {}
+): boolean {
+  if (options.hold) return false;
+  if (options.highLines || options.bassSpeak) {
+    const dwell = options.minDwellMs ?? 0;
+    const elapsed = options.msSinceVariationEnter ?? dwell;
+    if (elapsed < dwell) return false;
+  }
+  return true;
 }
 
 function driftIdsForBand(band: GoneWithThemBand, varyInstruments: boolean): OneButtonActionId[] {
@@ -1380,9 +1449,55 @@ function driftIdsForBand(band: GoneWithThemBand, varyInstruments: boolean): OneB
     if (varyInstruments) ids.push("vary-instrument");
     return ids;
   }
-  const ids: OneButtonActionId[] = ["nudge-volume", "swap-roles", "flip-register", "toggle-mute", "rotate-parts"];
+  const ids: OneButtonActionId[] = ["nudge-volume", "swap-roles", "flip-register", "toggle-mute", "rotate-parts", "related-song"];
   if (varyInstruments) ids.push("vary-instrument");
   return ids;
+}
+
+function keepCorePair(next: MixShareState, live: MixShareState): MixShareState {
+  next.slots[0] = { ...live.slots[0] };
+  next.slots[1] = { ...live.slots[1] };
+  return next;
+}
+
+function applyAdventurousGoneWithThemWeave(
+  input: MixShareState,
+  variation: number,
+  circleSize: number,
+  rng: MixRng,
+  options: MixMutationOptions & GoneWithThemTimingOptions & { msSinceVariationEnter?: number; minDwellMs?: number }
+): OneButtonResult & { variation: number } {
+  const size = clampCircleSize(circleSize);
+  const current = clampVariationIndex(variation);
+  let nextVar = current;
+  let woven = cloneMix(input);
+  let action: OneButtonAction = { id: "rotate-parts", label: "Gone With Them", detail: "Weave" };
+  if (goneWithThemHopAllowed(options) && rng() < 0.4) {
+    const delta = rng() < 0.5 ? -1 : 1;
+    const hop = rng() < 0.35 ? 2 : 1;
+    nextVar = clampVariationIndex(current + delta * hop);
+    if (nextVar === current) nextVar = clampVariationIndex(current - delta * hop);
+    if (nextVar !== current) {
+      woven = applyVariationOnLiveMix(input, nextVar, size, options);
+      action = { id: "related-song", label: "Gone With Them", detail: `Variation ${nextVar}` };
+    }
+  }
+  if (nextVar === current) {
+    const live = applyCircleSize(input, size, options);
+    const driftIds = driftIdsForBand("gone-with-them", options.varyInstruments === true);
+    const steps = 2 + Math.floor(rng() * 3);
+    let last = live;
+    for (let i = 0; i < steps; i++) {
+      const available = driftIds.filter((id) => canApplyOneButton(last, id, options));
+      const id = available.length > 0 ? pickOne(available, rng) : "nudge-volume";
+      const mutated = applyTargetedMutation(last, id, rng, options);
+      last = mutated.state;
+      action = { ...mutated.action, label: "Gone With Them" };
+    }
+    woven = last;
+  }
+  const anchored = applyCoordinatedHighCap(lockLiveAnchor(keepCorePair(woven, input), input));
+  return { state: anchored, action, variation: nextVar };
 }
 
 export function applyGoneWithThemStep(
@@ -1390,12 +1505,19 @@ export function applyGoneWithThemStep(
   variation: number,
   circleSize: number,
   rng: MixRng = Math.random,
-  options: MixMutationOptions = {},
+  options: MixMutationOptions & GoneWithThemTimingOptions & { msSinceVariationEnter?: number; minDwellMs?: number } = {},
   flow = 100
 ): OneButtonResult & { variation: number } {
   const size = clampCircleSize(circleSize);
   const current = clampVariationIndex(variation);
   const band = goneWithThemBand(flow);
+  if (options.hold) {
+    return {
+      state: lockLiveAnchor(input, input),
+      action: { id: "nudge-volume", label: "Hold Groove", detail: "Holding" },
+      variation: current,
+    };
+  }
   if (band === "still") {
     return {
       state: lockLiveAnchor(applyCircleSize(input, size, options), input),
@@ -1403,12 +1525,14 @@ export function applyGoneWithThemStep(
       variation: current,
     };
   }
-  const hopChance = band === "breathing" ? 0 : band === "full-bira" ? 0.25 : 0.4;
-  if (rng() < hopChance) {
+  if (band === "gone-with-them") {
+    return applyAdventurousGoneWithThemWeave(input, current, size, rng, options);
+  }
+  const hopChance = band === "breathing" ? 0 : 0.25;
+  if (goneWithThemHopAllowed(options) && rng() < hopChance) {
     const delta = rng() < 0.5 ? -1 : 1;
-    const hop = band === "gone-with-them" && rng() < 0.35 ? 2 : 1;
-    let nextVar = clampVariationIndex(current + delta * hop);
-    if (nextVar === current) nextVar = clampVariationIndex(current - delta * hop);
+    let nextVar = clampVariationIndex(current + delta);
+    if (nextVar === current) nextVar = clampVariationIndex(current - delta);
     if (nextVar !== current) {
       return {
         state: applyVariationOnLiveMix(input, nextVar, size, options),
@@ -1465,9 +1589,74 @@ function audibleSlotCount(state: MixShareState): number {
   return state.slots.filter((slot) => slot.enabled && slot.volume > 0).length;
 }
 
-function highLineCap(amount: number, audible: number): number {
+function highLineCap(amount: number, audible: number, highLines = false): number {
   if (audible < 6) return MIX_SLOT_COUNT;
-  return amount >= 67 ? 3 : 2;
+  if (highLines || amount >= 67) return 3;
+  return 2;
+}
+
+function mixHighPlayers(state: MixShareState): HighLineSetting {
+  const raw = state.variation.highPlayers;
+  return raw === 1 || raw === 2 || raw === 3 || raw === 4 ? raw : "auto";
+}
+
+export function audibleMixSlots(state: MixShareState): Array<{ slot: number; part: string }> {
+  return state.slots
+    .map((slot, index) => ({ slot: index + 1, part: slot.part, on: slot.enabled && slot.volume > 0 }))
+    .filter((item) => item.on)
+    .map(({ slot, part }) => ({ slot, part }));
+}
+
+/** Planned High Lines players for the current mix. Groups of 1–5 keep every audible mbira. */
+export function plannedHighLineSlots(state: MixShareState, cycle = 0): number[] {
+  const audible = audibleMixSlots(state);
+  if (!state.variation.highLines || audible.length === 0) return [];
+  if (audible.length < 6) return audible.map((item) => item.slot);
+  const plan = planRoles(
+    audible,
+    mixHighPlayers(state),
+    state.variation.bass > 0 || state.variation.style === "bass",
+    true
+  );
+  const roles = rolesForCycle(
+    plan,
+    cycle,
+    audible.map((item) => item.slot)
+  );
+  return audible.map((item) => item.slot).filter((slot) => roles[slot] === "high");
+}
+
+export function highOccupancySlots(state: MixShareState, cycle = 0): number[] {
+  const highLines = new Set(plannedHighLineSlots(state, cycle));
+  const out = new Set<number>(highLines);
+  state.slots.forEach((slot, index) => {
+    if (slot.enabled && slot.volume > 0 && slot.offset === 1) out.add(index + 1);
+  });
+  return [...out].sort((a, b) => a - b);
+}
+
+/**
+ * One shared cap for High Lines and Go High: with 6+ audible voices, at most 2–3
+ * take the high line and/or +1 oct. High Lines players are the preferred +1 oct voices.
+ */
+export function applyCoordinatedHighCap(state: MixShareState, cycle = 0): MixShareState {
+  const next = cloneMix(state);
+  const audible = audibleSlotCount(next);
+  if (audible < 6) return sanitizeMixShareState(next);
+  const amount = clampGoLowHigh(next.goLowHigh ?? 0);
+  const cap = highLineCap(amount, audible, next.variation.highLines);
+  if (next.variation.highLines) {
+    const allowed = new Set(plannedHighLineSlots(next, cycle));
+    for (let i = 0; i < next.slots.length; i++) {
+      if (next.slots[i].offset === 1 && !allowed.has(i + 1)) next.slots[i].offset = 0;
+    }
+  }
+  const highs = next.slots
+    .map((slot, index) => ({ slot, index }))
+    .filter(({ slot }) => slot.enabled && slot.volume > 0 && slot.offset === 1)
+    .sort((a, b) => liftScore(b.slot.part, 1) - liftScore(a.slot.part, 1) || a.index - b.index);
+  for (let i = cap; i < highs.length; i++) next.slots[highs[i].index].offset = 0;
+  return sanitizeMixShareState(next);
 }
 
 function liftScore(part: string, offset: number): number {
@@ -1486,15 +1675,9 @@ function lowerScore(part: string, offset: number): number {
 
 export function capHighRegisters(state: MixShareState, amount = 100): MixShareState {
   const next = cloneMix(state);
-  const audible = audibleSlotCount(next);
-  const cap = highLineCap(clampGoLowHigh(amount), audible);
-  const highs = next.slots
-    .map((slot, index) => ({ slot, index }))
-    .filter(({ slot, index }) => index >= 2 && slot.enabled && slot.volume > 0 && slot.offset === 1)
-    .sort((a, b) => liftScore(b.slot.part, 1) - liftScore(a.slot.part, 1) || a.index - b.index);
-  for (let i = cap; i < highs.length; i++) next.slots[highs[i].index].offset = 0;
+  next.goLowHigh = clampGoLowHigh(amount);
   next.slots[0].offset = clampRegister(state.slots[0].offset);
-  return sanitizeMixShareState(next);
+  return applyCoordinatedHighCap(next);
 }
 
 /** Shift M3–M13 registers from a natural baseline. M1 stays the harmonic anchor. */
@@ -1508,7 +1691,7 @@ export function applyGoLowHigh(input: MixShareState, amount: number, baseline?: 
   next.goLowHigh = value;
   if (value === 0) {
     delete next.registerBaseline;
-    return sanitizeMixShareState(next);
+    return applyCoordinatedHighCap(sanitizeMixShareState(next));
   }
   next.registerBaseline = [...base];
 
@@ -1554,11 +1737,19 @@ export function applyGoLowHigh(input: MixShareState, amount: number, baseline?: 
       }
       if (!moved) break;
     }
+    if (next.variation.highLines && audibleSlotCount(next) >= 6) {
+      const allowed = new Set(plannedHighLineSlots(next));
+      for (let i = 2; i < next.slots.length; i++) {
+        if (next.slots[i].enabled && next.slots[i].volume > 0 && allowed.has(i + 1) && next.slots[i].offset < 1) {
+          next.slots[i].offset = 1;
+        }
+      }
+    }
     return capHighRegisters(next, value);
   }
 
   next.slots[0].offset = base[0];
-  return sanitizeMixShareState(next);
+  return applyCoordinatedHighCap(sanitizeMixShareState(next));
 }
 
 export function coreCircleSize(state: MixShareState): number {
@@ -1607,6 +1798,7 @@ export function returnToCoreMix(state: MixShareState): MixShareState {
 
   next.goLowHigh = 0;
   delete next.registerBaseline;
+  next.variation = { ...CORE_VARIATION };
   next.bpm = state.bpm;
   next.layout = state.layout;
   next.slots[0].song = state.slots[0].song;

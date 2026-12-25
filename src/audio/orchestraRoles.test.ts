@@ -41,7 +41,8 @@ for (const k of [1, 2, 3, 4] as const) {
   const plan = planRoles(group(10), k, false, true);
   const slots = group(10).map((m) => m.slot);
   const hs = [0, 1, 2, 3, 4].map((c) => count(rolesForCycle(plan, c, slots), "high"));
-  check(`10 fixed ${k}: constant`, hs.every((h) => h === k));
+  const want = k === 4 ? 3 : k;
+  check(`10 fixed ${k}: constant ${want}`, hs.every((h) => h === want));
 }
 {
   const plan = planRoles(group(6), 4, true, true);

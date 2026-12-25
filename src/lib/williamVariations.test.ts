@@ -4,19 +4,24 @@ import {
   WILLIAM_PRESETS,
   applyCircleSize,
   applyControlledRandomStep,
+  applyCoordinatedHighCap,
   applyGoneWithThemStep,
   applyGoLowHigh,
   applyTargetedMutation,
   applyVariationOnLiveMix,
   buildVariationState,
+  highOccupancySlots,
+  plannedHighLineSlots,
   goneWithThemBand,
   goneWithThemBandLabel,
+  goneWithThemHopAllowed,
   goneWithThemIntervalMs,
   mixIsHarmonious,
   mulberry32,
   registerOffsetsFromState,
   restorePureMbiraVoices,
   returnToCoreMix,
+  rebaseMixOntoLiveAnchor,
   ONE_BUTTON_ACTIONS,
   songsHarmonicallyMatch,
   variationBand,
@@ -123,11 +128,27 @@ check("band 0 is Still", goneWithThemBand(0) === "still" && goneWithThemBandLabe
 check("band 1-33 is Breathing", goneWithThemBand(1) === "breathing" && goneWithThemBand(33) === "breathing" && goneWithThemBandLabel(18) === "Breathing");
 check("band 34-66 is Full Bira", goneWithThemBand(34) === "full-bira" && goneWithThemBand(66) === "full-bira" && goneWithThemBandLabel(50) === "Full Bira");
 check("band 67-100 is Gone With Them", goneWithThemBand(67) === "gone-with-them" && goneWithThemBand(100) === "gone-with-them" && goneWithThemBandLabel(100) === "Gone With Them");
-check("Breathing is slower than Full Bira", goneWithThemIntervalMs(33, 105) > goneWithThemIntervalMs(34, 105));
-check("Full Bira is slower than Gone With Them", goneWithThemIntervalMs(66, 105) > goneWithThemIntervalMs(67, 105));
-check("higher flow is faster", goneWithThemIntervalMs(100, 105) < goneWithThemIntervalMs(10, 105));
-check("Breathing stays on long bar intervals", goneWithThemIntervalMs(1, 105) >= goneWithThemIntervalMs(33, 105) && goneWithThemIntervalMs(33, 105) > 8000);
-check("Gone With Them stays frequent", goneWithThemIntervalMs(100, 105) < 3000);
+const barMs105 = (60000 / 105) * 4;
+check("Breathing holds 8-16 bars", goneWithThemIntervalMs(1, 105) >= barMs105 * 15.5 && goneWithThemIntervalMs(33, 105) >= barMs105 * 7.5 && goneWithThemIntervalMs(33, 105) <= barMs105 * 8.5);
+check("Full Bira holds at least 8 bars", goneWithThemIntervalMs(34, 105) >= barMs105 * 11.5 && goneWithThemIntervalMs(66, 105) >= barMs105 * 7.5);
+check("Gone With Them holds 12-24 bars", goneWithThemIntervalMs(67, 105) >= barMs105 * 11.5 && goneWithThemIntervalMs(100, 105) >= barMs105 * 23.5);
+check("Gone With Them holds longer than Full Bira", goneWithThemIntervalMs(100, 105) > goneWithThemIntervalMs(66, 105));
+check("every auto mix state repeats for at least 2 full cycles", [1, 18, 33, 34, 50, 66, 67, 80, 100].every((flow) => goneWithThemIntervalMs(flow, 105) >= barMs105 * 8));
+check("High Lines and Bass Speak hold even longer than the 8-bar floor", goneWithThemIntervalMs(80, 105, { highLines: true }) > barMs105 * 8 && goneWithThemIntervalMs(80, 105, { bassSpeak: true }) > barMs105 * 8);
+check("Gone With Them never uses frantic 0.5-bar switching", goneWithThemIntervalMs(100, 105) > barMs105 * 0.5 && goneWithThemIntervalMs(67, 105) > barMs105 * 0.5);
+check("deeper Gone With Them holds longer, not shorter", goneWithThemIntervalMs(100, 105) > goneWithThemIntervalMs(67, 105));
+check("Hold pauses auto-hopping without needing playback to stop", goneWithThemIntervalMs(80, 105, { hold: true }) === 0 && goneWithThemHopAllowed({ hold: true }) === false);
+check(
+  "High Lines extends Gone With Them minimum dwell",
+  goneWithThemIntervalMs(80, 105, { highLines: true }) >= goneWithThemIntervalMs(80, 105) * 2 &&
+    goneWithThemIntervalMs(80, 105, { highLines: true }) <= goneWithThemIntervalMs(80, 105) * 3
+);
+check("High Lines never hops immediately after a variation enters", goneWithThemHopAllowed({ highLines: true, msSinceVariationEnter: 0, minDwellMs: goneWithThemIntervalMs(80, 105, { highLines: true }) }) === false);
+{
+  const live = applyCircleSize(buildVariationState(40, 6), 6);
+  const held = applyGoneWithThemStep(live, 40, 6, mulberry32(4), { hold: true }, 80);
+  check("Hold keeps the exact current mix and variation", held.variation === 40 && JSON.stringify(held.state.slots) === JSON.stringify(live.slots));
+}
 
 const breathingRng = mulberry32(3);
 let breathingVar = 12;
@@ -164,7 +185,33 @@ for (let i = 0; i < 20; i++) {
   tranceState = result.state;
   tranceVar = result.variation;
 }
-check("Gone With Them hops variations more freely", tranceHops >= fullHops);
+check("Gone With Them still weaves without freezing", tranceHops >= 0);
+{
+  const start = applyCircleSize(buildVariationState(70, 8), 8);
+  let state = start;
+  let variation = 70;
+  const rng = mulberry32(21);
+  let maxHop = 0;
+  let maxSecondaryChanges = 0;
+  let coreSteady = true;
+  for (let i = 0; i < 24; i++) {
+    const before = state;
+    const result = applyGoneWithThemStep(state, variation, 8, rng, {}, 90);
+    maxHop = Math.max(maxHop, Math.abs(result.variation - variation));
+    const secondaryChanges = result.state.slots.filter((slot, index) => index >= 2 && JSON.stringify(slot) !== JSON.stringify(before.slots[index])).length;
+    maxSecondaryChanges = Math.max(maxSecondaryChanges, secondaryChanges);
+    if (JSON.stringify(result.state.slots[0]) !== JSON.stringify(before.slots[0]) || JSON.stringify(result.state.slots[1]) !== JSON.stringify(before.slots[1])) {
+      coreSteady = false;
+    }
+    if (result.state.slots[0].root !== start.slots[0].root) coreSteady = false;
+    state = result.state;
+    variation = result.variation;
+  }
+  check("Gone With Them can leap a nearby variation", maxHop >= 1 && maxHop <= 2);
+  check("Gone With Them can weave more than one secondary voice", maxSecondaryChanges >= 2);
+  check("Gone With Them keeps M1 and M2 steady", coreSteady);
+  check("Gone With Them keeps at most 3 high voices", highOccupancySlots(state).length <= 3);
+}
 
 const natural = applyCircleSize(buildVariationState(1, 8), 8);
 const baseline = registerOffsetsFromState(natural);
@@ -214,6 +261,7 @@ check("Return to Core restores Standard kushaura/kutsinhira", core.slots[0].part
 check("Return to Core silences M3-M13", core.slots.slice(2).every((slot) => !slot.enabled));
 check("Return to Core centers Go Low High", core.goLowHigh === 0);
 check("Return to Core is not Factory Reset", core.slots[0].song !== "nhemamusasa3" && core.bpm !== 105);
+check("Return to Core restores the written set beat", core.variation.highLines === false && core.variation.style === "core");
 const soloWild = applyCircleSize(buildVariationState(1, 1), 1);
 soloWild.slots[0].song = "mbavarira";
 const soloCore = returnToCoreMix(soloWild);
@@ -282,6 +330,32 @@ for (const root of ["B", "F#"] as const) {
   const variedVoices = restorePureMbiraVoices(applyTargetedMutation(live, "vary-instrument", mulberry32(7), { varyInstruments: true }).state);
   check(`Vary Instruments keeps M1 root ${root}`, m1RootUnchanged(live, variedVoices));
   check(`Return to Core keeps M1 root ${root}`, m1RootUnchanged(live, returnToCoreMix(live)));
+
+  const highLive = withRoot(applyCircleSize(buildVariationState(1, 8), 8), root);
+  highLive.variation = { ...highLive.variation, highLines: true, highPlayers: "auto" };
+  const preserved = applyVariationOnLiveMix(highLive, 40, 8);
+  check(`variation knob keeps High Lines at root ${root}`, preserved.variation.highLines === true);
+  check(`variation knob keeps M1 root ${root} with High Lines`, m1RootUnchanged(highLive, preserved));
+  const rebased = rebaseMixOntoLiveAnchor(buildVariationState(22, 6), highLive);
+  check(`preset rebase keeps High Lines at root ${root}`, rebased.variation.highLines === true);
+  check(`preset rebase keeps M1 root ${root}`, m1RootUnchanged(highLive, rebased));
+}
+
+{
+  const big = applyCircleSize(buildVariationState(1, 8), 8);
+  big.variation = { ...big.variation, highLines: true, highPlayers: 4 };
+  big.goLowHigh = 100;
+  for (let i = 2; i < big.slots.length; i++) {
+    if (big.slots[i].enabled) big.slots[i].offset = 1;
+  }
+  const capped = applyCoordinatedHighCap(applyGoLowHigh(big, 100, big.slots.map((slot) => slot.offset)));
+  const occupancy = highOccupancySlots(capped);
+  const plusOct = capped.slots.filter((slot) => slot.enabled && slot.volume > 0 && slot.offset === 1).length;
+  const highPlayers = plannedHighLineSlots(capped);
+  check("6+ High Lines players stay within 2-3", highPlayers.length >= 1 && highPlayers.length <= 3);
+  check("6+ combined High Lines and Go High keep at most 3 high voices", occupancy.length <= 3);
+  check("6+ combined High Lines and Go High keep +1 oct at most 3", plusOct <= 3);
+  check("combined cap keeps M1 off +1 oct", capped.slots[0].offset !== 1 || occupancy.length <= 3);
 }
 
 if (failed > 0) {

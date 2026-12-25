@@ -44,6 +44,39 @@ import {
   useDebouncedInstrumentPersist,
 } from "../lib/instrumentStorage";
 import { decodeMixShare, formatMixBpm, readMixPayloadFromLocation, type MixShareState, type MixSlotShare } from "../lib/mixShare";
+import {
+  BIRA_FLOW_LABEL,
+  beginBiraBringHosho,
+  beginBiraBringM2,
+  beginBiraOpeningState,
+  beginBiraSchedule,
+  captureVoiceGains,
+  createBiraFlowController,
+  fadeDurationMs,
+  fadeOuterVoices,
+  fadeToCoreComplete,
+  finishDurationMs,
+  finishSongDropOuter,
+  finishSongRestoredState,
+  finishSongRingOut,
+  glideBpmToward,
+  hardReturnToCoreState,
+  liftedBiraFlow,
+  restoreVoiceSnapshot,
+  type BiraFlowId,
+  type VoiceGainSnapshot,
+} from "../lib/biraFlow";
+import {
+  SPOTLIGHT_PILLS,
+  applySpotlightMode,
+  callResponsePhaseMs,
+  captureSpotlightSnapshot,
+  nextCallResponsePhase,
+  restoreSpotlightSnapshot,
+  type CallResponsePhase,
+  type SpotlightMode,
+  type SpotlightSnapshot,
+} from "../lib/spotlight";
 import { BpmControls } from "../components/BpmControls";
 import { RotaryKnob } from "../components/RotaryKnob";
 import {
@@ -51,6 +84,7 @@ import {
   WILLIAM_PRESETS,
   applyCircleSize,
   applyControlledRandomStep,
+  applyCoordinatedHighCap,
   applyGoneWithThemStep,
   applyGoLowHigh,
   applyTargetedMutation,
@@ -67,6 +101,7 @@ import {
   goLowHighHint,
   goneWithThemBandHint,
   goneWithThemBandLabel,
+  goneWithThemHopAllowed,
   goneWithThemIntervalMs,
   loadWilliamSnapshots,
   lockLiveAnchor,
@@ -77,7 +112,6 @@ import {
   saveWilliamSnapshot,
   snapshotState,
   variationBandLabel,
-  williamDisclosureBadge,
   type OneButtonActionId,
   type WilliamPresetId,
   type WilliamSnapshot,
@@ -127,6 +161,7 @@ import { MidiKeyboardPanel } from "../components/MidiKeyboardPanel";
 import {
   guitarDisclosureStatus,
   hoshoPatternDisclosureBadge,
+  mixingStationDisclosureBadge,
   tuningMixDisclosureBadge,
 } from "../lib/uiDisclosure";
 import {
@@ -3390,6 +3425,29 @@ export default function App({ sharedPayload }: { sharedPayload?: string | null }
   const williamVaryInstrumentsRef = useRef(false);
   const williamDriftUndoRef = useRef(false);
   const williamDialUndoAtRef = useRef(0);
+  const buildShareStateRef = useRef<(title: string) => MixShareState>(() => {
+    throw new Error("mix snapshot is not ready");
+  });
+  const applyWilliamMixRef = useRef<(state: MixShareState, label: string, recordUndo?: boolean) => void>(() => {});
+  const applyWilliamRegisterIfNeededRef = useRef<(state: MixShareState, refreshBaseline: boolean) => MixShareState>((state) => state);
+  const cancelBiraFlowRef = useRef<(restore: boolean) => void>(() => {});
+  const biraControllerRef = useRef(createBiraFlowController());
+  const biraSavedRef = useRef<VoiceGainSnapshot | null>(null);
+  const biraActiveRef = useRef<BiraFlowId | null>(null);
+  const biraGlideRef = useRef<number | null>(null);
+  const biraSavedFlowRef = useRef(0);
+  const [biraFlowLabel, setBiraFlowLabel] = useState<string | null>(null);
+  const [holdGroove, setHoldGroove] = useState(false);
+  const holdGrooveRef = useRef(false);
+  holdGrooveRef.current = holdGroove;
+  const [spotlightMode, setSpotlightMode] = useState<SpotlightMode>("balanced");
+  const spotlightModeRef = useRef<SpotlightMode>("balanced");
+  spotlightModeRef.current = spotlightMode;
+  const [callPhase, setCallPhase] = useState<CallResponsePhase>("call");
+  const callPhaseRef = useRef<CallResponsePhase>("call");
+  callPhaseRef.current = callPhase;
+  const spotlightSavedRef = useRef<SpotlightSnapshot | null>(null);
+  const variationEnteredAtRef = useRef(Date.now());
   williamCircleRef.current = williamCircle;
   williamVariationRef.current = williamVariation;
   williamFlowRef.current = williamFlow;
@@ -3799,6 +3857,7 @@ export default function App({ sharedPayload }: { sharedPayload?: string | null }
   );
 
   const stopSongAudio = useCallback(() => {
+    cancelBiraFlowRef.current(true);
     playSessionRef.current += 1;
     if (mixRebuildTimerRef.current !== null) {
       window.clearTimeout(mixRebuildTimerRef.current);
@@ -3841,6 +3900,7 @@ export default function App({ sharedPayload }: { sharedPayload?: string | null }
   }, []);
 
   const handleFactoryReset = useCallback(() => {
+    cancelBiraFlowRef.current(false);
     stopSongAudio();
     clearInstrumentState("mbira");
     // Suite reference pitch (432/440/fine Hz) is a persisted global preference.
@@ -3938,6 +3998,15 @@ export default function App({ sharedPayload }: { sharedPayload?: string | null }
     williamGoLowHighRef.current = 0;
     williamRegisterBaselineRef.current = [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0];
     setWilliamFlow(0);
+    setWilliamVariation(1);
+    setWilliamCircle(4);
+    setWilliamVaryInstruments(false);
+    williamVaryInstrumentsRef.current = false;
+    setHoldGroove(false);
+    holdGrooveRef.current = false;
+    setSpotlightMode("balanced");
+    spotlightModeRef.current = "balanced";
+    spotlightSavedRef.current = null;
     setDualBoards(false);
     setAppMode("teacher");
     lastPlayedNoteRef.current = null;
@@ -3945,9 +4014,40 @@ export default function App({ sharedPayload }: { sharedPayload?: string | null }
   }, [stopSongAudio]);
 
   const toggleHighLines = () => {
-    setVariationOpen(true);
     setVariationCycleNow(0);
-    setVariation((v) => ({ ...v, highLines: !v.highLines }));
+    const live = buildShareState("");
+    const nextHigh = !live.variation.highLines;
+    const nextVar = { ...live.variation, highLines: nextHigh };
+    setVariation(nextVar);
+    variationRef.current = nextVar;
+    const capped = applyCoordinatedHighCap({ ...live, variation: nextVar });
+    if (capped.slots.some((slot, index) => slot.offset !== live.slots[index].offset)) {
+      applyWilliamMix(
+        { ...capped, variation: nextVar, referenceHz: live.referenceHz },
+        nextHigh ? "High Lines on" : "High Lines off"
+      );
+    }
+  };
+
+  const applySpotlightPill = (mode: SpotlightMode) => {
+    const live = buildShareState("");
+    if (!spotlightSavedRef.current || spotlightModeRef.current === "balanced") {
+      spotlightSavedRef.current = captureSpotlightSnapshot(live);
+    }
+    const saved = spotlightSavedRef.current;
+    const next = applySpotlightMode(live, mode, saved, callPhaseRef.current);
+    setSpotlightMode(mode);
+    spotlightModeRef.current = mode;
+    setVariation({ ...variationRef.current, ...next.variation });
+    variationRef.current = { ...variationRef.current, ...next.variation };
+    applyWilliamMix({ ...next, referenceHz: live.referenceHz }, SPOTLIGHT_PILLS.find((pill) => pill.id === mode)?.label ?? "Spotlight", true);
+    if (mode === "balanced") spotlightSavedRef.current = null;
+  };
+
+  const setBeatCore = () => {
+    setVariationCycleNow(0);
+    setVariation({ ...VARIATION_DEFAULT });
+    variationRef.current = { ...VARIATION_DEFAULT };
   };
 
   const variationRestartRef = useRef<string>(variationKey(VARIATION_DEFAULT));
@@ -4041,6 +4141,7 @@ export default function App({ sharedPayload }: { sharedPayload?: string | null }
         }
       }
       setLessonStepIdx(0);
+      cancelBiraFlowRef.current(false);
     },
     [stopSongAudio, linkSong2]
   );
@@ -5872,7 +5973,6 @@ export default function App({ sharedPayload }: { sharedPayload?: string | null }
     hoshoPatternRef.current = persisted.hoshoPattern;
     setHoshoPattern(persisted.hoshoPattern);
     setFocusMbira(persisted.focusMbira);
-    setVariationOpen(persisted.variationOpen);
     setWilliamLastAction(label);
     setWilliamCircle(circleSizeFromState(state));
     refreshMixIfPlaying();
@@ -5884,18 +5984,20 @@ export default function App({ sharedPayload }: { sharedPayload?: string | null }
     const live = buildShareState("");
     const result = applyControlledRandomStep(live, Math.random, williamMutationOptions());
     if (JSON.stringify(result.state.slots) === JSON.stringify(live.slots)) return;
-    applyWilliamMix({ ...lockLiveAnchor(result.state, live), referenceHz: live.referenceHz }, result.action.detail);
+    const next = applyWilliamRegisterIfNeeded(applyCoordinatedHighCap(lockLiveAnchor(result.state, live)), false);
+    applyWilliamMix({ ...next, referenceHz: live.referenceHz }, result.action.detail);
   };
 
   const applyWilliamTargeted = (id: OneButtonActionId) => {
     const live = buildShareState("");
     const result = applyTargetedMutation(live, id, Math.random, williamMutationOptions());
-    applyWilliamMix({ ...lockLiveAnchor(result.state, live), referenceHz: live.referenceHz }, result.action.detail);
+    const next = applyWilliamRegisterIfNeeded(applyCoordinatedHighCap(lockLiveAnchor(result.state, live)), false);
+    applyWilliamMix({ ...next, referenceHz: live.referenceHz }, result.action.detail);
   };
 
   const applyWilliamPreset = (id: WilliamPresetId) => {
     const live = buildShareState("");
-    const preset = rebaseMixOntoLiveAnchor(cloneWilliamPresetState(id), live);
+    const preset = applyWilliamRegisterIfNeeded(rebaseMixOntoLiveAnchor(cloneWilliamPresetState(id), live), true);
     applyWilliamMix({ ...preset, referenceHz: live.referenceHz }, WILLIAM_PRESETS.find((item) => item.id === id)?.title ?? "Preset");
   };
 
@@ -5976,9 +6078,7 @@ export default function App({ sharedPayload }: { sharedPayload?: string | null }
     );
   };
 
-  const applyWilliamReturnToCore = () => {
-    const live = buildShareState("");
-    const next = lockLiveAnchor(returnToCoreMix(live), live);
+  const settleWilliamCoreDials = (live: MixShareState) => {
     const size = coreCircleSize(live);
     setWilliamCircle(size);
     setWilliamVariation(1);
@@ -5987,14 +6087,208 @@ export default function App({ sharedPayload }: { sharedPayload?: string | null }
     williamDriftUndoRef.current = false;
     setWilliamGoLowHigh(0);
     williamGoLowHighRef.current = 0;
-    williamRegisterBaselineRef.current = registerOffsetsFromState(next);
     setWilliamVaryInstruments(false);
     williamVaryInstrumentsRef.current = false;
+    setVariation({ ...VARIATION_DEFAULT });
+    variationRef.current = { ...VARIATION_DEFAULT };
+    setVariationCycleNow(0);
+  };
+
+  const applyBiraMix = (state: MixShareState, label: string, recordUndo = false) => {
     applyWilliamMix(
-      { ...next, referenceHz: live.referenceHz, goLowHigh: 0, registerBaseline: undefined },
-      "Return to Core",
+      { ...applyCoordinatedHighCap(state), goLowHigh: state.goLowHigh ?? 0, variation: state.variation ?? VARIATION_DEFAULT },
+      label,
+      recordUndo
+    );
+    setNgomaOn(state.ngoma.on);
+    setNgomaVol(state.ngoma.volume);
+    ngomaRef.current = { ...state.ngoma };
+    setHoshoOn(state.hosho.on);
+    setHoshoVol(state.hosho.volume);
+    setDemoBpm(state.bpm);
+  };
+
+  const cancelBiraFlow = (restore: boolean) => {
+    biraControllerRef.current.cancel();
+    if (biraGlideRef.current !== null) {
+      window.clearInterval(biraGlideRef.current);
+      biraGlideRef.current = null;
+    }
+    const saved = biraSavedRef.current;
+    biraActiveRef.current = null;
+    biraSavedRef.current = null;
+    setBiraFlowLabel(null);
+    if (saved) {
+      setDemoBpm(saved.bpm);
+      if (restore) {
+        const live = buildShareStateRef.current("");
+        applyBiraMix(restoreVoiceSnapshot(live, saved), "Bira Flow cancelled", false);
+      }
+    }
+  };
+  cancelBiraFlowRef.current = cancelBiraFlow;
+
+  const applyWilliamReturnToCore = () => {
+    const savedFlow = biraSavedRef.current;
+    cancelBiraFlow(false);
+    const live = buildShareState("");
+    const saved = savedFlow ?? captureVoiceGains(live);
+    if (savedFlow) live.bpm = savedFlow.bpm;
+    const next = lockLiveAnchor(hardReturnToCoreState(live, saved), live);
+    settleWilliamCoreDials(live);
+    williamRegisterBaselineRef.current = registerOffsetsFromState(next);
+    applyWilliamMix(
+      { ...next, referenceHz: live.referenceHz, goLowHigh: 0, registerBaseline: undefined, variation: { ...VARIATION_DEFAULT } },
+      "Hard Return to Core",
       true
     );
+  };
+
+  const startBiraGlide = (targetBpm: number, token: number) => {
+    if (biraGlideRef.current !== null) window.clearInterval(biraGlideRef.current);
+    biraGlideRef.current = window.setInterval(() => {
+      if (!biraControllerRef.current.isCurrent(token)) {
+        if (biraGlideRef.current !== null) window.clearInterval(biraGlideRef.current);
+        biraGlideRef.current = null;
+        return;
+      }
+      setDemoBpm((current) => {
+        const next = glideBpmToward(current, targetBpm);
+        if (next === targetBpm && biraGlideRef.current !== null) {
+          window.clearInterval(biraGlideRef.current);
+          biraGlideRef.current = null;
+        }
+        return next;
+      });
+    }, 40);
+  };
+
+  const beginBiraFlow = () => {
+    cancelBiraFlow(true);
+    const live = buildShareState("");
+    const saved = captureVoiceGains(live);
+    biraSavedRef.current = saved;
+    biraSavedFlowRef.current = williamFlowRef.current;
+    biraActiveRef.current = "begin";
+    setBiraFlowLabel(BIRA_FLOW_LABEL.begin);
+    settleWilliamCoreDials(live);
+    const opening = beginBiraOpeningState(live, saved);
+    applyBiraMix({ ...opening, referenceHz: live.referenceHz }, "Begin Bira", false);
+    const schedule = beginBiraSchedule(live.bpm);
+    if (!demoPlayingRef.current) {
+      const st: LessonStage = lessonStage === "off" || lessonStage === "chords" ? "both" : lessonStage;
+      startSongWav(st, loudness, opening.slots[0].volume, 0, 0);
+      setLessonStage(st);
+      setDemoPlaying(true);
+    }
+    const token = biraControllerRef.current.start([
+      {
+        atMs: schedule.bringM2At,
+        run: () => {
+          const current = buildShareStateRef.current("");
+          applyBiraMix({ ...beginBiraBringM2(current, saved), referenceHz: current.referenceHz }, "Begin Bira · M2", false);
+        },
+      },
+      {
+        atMs: schedule.hoshoAt,
+        run: () => {
+          const current = buildShareStateRef.current("");
+          applyBiraMix({ ...beginBiraBringHosho(current, saved, live.bpm), referenceHz: current.referenceHz }, "Begin Bira · hosho", false);
+          startBiraGlide(live.bpm, token);
+        },
+      },
+      {
+        atMs: schedule.hoshoAt + schedule.glideMs,
+        run: () => {
+          setDemoBpm(live.bpm);
+          const lifted = liftedBiraFlow(biraSavedFlowRef.current, 1);
+          if (lifted > 0) {
+            setWilliamFlow(lifted);
+            williamFlowRef.current = lifted;
+          }
+          biraSavedRef.current = null;
+          biraActiveRef.current = null;
+          setBiraFlowLabel(null);
+        },
+      },
+    ]);
+  };
+
+  const gentlyFadeToCore = () => {
+    cancelBiraFlow(true);
+    const live = buildShareState("");
+    const saved = captureVoiceGains(live);
+    biraSavedRef.current = saved;
+    biraActiveRef.current = "fade";
+    setBiraFlowLabel(BIRA_FLOW_LABEL.fade);
+    applyWilliamMix({ ...live, referenceHz: live.referenceHz }, "Gently Fade", true);
+    const duration = fadeDurationMs(live.bpm);
+    const steps = 6;
+    const scheduled = Array.from({ length: steps }, (_, index) => ({
+      atMs: Math.round(((index + 1) / steps) * duration),
+      run: () => {
+        const current = buildShareStateRef.current("");
+        current.bpm = current.bpm;
+        const progress = (index + 1) / steps;
+        applyBiraMix({ ...fadeOuterVoices({ ...current, bpm: current.bpm }, saved, progress), referenceHz: current.referenceHz }, "Gently Fade", false);
+      },
+    }));
+    scheduled.push({
+      atMs: duration + 40,
+      run: () => {
+        const current = buildShareStateRef.current("");
+        const next = fadeToCoreComplete(current, saved);
+        settleWilliamCoreDials(current);
+        williamRegisterBaselineRef.current = registerOffsetsFromState(next);
+        applyBiraMix({ ...next, bpm: saved.bpm, referenceHz: current.referenceHz, goLowHigh: 0 }, "Gently Fade", false);
+        biraSavedRef.current = null;
+        biraActiveRef.current = null;
+        setBiraFlowLabel(null);
+      },
+    });
+    biraControllerRef.current.start(scheduled);
+  };
+
+  const finishBiraSong = () => {
+    cancelBiraFlow(true);
+    const live = buildShareState("");
+    const saved = captureVoiceGains(live);
+    biraSavedRef.current = saved;
+    biraActiveRef.current = "finish";
+    setBiraFlowLabel(BIRA_FLOW_LABEL.finish);
+    setWilliamFlow(0);
+    williamFlowRef.current = 0;
+    const duration = finishDurationMs(live.bpm);
+    const steps = 5;
+    const scheduled = Array.from({ length: steps }, (_, index) => ({
+      atMs: Math.round(((index + 1) / steps) * duration),
+      run: () => {
+        const current = buildShareStateRef.current("");
+        applyBiraMix({ ...finishSongDropOuter(current, saved, (index + 1) / steps), referenceHz: current.referenceHz }, "Finish Song", false);
+      },
+    }));
+    scheduled.push({
+      atMs: duration + Math.round(duration / 2),
+      run: () => {
+        const current = buildShareStateRef.current("");
+        applyBiraMix({ ...finishSongRingOut(current, saved, 1), referenceHz: current.referenceHz }, "Finish Song", false);
+      },
+    });
+    scheduled.push({
+      atMs: duration + duration,
+      run: () => {
+        const current = buildShareStateRef.current("");
+        const restored = finishSongRestoredState(current, saved);
+        biraSavedRef.current = null;
+        biraActiveRef.current = null;
+        applyBiraMix({ ...restored, referenceHz: current.referenceHz }, "Finish Song", false);
+        cancelBiraFlowRef.current(false);
+        stopSongAudio();
+        setDemoBpm(saved.bpm);
+        setBiraFlowLabel(null);
+      },
+    });
+    biraControllerRef.current.start(scheduled);
   };
 
   const applyWilliamVaryInstruments = (on: boolean) => {
@@ -6009,33 +6303,66 @@ export default function App({ sharedPayload }: { sharedPayload?: string | null }
   };
 
   useEffect(() => {
-    if (williamFlow <= 0) return;
-    const interval = goneWithThemIntervalMs(williamFlow, demoBpm);
+    if (williamFlow <= 0 || holdGroove) return;
+    const highLines = variation.highLines || spotlightMode === "high-lines" || (spotlightMode === "call-response" && callPhase === "response");
+    const interval = goneWithThemIntervalMs(williamFlow, demoBpm, {
+      highLines,
+      bassSpeak: spotlightMode === "bass-speak",
+    });
     if (interval <= 0) return;
     const id = window.setInterval(() => {
-      if (williamFlowRef.current <= 0) return;
-      const live = buildShareState("");
+      if (williamFlowRef.current <= 0 || holdGrooveRef.current) return;
+      const live = buildShareStateRef.current("");
+      const dwell = goneWithThemIntervalMs(williamFlowRef.current, demoBpm, {
+        highLines: live.variation.highLines,
+        bassSpeak: spotlightModeRef.current === "bass-speak",
+      });
       const result = applyGoneWithThemStep(
         live,
         williamVariationRef.current,
         williamCircleRef.current,
         Math.random,
-        williamMutationOptions(),
+        {
+          varyInstruments: williamVaryInstrumentsRef.current,
+          hold: holdGrooveRef.current,
+          highLines: live.variation.highLines,
+          bassSpeak: spotlightModeRef.current === "bass-speak",
+          msSinceVariationEnter: Date.now() - variationEnteredAtRef.current,
+          minDwellMs: dwell,
+        },
         williamFlowRef.current
       );
+      if (result.action.detail === "Holding") return;
       const recordUndo = !williamDriftUndoRef.current;
       williamDriftUndoRef.current = true;
-      if (result.variation !== williamVariationRef.current) setWilliamVariation(result.variation);
-      const drifted =
-        williamGoLowHighRef.current === 0
-          ? result.state
-          : applyGoLowHigh(result.state, williamGoLowHighRef.current, williamRegisterBaselineRef.current);
-      applyWilliamMix({ ...stampWilliamRegister(drifted), referenceHz: live.referenceHz }, result.action.detail, recordUndo);
+      if (result.variation !== williamVariationRef.current) {
+        setWilliamVariation(result.variation);
+        variationEnteredAtRef.current = Date.now();
+      }
+      const drifted = applyWilliamRegisterIfNeededRef.current(applyCoordinatedHighCap(result.state), false);
+      applyWilliamMixRef.current({ ...drifted, referenceHz: live.referenceHz }, result.action.detail, recordUndo);
     }, interval);
     return () => window.clearInterval(id);
-    // Drift reads live mix/BPM through refs and buildShareState at tick time.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [williamFlow, demoBpm]);
+  }, [williamFlow, demoBpm, holdGroove, variation.highLines, spotlightMode, callPhase]);
+
+  useEffect(() => {
+    if (spotlightMode !== "call-response" || holdGroove) return;
+    const id = window.setInterval(() => {
+      if (holdGrooveRef.current || spotlightModeRef.current !== "call-response") return;
+      const saved = spotlightSavedRef.current;
+      if (!saved) return;
+      const nextPhase = nextCallResponsePhase(callPhaseRef.current);
+      setCallPhase(nextPhase);
+      callPhaseRef.current = nextPhase;
+      const live = buildShareStateRef.current("");
+      applyWilliamMixRef.current(
+        { ...applySpotlightMode(live, "call-response", saved, nextPhase), referenceHz: live.referenceHz },
+        nextPhase === "call" ? "Call" : "Response",
+        false
+      );
+    }, callResponsePhaseMs(demoBpm));
+    return () => window.clearInterval(id);
+  }, [spotlightMode, holdGroove, demoBpm]);
 
   const applyClarity = (value: number) => {
     const next = clampClarity(value);
@@ -7384,6 +7711,9 @@ export default function App({ sharedPayload }: { sharedPayload?: string | null }
       })),
     ] as MixShareState["slots"],
   } satisfies MixShareState);
+  buildShareStateRef.current = buildShareState;
+  applyWilliamMixRef.current = applyWilliamMix;
+  applyWilliamRegisterIfNeededRef.current = applyWilliamRegisterIfNeeded;
 
   const renderShareMix = () => (
     <div ref={shareRootRef} style={{ position: "static", display: "inline-flex" }}>
@@ -8568,8 +8898,14 @@ export default function App({ sharedPayload }: { sharedPayload?: string | null }
         {appMode === "teacher" && (
           <DisclosureTriangle
             testId="mixing-station"
-            title="Mixing Station"
-            badge={`${goneWithThemBandLabel(williamFlow)} · ${williamCircle} mbira${williamCircle === 1 ? "" : "s"} · ${formatMixBpm(demoBpm)} BPM`}
+            title="Mixing Station & Variations"
+            badge={mixingStationDisclosureBadge(
+              goneWithThemBandLabel(williamFlow),
+              williamCircle,
+              formatMixBpm(demoBpm),
+              variation.highLines,
+              holdGroove
+            )}
             hint="Auto Mixer"
           >
           {/* 2-Mbira Interlocking Mixing Station: Mbira 1 (Kushaura) + Mbira 2 (Kutsinhira) + 6/8 Hosho */}
@@ -8636,43 +8972,107 @@ export default function App({ sharedPayload }: { sharedPayload?: string | null }
               >
                 <div style={{ display: "flex", flexWrap: "wrap", alignItems: "center", justifyContent: "space-between", gap: 8 }}>
                   <span style={{ fontSize: 12, fontWeight: 800, color: theme.text.primary }}>Auto Mixer · one harmonious move at a time</span>
-                  <div style={{ display: "inline-flex", flexWrap: "wrap", alignItems: "center", gap: 8 }}>
-                    <button
-                      type="button"
-                      data-testid="return-to-core"
-                      aria-label="Return to Core. Keeps the current song, tuning, root, and BPM."
-                      title="Keep the current song, tuning, root, and BPM. Restore M1/M2 core and silence M3–M13."
-                      onClick={applyWilliamReturnToCore}
-                      style={{
-                        fontSize: 12,
-                        fontWeight: 800,
-                        padding: "7px 12px",
-                        borderRadius: 999,
-                        cursor: "pointer",
-                        border: "1px solid #C4A574",
-                        background: "#6B4F2A",
-                        color: "#F6E8D4",
-                      }}
-                    >
-                      Return to Core
-                    </button>
-                    <button
-                      type="button"
-                      data-testid="one-button-at-a-time"
-                      onClick={applyWilliamRandomStep}
-                      style={{
-                        fontSize: 12,
-                        fontWeight: 800,
-                        padding: "7px 12px",
-                        borderRadius: 999,
-                        cursor: "pointer",
-                        border: "1px solid #F59E0B",
-                        background: "#B45309",
-                        color: "#FFFFFF",
-                      }}
-                    >
-                      One Button at a Time
-                    </button>
+                  <div data-testid="bira-flow" style={{ display: "flex", flexDirection: "column", alignItems: "flex-end", gap: 6 }}>
+                    <div style={{ display: "inline-flex", flexWrap: "wrap", alignItems: "center", justifyContent: "flex-end", gap: 6 }}>
+                      <button
+                        type="button"
+                        data-testid="begin-bira"
+                        aria-label="Begin Bira. Opens slowly on M1, then M2 and hosho, and climbs to the saved tempo."
+                        title="Open like a bira: M1 solo at a slow tempo, then M2, hosho, and a smooth climb to the saved BPM. Root stays locked."
+                        onClick={beginBiraFlow}
+                        style={{
+                          fontSize: 12,
+                          fontWeight: 800,
+                          padding: "7px 11px",
+                          borderRadius: 999,
+                          cursor: "pointer",
+                          border: "1px solid #8FA37A",
+                          background: "#3F5A3A",
+                          color: "#F3F0E4",
+                        }}
+                      >
+                        Begin Bira
+                      </button>
+                      <button
+                        type="button"
+                        data-testid="gently-fade"
+                        aria-label="Gently Fade to Core. Playback keeps going and the root stays locked."
+                        title="Fade M3–M13 back to the M1/M2 core, settle the Auto Mixer, and ease BPM back to the saved tempo."
+                        onClick={gentlyFadeToCore}
+                        style={{
+                          fontSize: 12,
+                          fontWeight: 800,
+                          padding: "7px 11px",
+                          borderRadius: 999,
+                          cursor: "pointer",
+                          border: "1px solid #C4A574",
+                          background: "#8A6232",
+                          color: "#F6E8D4",
+                        }}
+                      >
+                        Gently Fade
+                      </button>
+                      <button
+                        type="button"
+                        data-testid="hard-return-to-core"
+                        aria-label="Hard Return to Core. Keeps the current song, tuning, root, and BPM."
+                        title="Immediately restore M1/M2 core, cancel any Bira Flow transition, and keep song, tuning, root, and saved BPM."
+                        onClick={applyWilliamReturnToCore}
+                        style={{
+                          fontSize: 12,
+                          fontWeight: 800,
+                          padding: "7px 11px",
+                          borderRadius: 999,
+                          cursor: "pointer",
+                          border: "1px solid #C4A574",
+                          background: "#6B4F2A",
+                          color: "#F6E8D4",
+                        }}
+                      >
+                        Hard Return to Core
+                      </button>
+                      <button
+                        type="button"
+                        data-testid="finish-song"
+                        aria-label="Finish Song. Slows and fades the cycle, then restores saved tempo and gains."
+                        title="Peel back outer voices, ease the tempo down, let M1 ring out, then stop and restore saved BPM and gains."
+                        onClick={finishBiraSong}
+                        style={{
+                          fontSize: 12,
+                          fontWeight: 800,
+                          padding: "7px 11px",
+                          borderRadius: 999,
+                          cursor: "pointer",
+                          border: "1px solid #A3B18A",
+                          background: "#4F6344",
+                          color: "#F3F0E4",
+                        }}
+                      >
+                        Finish Song
+                      </button>
+                      <button
+                        type="button"
+                        data-testid="one-button-at-a-time"
+                        onClick={applyWilliamRandomStep}
+                        style={{
+                          fontSize: 12,
+                          fontWeight: 800,
+                          padding: "7px 12px",
+                          borderRadius: 999,
+                          cursor: "pointer",
+                          border: "1px solid #F59E0B",
+                          background: "#B45309",
+                          color: "#FFFFFF",
+                        }}
+                      >
+                        One Button at a Time
+                      </button>
+                    </div>
+                    {biraFlowLabel ? (
+                      <span data-testid="bira-flow-label" style={{ fontSize: 11, fontWeight: 700, color: theme.text.secondary }}>
+                        {biraFlowLabel}
+                      </span>
+                    ) : null}
                   </div>
                 </div>
                 <label
@@ -8782,69 +9182,218 @@ export default function App({ sharedPayload }: { sharedPayload?: string | null }
                     Last move · {williamLastAction}
                   </span>
                 ) : null}
-                <DisclosureTriangle
-                  testId="william-variations"
-                  title="William's Variations"
-                  badge={williamDisclosureBadge(williamLastAction, williamSnapshots.length)}
-                  hint="session vocabulary · personal study"
+                <div
+                  data-testid="combined-variations"
+                  style={{
+                    display: "flex",
+                    flexDirection: "column",
+                    gap: 8,
+                    paddingTop: 4,
+                    borderTop: `1px solid ${theme.border.subtle}`,
+                  }}
                 >
-                  <div style={{ display: "flex", flexDirection: "column", gap: 8 }}>
-                    <span style={{ fontSize: 11, color: theme.text.secondary }}>
-                      William&apos;s live Mixing Station session is the vocabulary for these one-step variations. Personal, non-commercial study use.
-                    </span>
-                    <div style={{ display: "flex", flexWrap: "wrap", gap: 6 }}>
-                      {TARGETED_ACTIONS.filter((action) => williamVaryInstruments || action.id !== "vary-instrument").map((action) => (
+                  <div style={{ display: "flex", flexWrap: "wrap", alignItems: "center", gap: 8 }}>
+                    <div data-testid="spotlight-focus" style={{ display: "inline-flex", flexWrap: "wrap", alignItems: "center", gap: 4 }}>
+                      {SPOTLIGHT_PILLS.map((pill) => {
+                        const active = spotlightMode === pill.id;
+                        return (
+                          <button
+                            key={pill.id}
+                            type="button"
+                            data-testid={pill.id === "high-lines" ? "high-lines" : `spotlight-${pill.id}`}
+                            aria-pressed={active}
+                            title={
+                              pill.id === "balanced"
+                                ? "Normal mix following the four knobs."
+                                : pill.id === "high-lines"
+                                  ? "Singing high-line emphasis, capped at 2–3 high voices when 6+ are active."
+                                  : pill.id === "bass-speak"
+                                    ? "Ease high shimmer back and let the bass foundation carry the room."
+                                    : "Alternate Call and Response across phrases. Hold freezes the current phase."
+                            }
+                            onClick={() => applySpotlightPill(pill.id)}
+                            style={{
+                              padding: "5px 9px",
+                              borderRadius: 999,
+                              border: `1px solid ${active ? "#C4A574" : theme.border.strong}`,
+                              background: active ? "#6B4F2A" : theme.bg.elevated,
+                              color: active ? "#F6E8D4" : theme.text.primary,
+                              fontSize: 11,
+                              fontWeight: 800,
+                              cursor: "pointer",
+                            }}
+                          >
+                            {pill.label}
+                          </button>
+                        );
+                      })}
+                    </div>
+                    <button
+                      type="button"
+                      data-testid="hold-groove"
+                      aria-pressed={holdGroove}
+                      aria-label={holdGroove ? "Hold Groove on. Tap to resume automatic hopping." : "Hold Groove. Pause automatic Gone With Them hopping."}
+                      title="Pause automatic Gone With Them hopping and Call & Response alternation. Playback and the root stay put."
+                      onClick={() => {
+                        setHoldGroove((on) => {
+                          holdGrooveRef.current = !on;
+                          return !on;
+                        });
+                      }}
+                      style={{
+                        minHeight: 36,
+                        padding: "6px 10px",
+                        borderRadius: 999,
+                        border: holdGroove ? "2px solid #8FA37A" : `1px solid ${theme.border.strong}`,
+                        background: holdGroove ? "#3F5A3A" : theme.bg.elevated,
+                        color: holdGroove ? "#F3F0E4" : theme.text.primary,
+                        fontSize: 12,
+                        fontWeight: 800,
+                        cursor: "pointer",
+                      }}
+                    >
+                      {holdGroove ? "Holding" : "Hold Groove"}
+                    </button>
+                    <div data-high-players="true" style={{ display: "flex", flexWrap: "wrap", alignItems: "center", gap: 6 }}>
+                      <span style={{ fontSize: 12, fontWeight: 700, color: theme.text.primary }}>High line players</span>
+                      {(() => {
+                        const order: HighLineSetting[] = ["auto", 1, 2, 3, 4];
+                        const cur: HighLineSetting = variation.highPlayers ?? "auto";
+                        const idx = Math.max(0, order.indexOf(cur));
+                        const set = (next: HighLineSetting) => setVariation((v) => ({ ...v, highPlayers: next }));
+                        const list = audibleMbiras();
+                        const plan = planRoles(list, cur, variation.bass > 0 || variation.style === "bass", variation.highLines);
+                        const shown = cur === "auto" ? "Auto" : String(cur);
+                        const eff = plan.capped ? shown + " (" + plan.high + " playing)" : shown;
+                        const btn = { width: 36, height: 36, borderRadius: 8, border: "1px solid " + theme.border.strong, background: theme.bg.elevated, color: theme.text.primary, fontSize: 18, fontWeight: 800, cursor: "pointer" } as const;
+                        return (
+                          <>
+                            <button type="button" aria-label="Fewer high line players" disabled={idx === 0} onClick={() => set(order[Math.max(0, idx - 1)])} style={{ ...btn, opacity: idx === 0 ? 0.45 : 1 }}>−</button>
+                            <span aria-live="polite" aria-label={"High line players: " + eff} style={{ minWidth: 72, textAlign: "center", fontSize: 12, fontWeight: 800, fontVariantNumeric: "tabular-nums", color: theme.text.primary }}>{eff}</span>
+                            <button type="button" aria-label="More high line players" disabled={idx === order.length - 1} onClick={() => set(order[Math.min(order.length - 1, idx + 1)])} style={{ ...btn, opacity: idx === order.length - 1 ? 0.45 : 1 }}>+</button>
+                          </>
+                        );
+                      })()}
+                    </div>
+                    <button
+                      type="button"
+                      data-testid="set-beat-core"
+                      onClick={setBeatCore}
+                      title="Restore the song's written 48-pulse set beat. Tempo stays on the BPM controls."
+                      style={{
+                        minHeight: 36,
+                        padding: "6px 10px",
+                        borderRadius: 8,
+                        border: `1px solid ${theme.border.strong}`,
+                        background: theme.bg.elevated,
+                        color: theme.text.primary,
+                        fontSize: 12,
+                        fontWeight: 700,
+                        cursor: "pointer",
+                      }}
+                    >
+                      Set Beat · Core
+                    </button>
+                  </div>
+                  <span style={{ fontSize: 11, color: theme.text.secondary }}>
+                    {(() => {
+                      const labels = variationIsNeutral(variation)
+                        ? ["Core (Standard)"]
+                        : variationPlan(variation).map((p) => p.label);
+                      const c = demoPlaying ? ((variationCycleNow % labels.length) + labels.length) % labels.length : 0;
+                      return `Set beat stays on ${SONG_LIST.find((x) => x.id === songId)?.label ?? "the song"} · Cycle ${c + 1} · ${labels[c]}`;
+                    })()}
+                  </span>
+                  <div style={{ display: "flex", flexWrap: "wrap", gap: 6 }}>
+                    {VARIATION_STYLE_OPTIONS.map((o) => {
+                      const active = variation.style === o.value;
+                      return (
                         <button
-                          key={action.id}
+                          key={o.value}
                           type="button"
-                          data-testid={`william-action-${action.id}`}
-                          onClick={() => applyWilliamTargeted(action.id)}
-                          title={action.detail}
+                          onClick={() => {
+                            setVariationCycleNow(0);
+                            setVariation((v) => ({ ...v, style: o.value }));
+                          }}
                           style={{
-                            fontSize: 11,
+                            padding: "5px 10px",
+                            borderRadius: 999,
+                            border: `1px solid ${active ? "#0891B2" : theme.border.strong}`,
+                            background: active ? "#0891B2" : theme.bg.elevated,
+                            color: active ? "#FFFFFF" : theme.text.primary,
+                            fontSize: 12,
                             fontWeight: 700,
-                            padding: "5px 8px",
-                            borderRadius: 8,
                             cursor: "pointer",
-                            border: `1px solid ${theme.border.strong}`,
-                            background: theme.bg.elevated,
-                            color: theme.text.primary,
                           }}
                         >
-                          {action.label}
+                          {o.label}
                         </button>
-                      ))}
-                    </div>
-                    <div style={{ display: "flex", flexWrap: "wrap", gap: 6 }}>
-                      {WILLIAM_PRESETS.map((preset) => (
-                        <button
-                          key={preset.id}
-                          type="button"
-                          data-testid={`william-preset-${preset.id}`}
-                          onClick={() => applyWilliamPreset(preset.id)}
-                          title={preset.summary}
-                          style={{
-                            fontSize: 11,
-                            fontWeight: 700,
-                            padding: "5px 8px",
-                            borderRadius: 8,
-                            cursor: "pointer",
-                            border: `1px solid ${theme.border.subtle}`,
-                            background: "transparent",
-                            color: theme.text.secondary,
+                      );
+                    })}
+                  </div>
+                  <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(150px, 1fr))", gap: 8 }}>
+                    {(
+                      [
+                        { key: "bass", label: "Bass variation", value: variation.bass },
+                        { key: "high", label: "High-line variation", value: variation.high },
+                        { key: "density", label: "Interlock density", value: variation.density },
+                      ] as Array<{ key: "bass" | "high" | "density"; label: string; value: number }>
+                    ).map((sl) => (
+                      <label key={sl.key} style={{ display: "flex", flexDirection: "column", gap: 2, fontSize: 12, fontWeight: 700, color: theme.text.primary }}>
+                        <span style={{ display: "flex", justifyContent: "space-between" }}>
+                          <span>{sl.label}</span>
+                          <span>{sl.value}%</span>
+                        </span>
+                        <PercentSlider
+                          min={0}
+                          max={100}
+                          step={5}
+                          value={sl.value}
+                          aria-label={sl.label}
+                          onChange={(val) => {
+                            setVariation((v) => ({ ...v, [sl.key]: val }));
                           }}
-                        >
-                          {preset.capturedAt} · {preset.title}
-                        </button>
-                      ))}
-                    </div>
-                    <div style={{ display: "flex", flexWrap: "wrap", gap: 6 }}>
-                      <button
-                        type="button"
-                        onClick={() => {
-                          const live = buildShareState("");
-                          setWilliamSnapshots(saveWilliamSnapshot(williamLastAction || "Live snapshot", live));
+                          accentColor="#0891B2"
+                          height={88}
+                        />
+                      </label>
+                    ))}
+                  </div>
+                  <div style={{ display: "flex", flexWrap: "wrap", alignItems: "center", gap: 10 }}>
+                    <Toggle
+                      label="Cycle evolution (vary each pass)"
+                      value={variation.evolve}
+                      onChange={(val: boolean) => {
+                        setVariationCycleNow(0);
+                        setVariation((v) => ({ ...v, evolve: val }));
+                      }}
+                    />
+                    <label style={{ display: "inline-flex", alignItems: "center", gap: 6, fontSize: 12, fontWeight: 700, color: theme.text.primary }}>
+                      Change every
+                      <select
+                        value={String(variation.every)}
+                        aria-label="Cycles per variation"
+                        onChange={(e: { target: { value: string } }) => {
+                          const n = Number(e.target.value);
+                          setVariationCycleNow(0);
+                          setVariation((v) => ({ ...v, every: n === 1 ? 1 : n === 4 ? 4 : 2 }));
                         }}
+                        style={{ padding: "4px 6px", borderRadius: 6, border: `1px solid ${theme.border.strong}`, background: theme.bg.elevated, color: theme.text.primary }}
+                      >
+                        <option value="1">1 cycle</option>
+                        <option value="2">2 cycles</option>
+                        <option value="4">4 cycles</option>
+                      </select>
+                    </label>
+                  </div>
+                  <div style={{ display: "flex", flexWrap: "wrap", gap: 6 }}>
+                    {TARGETED_ACTIONS.filter((action) => williamVaryInstruments || action.id !== "vary-instrument").map((action) => (
+                      <button
+                        key={action.id}
+                        type="button"
+                        data-testid={`william-action-${action.id}`}
+                        onClick={() => applyWilliamTargeted(action.id)}
+                        title={action.detail}
                         style={{
                           fontSize: 11,
                           fontWeight: 700,
@@ -8856,53 +9405,97 @@ export default function App({ sharedPayload }: { sharedPayload?: string | null }
                           color: theme.text.primary,
                         }}
                       >
-                        Save live snapshot
+                        {action.label}
                       </button>
-                      {williamSnapshots.map((snap) => (
-                        <span key={snap.id} style={{ display: "inline-flex", gap: 4 }}>
-                          <button
-                            type="button"
-                            onClick={() => {
-                              const live = buildShareState("");
-                              applyWilliamMix({ ...rebaseMixOntoLiveAnchor(snapshotState(snap), live), referenceHz: live.referenceHz }, snap.title);
-                            }}
-                            style={{
-                              fontSize: 11,
-                              padding: "5px 8px",
-                              borderRadius: 8,
-                              cursor: "pointer",
-                              border: `1px solid ${theme.border.subtle}`,
-                              background: theme.bg.elevated,
-                              color: theme.text.primary,
-                            }}
-                          >
-                            {snap.title}
-                          </button>
-                          <button
-                            type="button"
-                            aria-label={`Delete ${snap.title}`}
-                            onClick={() => setWilliamSnapshots(deleteWilliamSnapshot(snap.id))}
-                            style={{
-                              fontSize: 11,
-                              padding: "5px 7px",
-                              borderRadius: 8,
-                              cursor: "pointer",
-                              border: `1px solid ${theme.border.subtle}`,
-                              background: "transparent",
-                              color: theme.text.secondary,
-                            }}
-                          >
-                            ×
-                          </button>
-                        </span>
-                      ))}
-                    </div>
+                    ))}
                   </div>
-                </DisclosureTriangle>
+                  <div style={{ display: "flex", flexWrap: "wrap", gap: 6 }}>
+                    {WILLIAM_PRESETS.map((preset) => (
+                      <button
+                        key={preset.id}
+                        type="button"
+                        data-testid={`william-preset-${preset.id}`}
+                        onClick={() => applyWilliamPreset(preset.id)}
+                        title={preset.summary}
+                        style={{
+                          fontSize: 11,
+                          fontWeight: 700,
+                          padding: "5px 8px",
+                          borderRadius: 8,
+                          cursor: "pointer",
+                          border: `1px solid ${theme.border.subtle}`,
+                          background: "transparent",
+                          color: theme.text.secondary,
+                        }}
+                      >
+                        {preset.capturedAt} · {preset.title}
+                      </button>
+                    ))}
+                  </div>
+                  <div style={{ display: "flex", flexWrap: "wrap", gap: 6 }}>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        const live = buildShareState("");
+                        setWilliamSnapshots(saveWilliamSnapshot(williamLastAction || "Live snapshot", live));
+                      }}
+                      style={{
+                        fontSize: 11,
+                        fontWeight: 700,
+                        padding: "5px 8px",
+                        borderRadius: 8,
+                        cursor: "pointer",
+                        border: `1px solid ${theme.border.strong}`,
+                        background: theme.bg.elevated,
+                        color: theme.text.primary,
+                      }}
+                    >
+                      Save live snapshot
+                    </button>
+                    {williamSnapshots.map((snap) => (
+                      <span key={snap.id} style={{ display: "inline-flex", gap: 4 }}>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            const live = buildShareState("");
+                            applyWilliamMix({ ...rebaseMixOntoLiveAnchor(snapshotState(snap), live), referenceHz: live.referenceHz }, snap.title);
+                          }}
+                          style={{
+                            fontSize: 11,
+                            padding: "5px 8px",
+                            borderRadius: 8,
+                            cursor: "pointer",
+                            border: `1px solid ${theme.border.subtle}`,
+                            background: theme.bg.elevated,
+                            color: theme.text.primary,
+                          }}
+                        >
+                          {snap.title}
+                        </button>
+                        <button
+                          type="button"
+                          aria-label={`Delete ${snap.title}`}
+                          onClick={() => setWilliamSnapshots(deleteWilliamSnapshot(snap.id))}
+                          style={{
+                            fontSize: 11,
+                            padding: "5px 7px",
+                            borderRadius: 8,
+                            cursor: "pointer",
+                            border: `1px solid ${theme.border.subtle}`,
+                            background: "transparent",
+                            color: theme.text.secondary,
+                          }}
+                        >
+                          ×
+                        </button>
+                      </span>
+                    ))}
+                  </div>
+                </div>
               </div>
               <div style={{ display: "flex", flexDirection: "column", gap: 4 }}>
                 <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", fontSize: 12, fontWeight: 700, gap: 6 }}>
-                  <span style={{ color: "#F59E0B" }}>M1 · Kushaura</span>{roleLabels()[1] && <span data-role-label="1" style={{ marginLeft: 6, fontSize: 9, fontWeight: 800, padding: "1px 5px", borderRadius: 6, border: "1px solid " + theme.border.subtle, color: theme.text.secondary }}>{roleLabels()[1]}</span>}
+                  <span style={{ color: "#F59E0B" }}>M1 · Kushaura</span>{roleLabels()[1] && <span data-role-label="1" style={{ marginLeft: 6, fontSize: 9, fontWeight: 800, padding: "1px 5px", borderRadius: 6, border: "1px solid " + theme.border.subtle, color: theme.text.secondary, whiteSpace: "nowrap" }}>{roleLabels()[1]}</span>}
                   <div style={{ display: "flex", alignItems: "center", gap: 6 }}>
                     <span style={{ fontSize: 11, color: theme.text.secondary, minWidth: 32, textAlign: "right" }}>
                       {kushauraVol > 0 ? `${kushauraVol}%` : "Off"}
@@ -9019,7 +9612,7 @@ export default function App({ sharedPayload }: { sharedPayload?: string | null }
 
               <div style={{ display: "flex", flexDirection: "column", gap: 4 }}>
                 <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", fontSize: 12, fontWeight: 700, gap: 6 }}>
-                  <span style={{ color: "#A855F7" }}>M2 · Kutsinhira</span>{roleLabels()[2] && <span data-role-label="2" style={{ marginLeft: 6, fontSize: 9, fontWeight: 800, padding: "1px 5px", borderRadius: 6, border: "1px solid " + theme.border.subtle, color: theme.text.secondary }}>{roleLabels()[2]}</span>}
+                  <span style={{ color: "#A855F7" }}>M2 · Kutsinhira</span>{roleLabels()[2] && <span data-role-label="2" style={{ marginLeft: 6, fontSize: 9, fontWeight: 800, padding: "1px 5px", borderRadius: 6, border: "1px solid " + theme.border.subtle, color: theme.text.secondary, whiteSpace: "nowrap" }}>{roleLabels()[2]}</span>}
                   <div style={{ display: "flex", alignItems: "center", gap: 6 }}>
                     <span style={{ fontSize: 11, color: theme.text.secondary, minWidth: 32, textAlign: "right" }}>
                       {kutsinhiraVol > 0 ? `${kutsinhiraVol}%` : "Off"}
@@ -9204,7 +9797,7 @@ export default function App({ sharedPayload }: { sharedPayload?: string | null }
               {m3Added && (
               <div style={{ display: "flex", flexDirection: "column", gap: 4 }}>
                 <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", fontSize: 12, fontWeight: 700, gap: 6 }}>
-                  <span style={{ color: "#0EA5E9" }}>M3 · Duriro (Mid)</span>{roleLabels()[3] && <span data-role-label="3" style={{ marginLeft: 6, fontSize: 9, fontWeight: 800, padding: "1px 5px", borderRadius: 6, border: "1px solid " + theme.border.subtle, color: theme.text.secondary }}>{roleLabels()[3]}</span>}
+                  <span style={{ color: "#0EA5E9" }}>M3 · Duriro (Mid)</span>{roleLabels()[3] && <span data-role-label="3" style={{ marginLeft: 6, fontSize: 9, fontWeight: 800, padding: "1px 5px", borderRadius: 6, border: "1px solid " + theme.border.subtle, color: theme.text.secondary, whiteSpace: "nowrap" }}>{roleLabels()[3]}</span>}
                   <div style={{ display: "flex", alignItems: "center", gap: 6 }}>
                     <span style={{ fontSize: 11, color: theme.text.secondary, minWidth: 32, textAlign: "right" }}>
                       {m3Vol > 0 ? `${m3Vol}%` : "Off"}
@@ -9451,7 +10044,7 @@ export default function App({ sharedPayload }: { sharedPayload?: string | null }
               {m4Added && (
               <div style={{ display: "flex", flexDirection: "column", gap: 4 }}>
                 <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", fontSize: 12, fontWeight: 700, gap: 6 }}>
-                  <span style={{ color: "#F43F5E" }}>M4 · Dongonda (Bass)</span>{roleLabels()[4] && <span data-role-label="4" style={{ marginLeft: 6, fontSize: 9, fontWeight: 800, padding: "1px 5px", borderRadius: 6, border: "1px solid " + theme.border.subtle, color: theme.text.secondary }}>{roleLabels()[4]}</span>}
+                  <span style={{ color: "#F43F5E" }}>M4 · Dongonda (Bass)</span>{roleLabels()[4] && <span data-role-label="4" style={{ marginLeft: 6, fontSize: 9, fontWeight: 800, padding: "1px 5px", borderRadius: 6, border: "1px solid " + theme.border.subtle, color: theme.text.secondary, whiteSpace: "nowrap" }}>{roleLabels()[4]}</span>}
                   <div style={{ display: "flex", alignItems: "center", gap: 6 }}>
                     <span style={{ fontSize: 11, color: theme.text.secondary, minWidth: 32, textAlign: "right" }}>
                       {m4Vol > 0 ? `${m4Vol}%` : "Off"}
@@ -9703,7 +10296,7 @@ export default function App({ sharedPayload }: { sharedPayload?: string | null }
                 return (
                   <div key={`mix-${n}`} style={{ display: "flex", flexDirection: "column", gap: 4 }}>
                     <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", fontSize: 12, fontWeight: 700, gap: 6 }}>
-                      <span style={{ color: col }}>M{n} · {PART_SHORT[c.part]}</span>{roleLabels()[n] && <span data-role-label={n} style={{ marginLeft: 6, fontSize: 9, fontWeight: 800, padding: "1px 5px", borderRadius: 6, border: "1px solid " + theme.border.subtle, color: theme.text.secondary }}>{roleLabels()[n]}</span>}
+                      <span style={{ color: col }}>M{n} · {PART_SHORT[c.part]}</span>{roleLabels()[n] && <span data-role-label={n} style={{ marginLeft: 6, fontSize: 9, fontWeight: 800, padding: "1px 5px", borderRadius: 6, border: "1px solid " + theme.border.subtle, color: theme.text.secondary, whiteSpace: "nowrap" }}>{roleLabels()[n]}</span>}
                       <div style={{ display: "flex", alignItems: "center", gap: 6 }}>
                         <span style={{ fontSize: 11, color: theme.text.secondary, minWidth: 32, textAlign: "right" }}>
                           {c.vol > 0 ? `${c.vol}%` : "Off"}
@@ -10347,212 +10940,6 @@ export default function App({ sharedPayload }: { sharedPayload?: string | null }
                 </div>
               </div>
               </DisclosureTriangle>
-              {/* Variations tab: flavors of the selected song, locked to its 48-pulse chord core */}
-              <div
-                role="tabpanel"
-                aria-label="Variations"
-                style={{
-                  gridColumn: "1 / -1",
-                  display: "flex",
-                  flexWrap: "wrap",
-                  alignItems: "flex-start",
-                  gap: 8,
-                }}
-              >
-                <DisclosureTriangle
-                  testId="variations"
-                  title="Variations"
-                  badge={
-                    variationIsNeutral(variation)
-                      ? "Core"
-                      : variation.highLines
-                        ? "High Lines"
-                        : VARIATION_STYLE_OPTIONS.find((o) => o.value === variation.style)?.label ?? ""
-                  }
-                  activeDot={!variationIsNeutral(variation) || variation.highLines}
-                  open={variationOpen}
-                  onOpenChange={setVariationOpen}
-                  style={{ flex: "1 1 240px" }}
-                >
-                  <div style={{ display: "flex", flexDirection: "column", gap: 8 }}>
-                  <span
-                    style={{
-                      fontSize: 12,
-                      fontWeight: 700,
-                      color: theme.text.secondary,
-                      maxWidth: "100%",
-                      whiteSpace: "nowrap",
-                      overflow: "hidden",
-                      textOverflow: "ellipsis",
-                      fontVariantNumeric: "tabular-nums",
-                    }}
-                  >
-                    {(() => {
-                      const labels = variationIsNeutral(variation)
-                        ? ["Core (Standard)"]
-                        : variationPlan(variation).map((p) => p.label);
-                      const c = demoPlaying ? ((variationCycleNow % labels.length) + labels.length) % labels.length : 0;
-                      const extra: string[] = [];
-                      if (variation.bass > 0) extra.push("Bass " + variation.bass + "%");
-                      if (variation.high > 0) extra.push("High-Line " + variation.high + "%");
-                      if (variation.density !== 50) extra.push("Density " + variation.density + "%");
-                      return "Cycle " + (c + 1) + " · " + labels[c] + (extra.length > 0 ? " + " + extra.join(" + ") : "");
-                    })()}
-                  </span>
-                    <div style={{ fontSize: 11, color: theme.text.secondary }}>
-                      Every variation stays on {SONG_LIST.find((x) => x.id === songId)?.label ?? "the song"}&apos;s 48-pulse chord core: substitutions only use notes the song plays on the same pulse or tones of the chord sounding there. High Lines latches the song&apos;s upper-register / singing line across the active boards.
-                    </div>
-                    <div style={{ display: "flex", flexWrap: "wrap", gap: 6 }}>
-                      {VARIATION_STYLE_OPTIONS.map((o) => {
-                        const active = variation.style === o.value;
-                        return (
-                          <button
-                            key={o.value}
-                            type="button"
-                            onClick={() => {
-                              setVariationCycleNow(0);
-                              setVariation((v) => ({ ...v, style: o.value }));
-                            }}
-                            style={{
-                              padding: "5px 10px",
-                              borderRadius: 999,
-                              border: `1px solid ${active ? "#0891B2" : theme.border.strong}`,
-                              background: active ? "#0891B2" : theme.bg.elevated,
-                              color: active ? "#FFFFFF" : theme.text.primary,
-                              fontSize: 12,
-                              fontWeight: 700,
-                              cursor: "pointer",
-                            }}
-                          >
-                            {o.label}
-                          </button>
-                        );
-                      })}
-                    </div>
-                    <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(170px, 1fr))", gap: 8 }}>
-                      {(
-                        [
-                          { key: "bass", label: "Bass variation", value: variation.bass },
-                          { key: "high", label: "High-line variation", value: variation.high },
-                          { key: "density", label: "Interlock density", value: variation.density },
-                        ] as Array<{ key: "bass" | "high" | "density"; label: string; value: number }>
-                      ).map((sl) => (
-                        <label key={sl.key} style={{ display: "flex", flexDirection: "column", gap: 2, fontSize: 12, fontWeight: 700, color: theme.text.primary }}>
-                          <span style={{ display: "flex", justifyContent: "space-between" }}>
-                            <span>{sl.label}</span>
-                            <span>{sl.value}%{sl.key === "density" ? (sl.value === 50 ? " (as written)" : sl.value < 50 ? " (sparser)" : " (denser)") : ""}</span>
-                          </span>
-                          <PercentSlider
-                            min={0}
-                            max={100}
-                            step={5}
-                            value={sl.value}
-                            aria-label={sl.label}
-                            onChange={(val) => {
-                              setVariation((v) => ({ ...v, [sl.key]: val }));
-                            }}
-                            accentColor="#0891B2"
-                            height={96}
-                          />
-                        </label>
-                      ))}
-                    </div>
-                    <div data-high-players="true" style={{ display: "flex", flexWrap: "wrap", alignItems: "center", gap: 8, minHeight: 44 }}>
-                      <span style={{ fontSize: 12, fontWeight: 700, color: theme.text.primary }}>High line players</span>
-                      {(() => {
-                        const order: HighLineSetting[] = ["auto", 1, 2, 3, 4];
-                        const cur: HighLineSetting = variation.highPlayers ?? "auto";
-                        const idx = Math.max(0, order.indexOf(cur));
-                        const set = (next: HighLineSetting) => setVariation((v) => ({ ...v, highPlayers: next }));
-                        const list = audibleMbiras();
-                        const plan = planRoles(list, cur, variation.bass > 0 || variation.style === "bass", variation.highLines);
-                        const shown = cur === "auto" ? "Auto" : String(cur);
-                        const eff = plan.capped ? shown + " (" + plan.high + " playing)" : shown;
-                        const btn = { width: 44, height: 44, borderRadius: 8, border: "1px solid " + theme.border.strong, background: theme.bg.elevated, color: theme.text.primary, fontSize: 20, fontWeight: 800, cursor: "pointer" } as const;
-                        return (
-                          <>
-                            <button type="button" aria-label="Fewer high line players" disabled={idx === 0} onClick={() => set(order[Math.max(0, idx - 1)])} style={{ ...btn, opacity: idx === 0 ? 0.45 : 1 }}>−</button>
-                            <span aria-live="polite" aria-label={"High line players: " + eff} style={{ minWidth: 92, textAlign: "center", fontSize: 13, fontWeight: 800, fontVariantNumeric: "tabular-nums", color: theme.text.primary }}>{eff}</span>
-                            <button type="button" aria-label="More high line players" disabled={idx === order.length - 1} onClick={() => set(order[Math.min(order.length - 1, idx + 1)])} style={{ ...btn, opacity: idx === order.length - 1 ? 0.45 : 1 }}>+</button>
-                          </>
-                        );
-                      })()}
-                    </div>
-                    <div style={{ display: "flex", flexWrap: "wrap", alignItems: "center", gap: 10 }}>
-                      <Toggle
-                        label="Cycle evolution (vary each pass)"
-                        value={variation.evolve}
-                        onChange={(val: boolean) => {
-                          setVariationCycleNow(0);
-                          setVariation((v) => ({ ...v, evolve: val }));
-                        }}
-                      />
-                      <label style={{ display: "inline-flex", alignItems: "center", gap: 6, fontSize: 12, fontWeight: 700, color: theme.text.primary }}>
-                        Change every
-                        <select
-                          value={String(variation.every)}
-                          aria-label="Cycles per variation"
-                          onChange={(e: { target: { value: string } }) => {
-                            const n = Number(e.target.value);
-                            setVariationCycleNow(0);
-                            setVariation((v) => ({ ...v, every: n === 1 ? 1 : n === 4 ? 4 : 2 }));
-                          }}
-                          style={{ padding: "4px 6px", borderRadius: 6, border: `1px solid ${theme.border.strong}`, background: theme.bg.elevated, color: theme.text.primary }}
-                        >
-                          <option value="1">1 cycle</option>
-                          <option value="2">2 cycles</option>
-                          <option value="4">4 cycles</option>
-                        </select>
-                      </label>
-                      <button
-                        type="button"
-                        onClick={() => {
-                          setVariationCycleNow(0);
-                          setVariation(VARIATION_DEFAULT);
-                        }}
-                        style={{
-                          padding: "5px 10px",
-                          borderRadius: 8,
-                          border: `1px solid ${theme.border.strong}`,
-                          background: theme.bg.elevated,
-                          color: theme.text.primary,
-                          fontSize: 12,
-                          fontWeight: 700,
-                          cursor: "pointer",
-                        }}
-                      >
-                        Back to Core
-                      </button>
-                    </div>
-                  </div>
-                </DisclosureTriangle>
-                  <button
-                    type="button"
-                    onClick={toggleHighLines}
-                    aria-pressed={variation.highLines}
-                    aria-label={variation.highLines ? "High Lines on. Tap to turn High Lines off" : "Activate High Lines"}
-                    style={{
-                      flex: "0 0 160px",
-                      width: 160,
-                      minHeight: 44,
-                      minWidth: 160,
-                      maxWidth: 160,
-                      padding: "10px 16px",
-                      boxSizing: "border-box",
-                      borderRadius: 10,
-                      border: variation.highLines ? "2px solid #F59E0B" : `1px solid ${theme.border.strong}`,
-                      background: variation.highLines ? "#B45309" : theme.bg.elevated,
-                      color: variation.highLines ? "#FFFFFF" : theme.text.primary,
-                      fontSize: 15,
-                      fontWeight: 800,
-                      letterSpacing: "0.01em",
-                      cursor: "pointer",
-                      boxShadow: variation.highLines ? "0 2px 8px rgba(180, 83, 9, 0.35)" : "none",
-                    }}
-                  >
-                    High Lines
-                  </button>
-              </div>
               {/* Tuning Mix: per-tuning counts on M1–M13, with pairing presets tucked underneath */}
               <DisclosureTriangle
                 testId="cross-tuning"
@@ -11279,18 +11666,6 @@ export default function App({ sharedPayload }: { sharedPayload?: string | null }
                 >
                   {hoshoBuzzOn ? "Shaker Buzz: On" : "Shaker Buzz: Off"}
                 </button>
-                <BpmControls
-                  bpm={demoBpm}
-                  onChange={setDemoBpm}
-                  compact
-                  testId="bpm-mixer-station"
-                  theme={{
-                    text: theme.text.primary,
-                    muted: theme.text.secondary,
-                    surface: theme.bg.subtle,
-                    border: theme.border.strong,
-                  }}
-                />
               </div>
               {SONG_STUDY_NOTES[songId] && (
                 <DisclosureTriangle
