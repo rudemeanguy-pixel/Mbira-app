@@ -120,6 +120,8 @@ These recordings come from the **Versilian Community Sample Library (VCSL)**, in
 
 The optional guitar accompaniment (Karigamombe only, off by default) uses FreePats **Electric Guitar FSBS (clean)** and **Spanish classical guitar** samples, released as **CC0**. See `public/samples/guitar/CREDITS.txt`. The guitar parts are original parts written in the style of Thomas Mapfumo and Oliver Mtukudzi, not transcriptions. Guitar samples load only when a guitar is switched on. On every other song the guitar controls stay locked and muted, with the status **Locked · Karigamombe only**.
 
+The optional ngoma layer is **synthesized ngoma (no CC0 Zimbabwean ngoma recording available yet)**. It is off by default. The low voice sits near 95 Hz, the mid open tone near 170 Hz, and the soft muted/slap near 320–420 Hz; those ranges are design choices, not measured drum tunings. No conga, bongo, djembe, darbuka, or other non-Zimbabwean drum sample is used. The only v1 pattern is **Soft pulse (placeholder — not a transcription)**. It is a quiet guide pulse under hosho, not a master-drummer transcription, and it is not *mhande*, *dinhe*, *dandanda*, or *jiti* dance-drumming.
+
 ## Credits, Provenance & Sources
 
 Special thanks to all the musicians who provided source material, the people of Zimbabwe, Mbira dzeNharira, Andy Fowler and Mbira Magic ([mbira.online](https://mbira.online/)) for compiling and sharing so much source material, Sympathetic Resonances ([sympathetic-resonances.org](https://sympathetic-resonances.org/)) for the inspiration of a digital mbira, and the ancestors who made this music.
@@ -163,6 +165,14 @@ Algorithmic chord-progression patterns (18): `bangiza`, `nyamaropa`, `karigamomb
 - Resonator buzz and pure synth mbira voices: synthesized in Web Audio.
 - Guitars (Karigamombe electric and Tuku-style acoustic): **FreePats (CC0)** ([freepats.zenvoid.org](https://freepats.zenvoid.org/)), packs *Electric Guitar FSBS (clean)* and *Spanish classical guitar*. Original Chimurenga electric / Tuku-style acoustic patterns written for Karigamombe.
 - Hosho: synthesized in Web Audio (no recording).
+- Ngoma: synthesized ngoma (no CC0 Zimbabwean ngoma recording available yet). Frequency ranges (~95 Hz, ~170 Hz, 320–420 Hz) are design choices, not measured drum tunings. No non-Zimbabwean drum samples are substituted.
+
+### Ngoma context & study lead
+
+- **MBIRA (Erica Azim)**, [*Shona Mbira Music*](https://mbira.org/what-is-mbira/mbira-music/shona-mbira-music/): “In some areas, a drum played softly may also be included.”
+- **Othnell “Mangoma” Moyo**, [*Types of Ngoma in Zimbabwe Part 1*](https://ngomamusicanddance.art.blog/2020/06/02/type-of-ngoma-in-zimbabwe/) (2 Jun 2020): two differently pitched bira drums and a *kutsinhira* relationship. The default Low + high response voice is inspired by that description, not transcribed from it.
+- **Vimbai Chamisa** (2017), *African Music* 10(3), pp. 45–61, DOI [10.21504/amj.v10i3.2195](https://doi.org/10.21504/amj.v10i3.2195): dance-drumming genres such as *mhande*, *dinhe*, and *dandanda* are distinct from mbira dzavadzimu accompaniment and are not shipped here.
+- **Tirikoti Family**, “Hosho + Ngoma Skills” via Andy Fowler / Mbira Magic — [mbira.online lesson](https://www.mbira.online/archive/tirikoti-family-hosho-and-ngoma-lessons): study lead, not yet transcribed. The YouTube description writes “ngoni” while `mbira.online` writes “ngoma”.
 
 ## Research notes
 
