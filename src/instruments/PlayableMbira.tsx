@@ -1961,9 +1961,9 @@ interface ExtraLoopTrack {
 }
 
 const REGISTER_OPTIONS: Array<{ value: number; label: string }> = [
-  { value: -1, label: "Reg: −1 oct" },
-  { value: 0, label: "Reg: Standard" },
   { value: 1, label: "Reg: +1 oct" },
+  { value: 0, label: "Reg: Standard" },
+  { value: -1, label: "Reg: −1 oct" },
 ];
 
 // Pre-render the complete multi-mbira song (Kushaura + Kutsinhira + optional Duriro/Dongonda + 6/8 Hosho) into ONE 22050 Hz mono PCM WAV
