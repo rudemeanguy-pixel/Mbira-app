@@ -72,7 +72,7 @@ check("classic hosho stays compact in the summary", hoshoPatternDisclosureBadge(
 check("DisclosureTriangle defaults to collapsed", disclosure.includes("defaultOpen = false") && !disclosure.includes("defaultOpen = true"));
 check("Playable Mbira uses the shared triangle component", playable.includes('from "../components/DisclosureTriangle"'));
 
-for (const id of ["guitars", "ngoma", "cross-tuning", "study-notes", "hosho-patterns", "stereo-pan", "variations", "tuning-settings", "william-variations"]) {
+for (const id of ["guitars", "ngoma", "cross-tuning", "study-notes", "hosho-patterns", "stereo-pan", "variations", "tuning-settings", "william-variations", "mixing-station"]) {
   check(`disclosure ${id} is present`, playable.includes(`testId="${id}"`));
 }
 
