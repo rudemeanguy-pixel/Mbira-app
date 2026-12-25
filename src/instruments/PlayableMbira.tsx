@@ -46,26 +46,30 @@ import {
 import { decodeMixShare, formatMixBpm, readMixPayloadFromLocation, type MixShareState, type MixSlotShare } from "../lib/mixShare";
 import {
   BIRA_FLOW_LABEL,
-  beginBiraBringHosho,
-  beginBiraBringM2,
+  BEGIN_BIRA_CYCLES,
+  beginBiraBloomFlow,
+  beginBiraBloomVariation,
   beginBiraOpeningState,
+  beginBiraPhraseBpm,
   beginBiraSchedule,
+  beginBiraStateAtCycle,
+  biraPhraseMs,
   captureVoiceGains,
   createBiraFlowController,
   fadeDurationMs,
   fadeOuterVoices,
   fadeToCoreComplete,
   finishDurationMs,
+  finishRingMs,
   finishSongDropOuter,
   finishSongRestoredState,
   finishSongRingOut,
-  glideBpmToward,
   hardReturnToCoreState,
-  liftedBiraFlow,
   restoreVoiceSnapshot,
   type BiraFlowId,
   type VoiceGainSnapshot,
 } from "../lib/biraFlow";
+import { audibleHoshoVolume, toggleHoshoPreservingSettings } from "../lib/hoshoToggle";
 import {
   SPOTLIGHT_PILLS,
   applySpotlightMode,
@@ -3235,6 +3239,8 @@ export default function App({ sharedPayload }: { sharedPayload?: string | null }
   const [lessonStepIdx, setLessonStepIdx] = useState<number>(0);
   const [demoPlaying, setDemoPlaying] = useState<boolean>(false);
   const [hoshoOn, setHoshoOn] = useState<boolean>(bootMix.hoshoOn);
+  const hoshoOnRef = useRef<boolean>(bootMix.hoshoOn);
+  hoshoOnRef.current = hoshoOn;
   const [hoshoBuzzOn, setHoshoBuzzOn] = useState<boolean>(boot.hoshoBuzzOn);
   const [hoshoPulse, setHoshoPulse] = useState<number>(0); // 0..5 for 6/8 feel
   const [hoshoPattern, setHoshoPattern] = useState<HoshoPatternId>(boot.hoshoPattern);
@@ -3436,6 +3442,8 @@ export default function App({ sharedPayload }: { sharedPayload?: string | null }
   const biraActiveRef = useRef<BiraFlowId | null>(null);
   const biraGlideRef = useRef<number | null>(null);
   const biraSavedFlowRef = useRef(0);
+  const biraSavedMixRef = useRef<MixShareState | null>(null);
+  const biraSavedKnobsRef = useRef<{ circle: number; variation: number; flow: number; goLowHigh: number } | null>(null);
   const [biraFlowLabel, setBiraFlowLabel] = useState<string | null>(null);
   const [holdGroove, setHoldGroove] = useState(false);
   const holdGrooveRef = useRef(false);
@@ -4953,7 +4961,8 @@ export default function App({ sharedPayload }: { sharedPayload?: string | null }
     const stageForPlay: LessonStage =
       lessonStage === "off" || lessonStage === "chords" ? "both" : lessonStage;
     const effSong2 = linkSong2 ? songId : song2Id;
-    const key = `${songId}|${effSong2}|${stageForPlay}|${phraseFilter}|${tuning.id}|${rootPitch}|${tuning2.id}|${rootPitch2}|${voice1}|${voice2}|${traditionalCents ? 1 : 0}|${buzzOn ? 1 : 0}|${loudness}|${kushauraVol}|${kutsinhiraVol}|${hoshoVol}|hp:${hoshoPattern}|${orchKey(songId, orchRef.current)}|${realSamplesReady ? 1 : 0}|vm:${variationKey(variation)}|p12:${parts12Ref.current.p1},${parts12Ref.current.p2}|c:${Math.round(clarity)}|hb:${hoshoBuzzOn ? 1 : 0}|r:${referenceHz.toFixed(1)}${guitarKeyNow}|${ngomaStateKey({ on: ngomaOn, volume: ngomaVol, voice: ngomaVoice, pattern: ngomaPattern, pocketMs: ngomaPocketMs })}`;
+    const audibleHosho = audibleHoshoVolume({ on: hoshoOn, volume: hoshoVol });
+    const key = `${songId}|${effSong2}|${stageForPlay}|${phraseFilter}|${tuning.id}|${rootPitch}|${tuning2.id}|${rootPitch2}|${voice1}|${voice2}|${traditionalCents ? 1 : 0}|${buzzOn ? 1 : 0}|${loudness}|${kushauraVol}|${kutsinhiraVol}|${audibleHosho}|hp:${hoshoPattern}|${orchKey(songId, orchRef.current)}|${realSamplesReady ? 1 : 0}|vm:${variationKey(variation)}|p12:${parts12Ref.current.p1},${parts12Ref.current.p2}|c:${Math.round(clarity)}|hb:${hoshoBuzzOn ? 1 : 0}|r:${referenceHz.toFixed(1)}${guitarKeyNow}|${ngomaStateKey({ on: ngomaOn, volume: ngomaVol, voice: ngomaVoice, pattern: ngomaPattern, pocketMs: ngomaPocketMs })}`;
     if (preparedSongRef.current?.key === key) return;
     // While a loop is playing, mixer rebuilds happen in slices inside startSongWav.
     // A second full pre-build here would only block the page.
@@ -4998,7 +5007,7 @@ export default function App({ sharedPayload }: { sharedPayload?: string | null }
         {
           kushaura: kushauraVol / 100,
           kutsinhira: kutsinhiraVol / 100,
-          hosho: hoshoVol / 100,
+          hosho: audibleHoshoVolume({ on: hoshoOn, volume: hoshoVol }) / 100,
           hoshoPattern,
         },
         { v1: voice1, v2: voice2 },
@@ -5058,6 +5067,7 @@ export default function App({ sharedPayload }: { sharedPayload?: string | null }
     kushauraVol,
     kutsinhiraVol,
     hoshoVol,
+    hoshoOn,
     hoshoPattern,
     hoshoBuzzOn,
     m3Added,
@@ -5101,6 +5111,7 @@ export default function App({ sharedPayload }: { sharedPayload?: string | null }
       overrideV2?: InstrumentVoice,
       overrideSong2?: SongId
     ) => {
+      nextHosho = audibleHoshoVolume({ on: hoshoOnRef.current, volume: nextHosho });
       const t2 = overrideT2 ?? tuning2;
       const r2 = overrideR2 ?? rootPitch2;
       const v1 = overrideV1 ?? voice1;
@@ -5652,6 +5663,7 @@ export default function App({ sharedPayload }: { sharedPayload?: string | null }
     setPans(pansClone);
     setBuzzOn(snap.buzzOn);
     setLoudness(snap.loudness);
+    hoshoOnRef.current = snap.hoshoOn;
     setHoshoOn(snap.hoshoOn);
     setVariation({ ...VARIATION_DEFAULT, ...snap.variation });
     setWilliamGoLowHigh(snap.goLowHigh ?? 0);
@@ -5836,7 +5848,6 @@ export default function App({ sharedPayload }: { sharedPayload?: string | null }
     setLayout((current) => traditionalLayoutOr22(current));
     setLessonStage(nextStage);
     setLessonStepIdx(0);
-    setHoshoOn(hoshoVol > 0);
     setDemoPlaying(true);
   }, [
     demoPlaying,
@@ -5864,13 +5875,26 @@ export default function App({ sharedPayload }: { sharedPayload?: string | null }
       setKushauraVol(nextKush);
       setKutsinhiraVol(nextKuts);
       setHoshoVol(nextHosho);
-      setHoshoOn(nextHosho > 0);
       if (demoPlaying) {
         startSongWav(lessonStage, loudness, nextKush, nextKuts, nextHosho);
       }
     },
     [demoPlaying, startSongWav, lessonStage, loudness]
   );
+
+  const toggleHoshoPreservingVolume = useCallback(() => {
+    const next = toggleHoshoPreservingSettings({
+      on: hoshoOnRef.current,
+      volume: hoshoVol,
+      pattern: hoshoPatternRef.current,
+      buzz: hoshoBuzzOnRef.current,
+    });
+    hoshoOnRef.current = next.on;
+    setHoshoOn(next.on);
+    if (demoPlayingRef.current) {
+      startSongWav(lessonStage, loudness, kushauraVol, kutsinhiraVol, hoshoVol);
+    }
+  }, [hoshoVol, startSongWav, lessonStage, loudness, kushauraVol, kutsinhiraVol]);
 
   const selectHoshoPattern = useCallback(
     (next: HoshoPatternId) => {
@@ -6103,6 +6127,7 @@ export default function App({ sharedPayload }: { sharedPayload?: string | null }
     setNgomaOn(state.ngoma.on);
     setNgomaVol(state.ngoma.volume);
     ngomaRef.current = { ...state.ngoma };
+    hoshoOnRef.current = state.hosho.on;
     setHoshoOn(state.hosho.on);
     setHoshoVol(state.hosho.volume);
     setDemoBpm(state.bpm);
@@ -6115,14 +6140,33 @@ export default function App({ sharedPayload }: { sharedPayload?: string | null }
       biraGlideRef.current = null;
     }
     const saved = biraSavedRef.current;
+    const savedMix = biraSavedMixRef.current;
+    const savedKnobs = biraSavedKnobsRef.current;
     biraActiveRef.current = null;
     biraSavedRef.current = null;
+    biraSavedMixRef.current = null;
+    biraSavedKnobsRef.current = null;
     setBiraFlowLabel(null);
     if (saved) {
       setDemoBpm(saved.bpm);
       if (restore) {
         const live = buildShareStateRef.current("");
-        applyBiraMix(restoreVoiceSnapshot(live, saved), "Bira Flow cancelled", false);
+        const restored = savedMix
+          ? { ...savedMix, bpm: saved.bpm, slots: savedMix.slots.map((slot, index) => ({ ...slot, song: index === 0 ? live.slots[0].song : slot.song, root: live.slots[0].root, tuning: index === 0 ? live.slots[0].tuning : slot.linked ? live.slots[0].tuning : slot.tuning })) }
+          : restoreVoiceSnapshot(live, saved);
+        restored.slots[0].song = live.slots[0].song;
+        restored.slots[0].tuning = live.slots[0].tuning;
+        restored.slots[0].root = live.slots[0].root;
+        restored.bpm = saved.bpm;
+        applyBiraMix({ ...restored, referenceHz: live.referenceHz }, "Bira Flow cancelled", false);
+        if (savedKnobs) {
+          setWilliamCircle(savedKnobs.circle);
+          setWilliamVariation(savedKnobs.variation);
+          setWilliamFlow(savedKnobs.flow);
+          williamFlowRef.current = savedKnobs.flow;
+          setWilliamGoLowHigh(savedKnobs.goLowHigh);
+          williamGoLowHighRef.current = savedKnobs.goLowHigh;
+        }
       }
     }
   };
@@ -6144,23 +6188,30 @@ export default function App({ sharedPayload }: { sharedPayload?: string | null }
     );
   };
 
-  const startBiraGlide = (targetBpm: number, token: number) => {
-    if (biraGlideRef.current !== null) window.clearInterval(biraGlideRef.current);
-    biraGlideRef.current = window.setInterval(() => {
-      if (!biraControllerRef.current.isCurrent(token)) {
-        if (biraGlideRef.current !== null) window.clearInterval(biraGlideRef.current);
-        biraGlideRef.current = null;
-        return;
+  const rampSongPlaybackRate = (fromBpm: number, toBpm: number, durationMs: number) => {
+    const base = activeSongMetaRef.current.baseBpm || 105;
+    const fromRate = Math.max(0.35, Math.min(2.2, fromBpm / base));
+    const toRate = Math.max(0.35, Math.min(2.2, toBpm / base));
+    const ctx = audioCtxRef.current;
+    const src = webAudioSrcRef.current;
+    if (src && ctx) {
+      try {
+        const now = ctx.currentTime;
+        src.playbackRate.cancelScheduledValues(now);
+        src.playbackRate.setValueAtTime(fromRate, now);
+        src.playbackRate.linearRampToValueAtTime(toRate, now + Math.max(0.05, durationMs / 1000));
+      } catch {
+        // ignore
       }
-      setDemoBpm((current) => {
-        const next = glideBpmToward(current, targetBpm);
-        if (next === targetBpm && biraGlideRef.current !== null) {
-          window.clearInterval(biraGlideRef.current);
-          biraGlideRef.current = null;
-        }
-        return next;
-      });
-    }, 40);
+    }
+    const el = songAudioRef.current;
+    if (el && el.readyState >= 2 && !el.paused) {
+      try {
+        el.playbackRate = toRate;
+      } catch {
+        // ignore
+      }
+    }
   };
 
   const beginBiraFlow = () => {
@@ -6168,7 +6219,14 @@ export default function App({ sharedPayload }: { sharedPayload?: string | null }
     const live = buildShareState("");
     const saved = captureVoiceGains(live);
     biraSavedRef.current = saved;
+    biraSavedMixRef.current = JSON.parse(JSON.stringify(live)) as MixShareState;
     biraSavedFlowRef.current = williamFlowRef.current;
+    biraSavedKnobsRef.current = {
+      circle: williamCircleRef.current,
+      variation: williamVariationRef.current,
+      flow: williamFlowRef.current,
+      goLowHigh: williamGoLowHighRef.current,
+    };
     biraActiveRef.current = "begin";
     setBiraFlowLabel(BIRA_FLOW_LABEL.begin);
     settleWilliamCoreDials(live);
@@ -6181,37 +6239,73 @@ export default function App({ sharedPayload }: { sharedPayload?: string | null }
       setLessonStage(st);
       setDemoPlaying(true);
     }
-    const token = biraControllerRef.current.start([
-      {
-        atMs: schedule.bringM2At,
+    const phrasesPerCycle = 4;
+    const totalPhrases = BEGIN_BIRA_CYCLES * phrasesPerCycle;
+    const steps: Array<{ atMs: number; run: () => void }> = [];
+    let atMs = 0;
+    for (let phrase = 1; phrase <= totalPhrases; phrase++) {
+      const fromBpm = beginBiraPhraseBpm(live.bpm, phrase - 1);
+      const toBpm = beginBiraPhraseBpm(live.bpm, phrase);
+      const phraseMs = biraPhraseMs(fromBpm);
+      atMs += phraseMs;
+      steps.push({
+        atMs,
         run: () => {
+          setDemoBpm(toBpm);
+          demoBpmRef.current = toBpm;
+          rampSongPlaybackRate(fromBpm, toBpm, phraseMs);
+          if (phrase % phrasesPerCycle !== 0) return;
+          const cycleIndex = phrase / phrasesPerCycle;
           const current = buildShareStateRef.current("");
-          applyBiraMix({ ...beginBiraBringM2(current, saved), referenceHz: current.referenceHz }, "Begin Bira · M2", false);
+          const savedMix = biraSavedMixRef.current ?? live;
+          const next = beginBiraStateAtCycle(current, savedMix, saved, Math.min(BEGIN_BIRA_CYCLES, cycleIndex));
+          next.bpm = toBpm;
+          applyBiraMix({ ...next, referenceHz: current.referenceHz }, "Begin Bira", false);
+          const bloomCycle = Math.min(BEGIN_BIRA_CYCLES, cycleIndex);
+          const variation = beginBiraBloomVariation(biraSavedKnobsRef.current?.variation ?? 1, bloomCycle);
+          const flow = beginBiraBloomFlow(biraSavedFlowRef.current, bloomCycle);
+          setWilliamVariation(variation);
+          williamVariationRef.current = variation;
+          setWilliamFlow(flow);
+          williamFlowRef.current = flow;
+          setWilliamGoLowHigh(next.goLowHigh ?? 0);
+          williamGoLowHighRef.current = next.goLowHigh ?? 0;
         },
+      });
+    }
+    steps.push({
+      atMs: atMs + 40,
+      run: () => {
+        const current = buildShareStateRef.current("");
+        const savedMix = biraSavedMixRef.current ?? live;
+        const restored = {
+          ...savedMix,
+          bpm: live.bpm,
+          referenceHz: current.referenceHz,
+        };
+        restored.slots[0].song = current.slots[0].song;
+        restored.slots[0].tuning = current.slots[0].tuning;
+        restored.slots[0].root = current.slots[0].root;
+        applyBiraMix(restored, "Begin Bira", false);
+        const knobs = biraSavedKnobsRef.current;
+        if (knobs) {
+          setWilliamCircle(knobs.circle);
+          setWilliamVariation(knobs.variation);
+          setWilliamFlow(knobs.flow);
+          williamFlowRef.current = knobs.flow;
+          setWilliamGoLowHigh(knobs.goLowHigh);
+          williamGoLowHighRef.current = knobs.goLowHigh;
+        }
+        setDemoBpm(live.bpm);
+        biraSavedRef.current = null;
+        biraSavedMixRef.current = null;
+        biraSavedKnobsRef.current = null;
+        biraActiveRef.current = null;
+        setBiraFlowLabel(null);
       },
-      {
-        atMs: schedule.hoshoAt,
-        run: () => {
-          const current = buildShareStateRef.current("");
-          applyBiraMix({ ...beginBiraBringHosho(current, saved, live.bpm), referenceHz: current.referenceHz }, "Begin Bira · hosho", false);
-          startBiraGlide(live.bpm, token);
-        },
-      },
-      {
-        atMs: schedule.hoshoAt + schedule.glideMs,
-        run: () => {
-          setDemoBpm(live.bpm);
-          const lifted = liftedBiraFlow(biraSavedFlowRef.current, 1);
-          if (lifted > 0) {
-            setWilliamFlow(lifted);
-            williamFlowRef.current = lifted;
-          }
-          biraSavedRef.current = null;
-          biraActiveRef.current = null;
-          setBiraFlowLabel(null);
-        },
-      },
-    ]);
+    });
+    biraControllerRef.current.start(steps);
+    rampSongPlaybackRate(schedule.startBpm, beginBiraPhraseBpm(live.bpm, 1), biraPhraseMs(schedule.startBpm));
   };
 
   const gentlyFadeToCore = () => {
@@ -6222,15 +6316,23 @@ export default function App({ sharedPayload }: { sharedPayload?: string | null }
     biraActiveRef.current = "fade";
     setBiraFlowLabel(BIRA_FLOW_LABEL.fade);
     applyWilliamMix({ ...live, referenceHz: live.referenceHz }, "Gently Fade", true);
+    biraSavedMixRef.current = JSON.parse(JSON.stringify(live)) as MixShareState;
+    biraSavedKnobsRef.current = {
+      circle: williamCircleRef.current,
+      variation: williamVariationRef.current,
+      flow: williamFlowRef.current,
+      goLowHigh: williamGoLowHighRef.current,
+    };
     const duration = fadeDurationMs(live.bpm);
-    const steps = 6;
+    const steps = 8;
     const scheduled = Array.from({ length: steps }, (_, index) => ({
       atMs: Math.round(((index + 1) / steps) * duration),
       run: () => {
         const current = buildShareStateRef.current("");
-        current.bpm = current.bpm;
         const progress = (index + 1) / steps;
-        applyBiraMix({ ...fadeOuterVoices({ ...current, bpm: current.bpm }, saved, progress), referenceHz: current.referenceHz }, "Gently Fade", false);
+        const next = fadeOuterVoices({ ...current, bpm: current.bpm }, saved, progress);
+        applyBiraMix({ ...next, referenceHz: current.referenceHz }, "Gently Fade", false);
+        rampSongPlaybackRate(current.bpm, next.bpm, Math.round(duration / steps));
       },
     }));
     scheduled.push({
@@ -6242,6 +6344,8 @@ export default function App({ sharedPayload }: { sharedPayload?: string | null }
         williamRegisterBaselineRef.current = registerOffsetsFromState(next);
         applyBiraMix({ ...next, bpm: saved.bpm, referenceHz: current.referenceHz, goLowHigh: 0 }, "Gently Fade", false);
         biraSavedRef.current = null;
+        biraSavedMixRef.current = null;
+        biraSavedKnobsRef.current = null;
         biraActiveRef.current = null;
         setBiraFlowLabel(null);
       },
@@ -6258,28 +6362,40 @@ export default function App({ sharedPayload }: { sharedPayload?: string | null }
     setBiraFlowLabel(BIRA_FLOW_LABEL.finish);
     setWilliamFlow(0);
     williamFlowRef.current = 0;
+    biraSavedMixRef.current = JSON.parse(JSON.stringify(live)) as MixShareState;
+    biraSavedKnobsRef.current = {
+      circle: williamCircleRef.current,
+      variation: williamVariationRef.current,
+      flow: williamFlowRef.current,
+      goLowHigh: williamGoLowHighRef.current,
+    };
     const duration = finishDurationMs(live.bpm);
-    const steps = 5;
+    const ringMs = finishRingMs(live.bpm);
+    const steps = 8;
     const scheduled = Array.from({ length: steps }, (_, index) => ({
       atMs: Math.round(((index + 1) / steps) * duration),
       run: () => {
         const current = buildShareStateRef.current("");
-        applyBiraMix({ ...finishSongDropOuter(current, saved, (index + 1) / steps), referenceHz: current.referenceHz }, "Finish Song", false);
+        const next = finishSongDropOuter(current, saved, (index + 1) / steps);
+        applyBiraMix({ ...next, referenceHz: current.referenceHz }, "Finish Song", false);
+        rampSongPlaybackRate(current.bpm, next.bpm, Math.round(duration / steps));
       },
     }));
     scheduled.push({
-      atMs: duration + Math.round(duration / 2),
+      atMs: duration + Math.round(ringMs / 2),
       run: () => {
         const current = buildShareStateRef.current("");
         applyBiraMix({ ...finishSongRingOut(current, saved, 1), referenceHz: current.referenceHz }, "Finish Song", false);
       },
     });
     scheduled.push({
-      atMs: duration + duration,
+      atMs: duration + ringMs,
       run: () => {
         const current = buildShareStateRef.current("");
         const restored = finishSongRestoredState(current, saved);
         biraSavedRef.current = null;
+        biraSavedMixRef.current = null;
+        biraSavedKnobsRef.current = null;
         biraActiveRef.current = null;
         applyBiraMix({ ...restored, referenceHz: current.referenceHz }, "Finish Song", false);
         cancelBiraFlowRef.current(false);
@@ -7851,7 +7967,7 @@ export default function App({ sharedPayload }: { sharedPayload?: string | null }
               <>
                 <button
                   type="button"
-                  onClick={() => setHoshoOn((h) => !h)}
+                  onClick={toggleHoshoPreservingVolume}
                   style={{
                     padding: "5px 10px",
                     borderRadius: 999,
@@ -8630,7 +8746,6 @@ export default function App({ sharedPayload }: { sharedPayload?: string | null }
                   lessonStage === "off" || lessonStage === "chords" ? "both" : lessonStage;
                 setLayout((current) => traditionalLayoutOr22(current));
                 setLessonStage(nextStage);
-                setHoshoOn(hoshoVol > 0);
                 setDemoPlaying(true);
               }
             }}
@@ -8977,8 +9092,8 @@ export default function App({ sharedPayload }: { sharedPayload?: string | null }
                       <button
                         type="button"
                         data-testid="begin-bira"
-                        aria-label="Begin Bira. Opens slowly on M1, then M2 and hosho, and climbs to the saved tempo."
-                        title="Open like a bira: M1 solo at a slow tempo, then M2, hosho, and a smooth climb to the saved BPM. Root stays locked."
+                        aria-label="Begin Bira. Opens on M1 near 81 percent of the saved tempo, then M2, hosho, and the saved ensemble, easing to the saved BPM across full cycles."
+                        title="Open like a bira: M1 solo near 85 BPM for a 105 BPM target, then M2, hosho, and the saved ensemble, with a smooth cycle-based climb to the saved BPM. Root stays locked."
                         onClick={beginBiraFlow}
                         style={{
                           fontSize: 12,
@@ -10535,28 +10650,78 @@ export default function App({ sharedPayload }: { sharedPayload?: string | null }
                 ))}
               </div>
               </DisclosureTriangle>
-              <div style={{ display: "flex", flexDirection: "column", gap: 4, gridColumn: "1 / -1" }}>
-                <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", fontSize: 12, fontWeight: 700, gap: 6 }}>
-                  <span style={{ color: "#10B981" }}>Hosho · 6/8 Shaker</span>
-                  <div style={{ display: "flex", alignItems: "center", gap: 6 }}>
-                    <span style={{ fontSize: 11, color: theme.text.secondary, minWidth: 32, textAlign: "right" }}>
-                      {hoshoVol > 0 ? `${hoshoVol}%` : "Off"}
-                    </span>
+              <DisclosureTriangle
+                testId="hosho-patterns"
+                title="Hosho patterns"
+                badge={hoshoPatternDisclosureBadge(hoshoPatternById(hoshoPattern).label, hoshoPattern, hoshoOn, hoshoVol)}
+                activeDot={hoshoOn || hoshoPattern !== DEFAULT_HOSHO_PATTERN}
+              >
+                <div style={{ display: "flex", flexDirection: "column", gap: 8 }}>
+                  <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", fontSize: 12, fontWeight: 700, gap: 6 }}>
+                    <span style={{ color: "#10B981" }}>Hosho · 6/8 Shaker</span>
+                    <div style={{ display: "flex", alignItems: "center", gap: 6 }}>
+                      <span style={{ fontSize: 11, color: theme.text.secondary, minWidth: 32, textAlign: "right" }}>
+                        {hoshoOn ? `${hoshoVol}%` : "Off"}
+                      </span>
+                      <button
+                        type="button"
+                        role="switch"
+                        aria-checked={hoshoOn}
+                        aria-label="Toggle Hosho Shaker"
+                        onClick={toggleHoshoPreservingVolume}
+                        style={{
+                          position: "relative",
+                          width: 42,
+                          height: 22,
+                          borderRadius: 999,
+                          border: "1px solid #10B981",
+                          background: hoshoOn ? "#059669" : theme.bg.subtle,
+                          cursor: "pointer",
+                          padding: 0,
+                          transition: "background 0.15s ease",
+                        }}
+                      >
+                        <span
+                          style={{
+                            position: "absolute",
+                            top: 2,
+                            left: hoshoOn ? 22 : 2,
+                            width: 16,
+                            height: 16,
+                            borderRadius: "50%",
+                            background: "#FFFFFF",
+                            boxShadow: "0 1px 3px rgba(0,0,0,0.35)",
+                            transition: "left 0.15s ease",
+                          }}
+                        />
+                      </button>
+                    </div>
+                  </div>
+                  <PercentSlider
+                    aria-label="Hosho volume"
+                    min={0}
+                    max={100}
+                    step={5}
+                    value={hoshoVol}
+                    onChange={(next) => applyMixerUpdate(kushauraVol, kutsinhiraVol, next)}
+                    accentColor="#10B981"
+                  />
+                  <HoshoPatternSelector value={hoshoPattern} onChange={selectHoshoPattern} />
+                  <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", fontSize: 12, fontWeight: 700, gap: 6 }}>
+                    <span style={{ color: "#F59E0B" }}>Shaker Buzz</span>
                     <button
                       type="button"
                       role="switch"
-                      aria-checked={hoshoVol > 0}
-                      aria-label="Toggle Hosho Shaker"
-                      onClick={() =>
-                        applyMixerUpdate(kushauraVol, kutsinhiraVol, hoshoVol > 0 ? 0 : 70)
-                      }
+                      aria-checked={hoshoBuzzOn}
+                      aria-label="Toggle Shaker Buzzer"
+                      onClick={toggleHoshoBuzz}
                       style={{
                         position: "relative",
                         width: 42,
                         height: 22,
                         borderRadius: 999,
-                        border: "1px solid #10B981",
-                        background: hoshoVol > 0 ? "#059669" : theme.bg.subtle,
+                        border: "1px solid #F59E0B",
+                        background: hoshoBuzzOn ? "#B45309" : theme.bg.subtle,
                         cursor: "pointer",
                         padding: 0,
                         transition: "background 0.15s ease",
@@ -10566,7 +10731,7 @@ export default function App({ sharedPayload }: { sharedPayload?: string | null }
                         style={{
                           position: "absolute",
                           top: 2,
-                          left: hoshoVol > 0 ? 22 : 2,
+                          left: hoshoBuzzOn ? 22 : 2,
                           width: 16,
                           height: 16,
                           borderRadius: "50%",
@@ -10578,59 +10743,7 @@ export default function App({ sharedPayload }: { sharedPayload?: string | null }
                     </button>
                   </div>
                 </div>
-                <PercentSlider
-                  aria-label="Hosho volume"
-                  min={0}
-                  max={100}
-                  step={5}
-                  value={hoshoVol}
-                  onChange={(next) => applyMixerUpdate(kushauraVol, kutsinhiraVol, next)}
-                  accentColor="#10B981"
-                />
-                <DisclosureTriangle
-                  testId="hosho-patterns"
-                  title="Hosho patterns"
-                  badge={hoshoPatternDisclosureBadge(hoshoPatternById(hoshoPattern).label, hoshoPattern)}
-                  activeDot={hoshoPattern !== DEFAULT_HOSHO_PATTERN}
-                >
-                  <HoshoPatternSelector value={hoshoPattern} onChange={selectHoshoPattern} />
-                </DisclosureTriangle>
-                <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", fontSize: 12, fontWeight: 700, gap: 6, marginTop: 4 }}>
-                  <span style={{ color: "#F59E0B" }}>Shaker Buzz</span>
-                  <button
-                    type="button"
-                    role="switch"
-                    aria-checked={hoshoBuzzOn}
-                    aria-label="Toggle Shaker Buzzer"
-                    onClick={toggleHoshoBuzz}
-                    style={{
-                      position: "relative",
-                      width: 42,
-                      height: 22,
-                      borderRadius: 999,
-                      border: "1px solid #F59E0B",
-                      background: hoshoBuzzOn ? "#B45309" : theme.bg.subtle,
-                      cursor: "pointer",
-                      padding: 0,
-                      transition: "background 0.15s ease",
-                    }}
-                  >
-                    <span
-                      style={{
-                        position: "absolute",
-                        top: 2,
-                        left: hoshoBuzzOn ? 22 : 2,
-                        width: 16,
-                        height: 16,
-                        borderRadius: "50%",
-                        background: "#FFFFFF",
-                        boxShadow: "0 1px 3px rgba(0,0,0,0.35)",
-                        transition: "left 0.15s ease",
-                      }}
-                    />
-                  </button>
-                </div>
-              </div>
+              </DisclosureTriangle>
               <DisclosureTriangle
                 testId="ngoma"
                 title="Ngoma"
@@ -11617,55 +11730,60 @@ export default function App({ sharedPayload }: { sharedPayload?: string | null }
                       ? "Vol: Loud"
                       : "Vol: Normal"}
                 </button>
-                <button
-                  type="button"
-                  data-testid="hosho-toggle"
-                  onClick={() => setHoshoOn((h) => !h)}
-                  style={{
-                    padding: "5px 10px",
-                    borderRadius: 8,
-                    border: "1px solid #10B981",
-                    background: hoshoOn ? "#059669" : theme.bg.subtle,
-                    color: hoshoOn ? "#FFFFFF" : theme.text.primary,
-                    fontSize: 12,
-                    fontWeight: 600,
-                    cursor: "pointer",
-                  }}
-                >
-                  {hoshoOn ? "Hosho 6/8 On" : "Hosho 6/8"}
-                </button>
                 <DisclosureTriangle
                   testId="hosho-patterns-songbar"
                   title="Hosho patterns"
-                  badge={hoshoPatternDisclosureBadge(hoshoPatternById(hoshoPattern).label, hoshoPattern)}
-                  activeDot={hoshoPattern !== DEFAULT_HOSHO_PATTERN}
+                  badge={hoshoPatternDisclosureBadge(hoshoPatternById(hoshoPattern).label, hoshoPattern, hoshoOn, hoshoVol)}
+                  activeDot={hoshoOn || hoshoPattern !== DEFAULT_HOSHO_PATTERN}
                   style={{ flex: "1 1 180px", minWidth: 160 }}
                 >
-                  <HoshoPatternSelector
-                    value={hoshoPattern}
-                    onChange={selectHoshoPattern}
-                    compact
-                  />
+                  <div style={{ display: "flex", flexDirection: "column", gap: 8 }}>
+                    <button
+                      type="button"
+                      data-testid="hosho-toggle"
+                      role="switch"
+                      aria-checked={hoshoOn}
+                      aria-label="Toggle Hosho Shaker"
+                      onClick={toggleHoshoPreservingVolume}
+                      style={{
+                        padding: "5px 10px",
+                        borderRadius: 8,
+                        border: "1px solid #10B981",
+                        background: hoshoOn ? "#059669" : theme.bg.subtle,
+                        color: hoshoOn ? "#FFFFFF" : theme.text.primary,
+                        fontSize: 12,
+                        fontWeight: 600,
+                        cursor: "pointer",
+                      }}
+                    >
+                      {hoshoOn ? "Hosho 6/8 On" : "Hosho 6/8"}
+                    </button>
+                    <HoshoPatternSelector
+                      value={hoshoPattern}
+                      onChange={selectHoshoPattern}
+                      compact
+                    />
+                    <button
+                      type="button"
+                      role="switch"
+                      aria-checked={hoshoBuzzOn}
+                      aria-label={hoshoBuzzOn ? "Turn shaker buzzer off" : "Turn shaker buzzer on"}
+                      onClick={toggleHoshoBuzz}
+                      style={{
+                        padding: "5px 10px",
+                        borderRadius: 8,
+                        border: "1px solid #F59E0B",
+                        background: hoshoBuzzOn ? "#B45309" : theme.bg.subtle,
+                        color: hoshoBuzzOn ? "#FFFFFF" : theme.text.primary,
+                        fontSize: 12,
+                        fontWeight: 600,
+                        cursor: "pointer",
+                      }}
+                    >
+                      {hoshoBuzzOn ? "Shaker Buzz: On" : "Shaker Buzz: Off"}
+                    </button>
+                  </div>
                 </DisclosureTriangle>
-                <button
-                  type="button"
-                  role="switch"
-                  aria-checked={hoshoBuzzOn}
-                  aria-label={hoshoBuzzOn ? "Turn shaker buzzer off" : "Turn shaker buzzer on"}
-                  onClick={toggleHoshoBuzz}
-                  style={{
-                    padding: "5px 10px",
-                    borderRadius: 8,
-                    border: "1px solid #F59E0B",
-                    background: hoshoBuzzOn ? "#B45309" : theme.bg.subtle,
-                    color: hoshoBuzzOn ? "#FFFFFF" : theme.text.primary,
-                    fontSize: 12,
-                    fontWeight: 600,
-                    cursor: "pointer",
-                  }}
-                >
-                  {hoshoBuzzOn ? "Shaker Buzz: On" : "Shaker Buzz: Off"}
-                </button>
               </div>
               {SONG_STUDY_NOTES[songId] && (
                 <DisclosureTriangle

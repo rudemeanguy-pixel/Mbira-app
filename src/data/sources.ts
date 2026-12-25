@@ -74,6 +74,73 @@ export interface SoundSource {
 
 export const ACKNOWLEDGMENTS: Acknowledgment[] = [
   {
+    id: "ancestors-zimbabwe",
+    name: "The ancestors (vadzimu), the people of Zimbabwe, and Zimbabwean mbira musicians and lineage holders",
+    role: "First honor for the living tradition this instrument studies",
+    links: [],
+    note:
+      "Mbira Bliss is offered in honor of the ancestors who made this music, the people of Zimbabwe, and the Zimbabwean mbira musicians and lineage holders who keep mbira dzavadzimu alive.",
+  },
+  {
+    id: "mbira-dzenharira",
+    name: "Mbira dzeNharira",
+    role: "Founded and led by Tendayi “Samaita” Gahamadze",
+    links: [],
+    note:
+      "Mbira dzeNharira, founded and led by Tendayi “Samaita” Gahamadze, is honored here for the Nharira / Mawungira eNharira orchestra lineage that informs this app’s 4-mbira study path.",
+  },
+  {
+    id: "nyamasvisva",
+    name: "Nyamasvisva",
+    role: "Nyamasvisva MaAfrica — original Mbira dzeNharira / Mawungira eNharira",
+    links: [],
+    note:
+      "Nyamasvisva MaAfrica is credited as an original Mbira dzeNharira / Mawungira eNharira musician. The Herald prints the name as Tichaona “Nyamasvisva” MaAfrica.",
+  },
+  {
+    id: "chigwedere-magaya",
+    name: "Mugove wekwa Chigwedere / Gwenyambira (mwana) wa Chigwedere & Cosmas Magaya",
+    role: "23/24-key high-nhetete (R9/R10) layout credit",
+    links: [{ label: "Mahororo Kushaura 3", href: SOURCE_URLS.magayaMahororo }],
+    note:
+      "High-nhetete layout credit: Mugove wekwa Chigwedere / Gwenyambira (mwana) wa Chigwedere, Zimbabwe Mbira (Dr. P. Chigwedere). Cosmas Magaya’s traditional 23-key mbira ends at R9 (Mahororo Kushaura 3, 09:54–10:45). Chemutengure (P1) is an FFT-verified teaching skeleton from Mugove’s Kushaura 2 and Kutsinhira 1 Basics lessons, with Nhimutimu story credit Chaka Chawasarira.",
+  },
+  {
+    id: "chaka-chawasarira",
+    name: "Chaka Chawasarira",
+    role: "Nhimutimu story credit for the Chemutengure teaching skeleton",
+    links: [
+      { label: "Kushaura 2 (zk-eShwNXnk)", href: SOURCE_URLS.chemutengureKushaura },
+      { label: "Kutsinhira 1 Basics (GQfHAgLi8w4)", href: SOURCE_URLS.chemutengureKutsinhira },
+    ],
+    note:
+      "Chemutengure (P1) carries Nhimutimu story credit Chaka Chawasarira, alongside Mugove wekwa Chigwedere’s Kushaura 2 and Kutsinhira 1 Basics lessons.",
+  },
+  {
+    id: "mahealani-uchiyama",
+    name: "Māhealani Uchiyama",
+    role: "The Sky That Covers Us All (2013) — Mbavarira recording",
+    links: [{ label: "Mbavarira recording", href: SOURCE_URLS.mahealaniRecording }],
+    note:
+      "mbavarira_mahealani is an audio-analyzed combined pattern from Māhealani Uchiyama’s 2013 recording. The A Gandanga intervals for gandanga_mahealani were measured from that same recording (A3 = 220.4 Hz).",
+  },
+  {
+    id: "paul-berliner",
+    name: "Paul Berliner",
+    role: "The Soul of Mbira — Nhemamusasa transcriptions",
+    links: [{ label: "Nhemamusasa transcription", href: SOURCE_URLS.nhemamusasaPiece }],
+    note:
+      "nhemamusasa, nhemamusasa2, and nhemamusasa3 follow Paul Berliner’s Nhemamusasa transcriptions in The Soul of Mbira, as hosted at sympathetic-resonances.org/view_piece/123.",
+  },
+  {
+    id: "tracey-chigamba",
+    name: "Hugh Tracey & Tute Chigamba",
+    role: "Nyamaropa cents and Gandanga interval framing",
+    links: [],
+    note:
+      "Nyamaropa-family tunings use Hugh Tracey’s 1963 average Nyamaropa cents, as already noted in this app. Gandanga-family tunings are labeled from Tute Chigamba’s Gandanga interval framing; the exact published measurement citation is still to be verified.",
+  },
+  {
     id: "andy-fowler",
     name: "Andy Fowler / Mbira Magic",
     role: "7-chord progression framework, public song repertoire pages, and Mbira Song Book 1",
@@ -92,38 +159,6 @@ export const ACKNOWLEDGMENTS: Acknowledgment[] = [
     ],
     note:
       "Sympathetic Resonances hosts the Nhemamusasa transcription (Paul Berliner, The Soul of Mbira) and the Bhuka Tiende Variations transcription (Andy Fowler / Mbira Magic, Mbira Song Book 1) used for the exact built-in songs.",
-  },
-  {
-    id: "paul-berliner",
-    name: "Paul Berliner",
-    role: "The Soul of Mbira — Nhemamusasa transcriptions",
-    links: [{ label: "Nhemamusasa transcription", href: SOURCE_URLS.nhemamusasaPiece }],
-    note:
-      "nhemamusasa, nhemamusasa2, and nhemamusasa3 follow Paul Berliner’s Nhemamusasa transcriptions in The Soul of Mbira, as hosted at sympathetic-resonances.org/view_piece/123.",
-  },
-  {
-    id: "mahealani-uchiyama",
-    name: "Māhealani Uchiyama",
-    role: "The Sky That Covers Us All (2013) — Mbavarira recording",
-    links: [{ label: "Mbavarira recording", href: SOURCE_URLS.mahealaniRecording }],
-    note:
-      "mbavarira_mahealani is an audio-analyzed combined pattern from Māhealani Uchiyama’s 2013 recording. The A Gandanga intervals for gandanga_mahealani were measured from that same recording (A3 = 220.4 Hz).",
-  },
-  {
-    id: "chigwedere-magaya",
-    name: "Mugove wekwa Chigwedere / Gwenyambira (mwana) wa Chigwedere & Cosmas Magaya",
-    role: "23/24-key high-nhetete (R9/R10) layout credit",
-    links: [{ label: "Mahororo Kushaura 3", href: SOURCE_URLS.magayaMahororo }],
-    note:
-      "High-nhetete layout credit: Mugove wekwa Chigwedere / Gwenyambira (mwana) wa Chigwedere, Zimbabwe Mbira (Dr. P. Chigwedere). Cosmas Magaya’s traditional 23-key mbira ends at R9 (Mahororo Kushaura 3, 09:54–10:45). Chemutengure (P1) is an FFT-verified teaching skeleton from Mugove’s Kushaura 2 and Kutsinhira 1 Basics lessons, with Nhimutimu story credit Chaka Chawasarira.",
-  },
-  {
-    id: "tracey-chigamba",
-    name: "Hugh Tracey & Tute Chigamba",
-    role: "Nyamaropa cents and Gandanga interval framing",
-    links: [],
-    note:
-      "Nyamaropa-family tunings use Hugh Tracey’s 1963 average Nyamaropa cents, as already noted in this app. Gandanga-family tunings are labeled from Tute Chigamba’s Gandanga interval framing; the exact published measurement citation is still to be verified.",
   },
 ];
 
@@ -580,7 +615,7 @@ export const ABOUT_COPY = {
   title: "Mbira Bliss",
   subtitle: "Honoring the Ancestors",
   dedication:
-    "Special thanks to all the musicians who provided source material, the people of Zimbabwe, Mbira dzeNharira, Andy Fowler and Mbira Magic (mbira.online) for compiling and sharing so much source material, Sympathetic Resonances (sympathetic-resonances.org) for the inspiration of a digital mbira, and the ancestors who made this music.",
+    "Special thanks to the ancestors who made this music (vadzimu), the people of Zimbabwe, and Zimbabwean mbira musicians and lineage holders; to Mbira dzeNharira, founded and led by Tendayi “Samaita” Gahamadze, and Nyamasvisva (Nyamasvisva MaAfrica; The Herald prints Tichaona “Nyamasvisva” MaAfrica); to Zimbabwean teachers, scholars, and oral archives; and to Andy Fowler and Mbira Magic (mbira.online) and Stefan Franke / Sympathetic Resonances (sympathetic-resonances.org) for compiling source material and for the inspiration of a digital mbira.",
   paragraphs: [
     "Mbira Bliss is a personal learning and listening instrument built to help study Shona mbira dzavadzimu tunings, patterns, and interplay. It was created with deep respect for the living musicians, teachers, elders, and traditions of Zimbabwe. It is meant as a study companion, never a replacement for real instruments, gwenyambira teachers, or community gatherings.",
     "Most built-in songs are algorithmic chord-progression patterns, not note-for-note master transcriptions. Only the songs marked exact or audio-analyzed come directly from published transcriptions or recordings.",

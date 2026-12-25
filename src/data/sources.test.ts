@@ -2,6 +2,7 @@ import { existsSync, readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import {
+  ACKNOWLEDGMENTS,
   SONG_PROVENANCE,
   SOURCE_URLS,
   TUNING_PROVENANCE,
@@ -110,6 +111,18 @@ check(
     readme.includes("Sympathetic Resonances ([sympathetic-resonances.org](https://sympathetic-resonances.org/))")
 );
 check("no personal email is published in sources", !/@[a-z0-9.-]+\.[a-z]{2,}/i.test(sourcesSrc + creditsSrc));
+{
+  const ids = ACKNOWLEDGMENTS.map((item) => item.id);
+  const andy = ids.indexOf("andy-fowler");
+  const nharira = ids.indexOf("mbira-dzenharira");
+  const nyamasvisva = ids.indexOf("nyamasvisva");
+  const ancestors = ids.indexOf("ancestors-zimbabwe");
+  check("acknowledgments begin with the ancestors, Zimbabwe, and lineage holders", ancestors === 0);
+  check("Mbira dzeNharira appears before Andy Fowler / Mbira Magic", nharira >= 0 && andy >= 0 && nharira < andy);
+  check("Nyamasvisva appears before Andy Fowler / Mbira Magic", nyamasvisva >= 0 && andy >= 0 && nyamasvisva < andy);
+  check("secondary teaching compilations stay after Zimbabwean teachers and scholars", andy > ids.indexOf("tracey-chigamba") && ids.indexOf("stefan-franke") > andy);
+  check("Andy Fowler credit still keeps the updated-or-removed-on-request note", ACKNOWLEDGMENTS.find((item) => item.id === "andy-fowler")?.note.includes("updated or removed on request") === true);
+}
 check("ngoma sound source stays honest", sourcesSrc.includes("Synthesized ngoma (no CC0 Zimbabwean ngoma recording available yet)"));
 check("README ngoma note stays honest", readme.includes("placeholder — not a transcription") && readme.includes("no CC0 Zimbabwean ngoma recording available yet"));
 check("npm test runs ngoma.test.ts", pkg.includes("src/audio/ngoma.test.ts"));

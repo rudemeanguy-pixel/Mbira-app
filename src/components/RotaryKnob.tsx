@@ -6,6 +6,8 @@ import {
   type KeyboardEvent,
   type PointerEvent as ReactPointerEvent,
 } from "react";
+import { isSliderNudgeKey, nextSliderValueFromKey } from "../lib/sliderKeyboard";
+import { useSliderHoldRepeat } from "../lib/useSliderHoldRepeat";
 
 const DRAG_THRESHOLD_PX = 3;
 const DOUBLE_TAP_MS = 320;
@@ -67,6 +69,8 @@ export function RotaryKnob({
   const [dragValue, setDragValue] = useState<number | null>(null);
 
   const shown = dragValue ?? value;
+  const shownRef = useRef(shown);
+  shownRef.current = shown;
   const span = Math.max(1, max - min);
   const ratio = clamp((shown - min) / span, 0, 1);
   const bipolar = min < 0 && max > 0;
@@ -140,19 +144,34 @@ export function RotaryKnob({
     if (!wasDrag) maybeReset();
   };
 
-  const onKeyDown = (event: KeyboardEvent<HTMLDivElement>) => {
-    let next = shown;
-    if (event.key === "ArrowUp" || event.key === "ArrowRight") next = shown + step;
-    else if (event.key === "ArrowDown" || event.key === "ArrowLeft") next = shown - step;
-    else if (event.key === "Home") next = min;
-    else if (event.key === "End") next = max;
-    else if (event.key === "PageUp") next = shown + step * 10;
-    else if (event.key === "PageDown") next = shown - step * 10;
-    else if ((event.key === "0" || event.key === "Delete") && resetValue !== undefined) next = resetValue;
-    else return;
-    event.preventDefault();
+  const applyKey = (key: string, shiftKey: boolean) => {
+    const next = nextSliderValueFromKey(shownRef.current, min, max, step, { key, shiftKey });
+    if (next === null) return false;
+    shownRef.current = next;
     commit(next);
     setDragValue(null);
+    return true;
+  };
+
+  const hold = useSliderHoldRepeat((key, shiftKey) => {
+    applyKey(key, shiftKey);
+  });
+
+  const onKeyDown = (event: KeyboardEvent<HTMLDivElement>) => {
+    if ((event.key === "0" || event.key === "Delete") && resetValue !== undefined) {
+      event.preventDefault();
+      commit(resetValue);
+      setDragValue(null);
+      return;
+    }
+    if (!applyKey(event.key, event.shiftKey)) return;
+    event.preventDefault();
+    event.stopPropagation();
+    if (!event.repeat && isSliderNudgeKey(event.key)) hold.startHold(event.key, event.shiftKey);
+  };
+
+  const onKeyUp = (event: KeyboardEvent<HTMLDivElement>) => {
+    if (isSliderNudgeKey(event.key)) hold.stopHold();
   };
 
   const wrapStyle: CSSProperties = {
@@ -187,6 +206,8 @@ export function RotaryKnob({
           if (resetValue !== undefined) commit(resetValue);
         }}
         onKeyDown={onKeyDown}
+        onKeyUp={onKeyUp}
+        onBlur={() => hold.stopHold()}
         style={{
           width: 76,
           height: 76,

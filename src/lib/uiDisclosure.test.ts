@@ -69,7 +69,8 @@ check("both live guitar parts share one badge", both.badge === "Electric + Acous
 check("cross-tuning summary shows lock and pairing count", crossTuningDisclosureBadge(true) === `12-chord lock · ${CROSS_TUNING_PRESET_COUNT} pairings`);
 check("tuning mix summary shows active count and tunings", tuningMixDisclosureBadge(4, 1, true) === "4 mbiras · 1 tuning · 12-chord lock");
 check("tuning mix summary pluralizes tunings", tuningMixDisclosureBadge(7, 2, false) === "7 mbiras · 2 tunings");
-check("classic hosho stays compact in the summary", hoshoPatternDisclosureBadge("Classic Kushaura", "classic") === "Classic");
+check("classic hosho stays compact in the summary", hoshoPatternDisclosureBadge("Classic Kushaura", "classic") === "Off · Classic");
+check("hosho summary shows saved level when the shaker is on", hoshoPatternDisclosureBadge("Classic Kushaura", "classic", true, 70) === "70% · Classic");
 check(
   "mixing station summary includes stage, circle, BPM, and High Lines",
   mixingStationDisclosureBadge("Still", 4, "105", true) === "Still · 4 mbiras · 105 BPM · High Lines"
@@ -93,6 +94,8 @@ check("combined panel keeps High Lines and Set Beat", playable.includes('"high-l
 check("Spotlight pills sit with Hold Groove", playable.includes('data-testid="spotlight-focus"') && playable.includes("SPOTLIGHT_PILLS") && playable.includes('data-testid="hold-groove"'));
 check("combined triangle is titled Mixing Station & Variations", playable.includes('title="Mixing Station & Variations"'));
 check("Bira Flow row replaces the single Return to Core button", playable.includes('data-testid="bira-flow"') && playable.includes('data-testid="begin-bira"') && playable.includes('data-testid="gently-fade"') && playable.includes('data-testid="hard-return-to-core"') && playable.includes('data-testid="finish-song"') && !playable.includes(">Return to Core<"));
+check("Hosho on/off and level live inside Hosho Patterns", playable.includes('testId="hosho-patterns"') && playable.includes('aria-label="Toggle Hosho Shaker"') && playable.includes('aria-label="Hosho volume"') && playable.includes("toggleHoshoPreservingVolume"));
+check("rotary knobs and Hosho level share arrow-key slider roles", playable.includes('id="go-low-high"') && playable.includes('id="gone-with-them"') && playable.includes('aria-label="Hosho volume"'));
 check("Hold Groove toggle is in the unified panel", playable.includes('data-testid="hold-groove"'));
 
 check("no disclosure is forced open on fresh load", !playable.includes("defaultOpen={true}") && !playable.includes("defaultOpen"));

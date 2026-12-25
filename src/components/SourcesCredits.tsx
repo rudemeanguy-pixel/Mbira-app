@@ -314,15 +314,15 @@ function AboutSourcesDialog({ open, onClose }: { open: boolean; onClose: () => v
             color: theme.text.primary,
           }}
         >
-          Special thanks to all the musicians who provided source material, the people of Zimbabwe, Mbira dzeNharira, Andy Fowler and Mbira Magic (
+          Special thanks to the ancestors who made this music (vadzimu), the people of Zimbabwe, and Zimbabwean mbira musicians and lineage holders; to Mbira dzeNharira, founded and led by Tendayi “Samaita” Gahamadze, and Nyamasvisva (Nyamasvisva MaAfrica; The Herald prints Tichaona “Nyamasvisva” MaAfrica); to Zimbabwean teachers, scholars, and oral archives; and to Andy Fowler and Mbira Magic (
           <ExtLink href={SOURCE_URLS.mbiraOnline} color={theme.text.primary}>
             mbira.online
           </ExtLink>
-          ) for compiling and sharing so much source material, Sympathetic Resonances (
+          ) and Stefan Franke / Sympathetic Resonances (
           <ExtLink href={SOURCE_URLS.sympatheticResonances} color={theme.text.primary}>
             sympathetic-resonances.org
           </ExtLink>
-          ) for the inspiration of a digital mbira, and the ancestors who made this music.
+          ) for compiling source material and for the inspiration of a digital mbira.
         </p>
         {ABOUT_COPY.paragraphs.map((paragraph) => (
           <p key={paragraph} style={{ margin: "0 0 10px", fontSize: 13.5, lineHeight: 1.5, color: theme.text.primary }}>
