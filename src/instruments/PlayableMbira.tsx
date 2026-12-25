@@ -54,6 +54,7 @@ import {
   applyGoneWithThemStep,
   applyGoLowHigh,
   applyTargetedMutation,
+  applyVariationOnLiveMix,
   buildVariationState,
   circleSizeFromState,
   coreCircleSize,
@@ -68,6 +69,8 @@ import {
   goneWithThemBandLabel,
   goneWithThemIntervalMs,
   loadWilliamSnapshots,
+  lockLiveAnchor,
+  rebaseMixOntoLiveAnchor,
   registerOffsetsFromState,
   restorePureMbiraVoices,
   returnToCoreMix,
@@ -5881,18 +5884,18 @@ export default function App({ sharedPayload }: { sharedPayload?: string | null }
     const live = buildShareState("");
     const result = applyControlledRandomStep(live, Math.random, williamMutationOptions());
     if (JSON.stringify(result.state.slots) === JSON.stringify(live.slots)) return;
-    applyWilliamMix({ ...result.state, referenceHz: live.referenceHz }, result.action.detail);
+    applyWilliamMix({ ...lockLiveAnchor(result.state, live), referenceHz: live.referenceHz }, result.action.detail);
   };
 
   const applyWilliamTargeted = (id: OneButtonActionId) => {
     const live = buildShareState("");
     const result = applyTargetedMutation(live, id, Math.random, williamMutationOptions());
-    applyWilliamMix({ ...result.state, referenceHz: live.referenceHz }, result.action.detail);
+    applyWilliamMix({ ...lockLiveAnchor(result.state, live), referenceHz: live.referenceHz }, result.action.detail);
   };
 
   const applyWilliamPreset = (id: WilliamPresetId) => {
     const live = buildShareState("");
-    const preset = cloneWilliamPresetState(id);
+    const preset = rebaseMixOntoLiveAnchor(cloneWilliamPresetState(id), live);
     applyWilliamMix({ ...preset, referenceHz: live.referenceHz }, WILLIAM_PRESETS.find((item) => item.id === id)?.title ?? "Preset");
   };
 
@@ -5934,7 +5937,7 @@ export default function App({ sharedPayload }: { sharedPayload?: string | null }
     const index = clampVariationIndex(value);
     setWilliamVariation(index);
     const live = buildShareState("");
-    const next = applyWilliamRegisterIfNeeded(buildVariationState(index, williamCircleRef.current), true);
+    const next = applyWilliamRegisterIfNeeded(applyVariationOnLiveMix(live, index, williamCircleRef.current, williamMutationOptions()), true);
     applyWilliamMix(
       { ...next, referenceHz: live.referenceHz },
       `Variation ${index}`,
@@ -5964,7 +5967,7 @@ export default function App({ sharedPayload }: { sharedPayload?: string | null }
     }
     setWilliamGoLowHigh(amount);
     williamGoLowHighRef.current = amount;
-    const next = applyGoLowHigh(live, amount, williamRegisterBaselineRef.current);
+    const next = lockLiveAnchor(applyGoLowHigh(live, amount, williamRegisterBaselineRef.current), live);
     if (amount === 0) williamRegisterBaselineRef.current = registerOffsetsFromState(next);
     applyWilliamMix(
       { ...stampWilliamRegister(next), referenceHz: live.referenceHz },
@@ -5975,7 +5978,7 @@ export default function App({ sharedPayload }: { sharedPayload?: string | null }
 
   const applyWilliamReturnToCore = () => {
     const live = buildShareState("");
-    const next = returnToCoreMix(live);
+    const next = lockLiveAnchor(returnToCoreMix(live), live);
     const size = coreCircleSize(live);
     setWilliamCircle(size);
     setWilliamVariation(1);
@@ -5999,7 +6002,7 @@ export default function App({ sharedPayload }: { sharedPayload?: string | null }
     williamVaryInstrumentsRef.current = on;
     if (!on) {
       const live = buildShareState("");
-      applyWilliamMix({ ...restorePureMbiraVoices(live), referenceHz: live.referenceHz }, "Pure Mbira (With Buzzer)");
+      applyWilliamMix({ ...lockLiveAnchor(restorePureMbiraVoices(live), live), referenceHz: live.referenceHz }, "Pure Mbira (With Buzzer)");
     } else {
       setWilliamLastAction("Vary Instruments on");
     }
@@ -8859,7 +8862,10 @@ export default function App({ sharedPayload }: { sharedPayload?: string | null }
                         <span key={snap.id} style={{ display: "inline-flex", gap: 4 }}>
                           <button
                             type="button"
-                            onClick={() => applyWilliamMix(snapshotState(snap), snap.title)}
+                            onClick={() => {
+                              const live = buildShareState("");
+                              applyWilliamMix({ ...rebaseMixOntoLiveAnchor(snapshotState(snap), live), referenceHz: live.referenceHz }, snap.title);
+                            }}
                             style={{
                               fontSize: 11,
                               padding: "5px 8px",

@@ -7,6 +7,7 @@ import {
   applyGoneWithThemStep,
   applyGoLowHigh,
   applyTargetedMutation,
+  applyVariationOnLiveMix,
   buildVariationState,
   goneWithThemBand,
   goneWithThemBandLabel,
@@ -16,6 +17,7 @@ import {
   registerOffsetsFromState,
   restorePureMbiraVoices,
   returnToCoreMix,
+  ONE_BUTTON_ACTIONS,
   songsHarmonicallyMatch,
   variationBand,
 } from "./williamVariations.ts";
@@ -216,6 +218,71 @@ const soloWild = applyCircleSize(buildVariationState(1, 1), 1);
 soloWild.slots[0].song = "mbavarira";
 const soloCore = returnToCoreMix(soloWild);
 check("Return to Core keeps a solo M1 circle", soloCore.slots[0].song === "mbavarira" && soloCore.slots[1].volume <= 0 && soloCore.slots.slice(2).every((slot) => !slot.enabled));
+
+function withRoot(state: ReturnType<typeof buildVariationState>, root: string) {
+  const next = JSON.parse(JSON.stringify(state)) as typeof state;
+  const from = next.slots[0].root;
+  const delta = (({ C: 0, "C#": 1, D: 2, Eb: 3, E: 4, F: 5, "F#": 6, G: 7, "G#": 8, A: 9, Bb: 10, B: 11 }[root] ?? 9) - ({ C: 0, "C#": 1, D: 2, Eb: 3, E: 4, F: 5, "F#": 6, G: 7, "G#": 8, A: 9, Bb: 10, B: 11 }[from] ?? 9) + 12) % 12;
+  const names = ["C", "C#", "D", "Eb", "E", "F", "F#", "G", "G#", "A", "Bb", "B"];
+  for (const slot of next.slots) {
+    const pc = { C: 0, "C#": 1, D: 2, Eb: 3, E: 4, F: 5, "F#": 6, G: 7, "G#": 8, A: 9, Bb: 10, B: 11 }[slot.root] ?? 9;
+    slot.root = names[(pc + delta) % 12];
+  }
+  next.slots[0].root = root;
+  return next;
+}
+
+function m1RootUnchanged(before: { slots: Array<{ root: string }> }, after: { slots: Array<{ root: string }> }): boolean {
+  return after.slots[0].root === before.slots[0].root;
+}
+
+for (const root of ["B", "F#"] as const) {
+  const live = withRoot(applyCircleSize(buildVariationState(1, 6), 6), root);
+  for (let variation = 1; variation <= 100; variation++) {
+    const next = applyVariationOnLiveMix(live, variation, 6);
+    if (!m1RootUnchanged(live, next)) check(`variation ${variation} keeps root ${root}`, false);
+    if (next.slots[0].song !== live.slots[0].song || next.slots[0].tuning !== live.slots[0].tuning) {
+      check(`variation ${variation} keeps M1 song/tuning at root ${root}`, false);
+    }
+  }
+  check(`all 100 variations keep M1 root ${root}`, true);
+
+  for (const flow of [0, 18, 50, 90]) {
+    let driftState = live;
+    let driftVar = 24;
+    const rng = mulberry32(root === "B" ? 5 : 9);
+    for (let i = 0; i < 12; i++) {
+      const result = applyGoneWithThemStep(driftState, driftVar, 6, rng, { varyInstruments: true }, flow);
+      if (!m1RootUnchanged(live, result.state)) check(`Gone With Them flow ${flow} keeps root ${root}`, false);
+      driftState = result.state;
+      driftVar = result.variation;
+    }
+  }
+  check(`all Gone With Them bands keep M1 root ${root}`, true);
+
+  for (let amount = -100; amount <= 100; amount++) {
+    const next = applyGoLowHigh(live, amount, registerOffsetsFromState(live));
+    if (!m1RootUnchanged(live, next)) check(`Go Low High ${amount} keeps root ${root}`, false);
+  }
+  check(`Go Low High -100..100 keeps M1 root ${root}`, true);
+
+  let stepped = live;
+  const stepRng = mulberry32(root === "B" ? 17 : 23);
+  for (let i = 0; i < 20; i++) {
+    const result = applyControlledRandomStep(stepped, stepRng, { varyInstruments: true });
+    if (!m1RootUnchanged(live, result.state)) check(`one-step mutator ${i + 1} keeps root ${root}`, false);
+    stepped = result.state;
+  }
+  for (const action of ONE_BUTTON_ACTIONS) {
+    const result = applyTargetedMutation(live, action.id, mulberry32(31), { varyInstruments: true });
+    if (!m1RootUnchanged(live, result.state)) check(`targeted ${action.id} keeps root ${root}`, false);
+  }
+  check(`one-step mutator and targeted actions keep M1 root ${root}`, true);
+
+  const variedVoices = restorePureMbiraVoices(applyTargetedMutation(live, "vary-instrument", mulberry32(7), { varyInstruments: true }).state);
+  check(`Vary Instruments keeps M1 root ${root}`, m1RootUnchanged(live, variedVoices));
+  check(`Return to Core keeps M1 root ${root}`, m1RootUnchanged(live, returnToCoreMix(live)));
+}
 
 if (failed > 0) {
   throw new Error(`${failed} williamVariations test${failed === 1 ? "" : "s"} failed`);
