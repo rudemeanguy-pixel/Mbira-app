@@ -313,11 +313,7 @@ function AboutSourcesDialog({ open, onClose }: { open: boolean; onClose: () => v
             color: theme.text.primary,
           }}
         >
-          {ABOUT_COPY.dedicationLines.map((line) => (
-            <p key={line} style={{ margin: "0 0 6px" }}>
-              {line}
-            </p>
-          ))}
+          <p style={{ margin: 0, whiteSpace: "pre-wrap" }}>{ABOUT_COPY.dedication}</p>
         </div>
         {ABOUT_COPY.paragraphs.map((paragraph) => (
           <p key={paragraph} style={{ margin: "0 0 10px", fontSize: 13.5, lineHeight: 1.5, color: theme.text.primary }}>
