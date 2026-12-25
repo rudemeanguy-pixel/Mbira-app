@@ -35,7 +35,7 @@ function slot(n: number, tuningId: string, active: boolean, voice = "real_mbira"
 
 function ensemble(active: Array<[number, string, string?]>): TuningMixSlot[] {
   const bySlot = new Map(active.map(([n, tuning, voice]) => [n, { tuning, voice: voice ?? "real_mbira" }]));
-  return Array.from({ length: 10 }, (_, i) => {
+  return Array.from({ length: 13 }, (_, i) => {
     const n = i + 1;
     const hit = bySlot.get(n);
     return slot(n, hit?.tuning ?? "gandanga", Boolean(hit), hit?.voice ?? "mbira_clean");
@@ -63,9 +63,9 @@ check("newly added Nyamaropa slots use the buzzer voice", mix.filter((s) => s.ac
 
 let capped = mix;
 while (canAddTuning(capped)) capped = addTuningMbira(capped, "mahororo", "E", "real_mbira");
-check("adding stops at 10 mbiras", tuningMixTotal(capped) === 10 && !canAddTuning(capped));
-const stillTen = addTuningMbira(capped, "chakwi", "G", "real_mbira");
-check("an extra add at the cap leaves 10", tuningMixTotal(stillTen) === 10);
+check("adding stops at 13 mbiras", tuningMixTotal(capped) === 13 && !canAddTuning(capped));
+const stillThirteen = addTuningMbira(capped, "chakwi", "G", "real_mbira");
+check("an extra add at the cap leaves 13", tuningMixTotal(stillThirteen) === 13);
 
 let floor = ensemble([[1, "gandanga", "real_mbira"]]);
 check("the last mbira cannot be removed", !canRemoveTuning(floor, "gandanga"));
