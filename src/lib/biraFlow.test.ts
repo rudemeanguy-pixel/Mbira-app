@@ -9,6 +9,7 @@ import {
   beginBiraBringM2,
   beginBiraBpmAtCycle,
   beginBiraCycleBpms,
+  beginBiraLiveBlendState,
   beginBiraOpeningState,
   beginBiraSchedule,
   beginBiraStateAtCycle,
@@ -120,6 +121,12 @@ for (const root of ["B", "F#"] as const) {
   check(`Begin Bira keeps the high-voice cap at root ${root}`, highOccupancySlots(capped).length <= 3 || capped.slots.filter((slot) => slot.enabled && slot.volume > 0).length < 6);
   const cancelled = restoreVoiceSnapshot(cycle5, saved);
   check(`Begin Bira cancel restores saved BPM at root ${root}`, cancelled.bpm === 105 && cancelled.hosho.on === saved.hoshoOn && cancelled.slots[1].enabled === saved.enabled[1]);
+  const liveBlend0 = beginBiraLiveBlendState(live, live, 0);
+  const liveBlend4 = beginBiraLiveBlendState(live, live, 4);
+  check(`live-blend keeps BPM at root ${root}`, liveBlend0.bpm === live.bpm && liveBlend4.bpm === live.bpm);
+  check(`live-blend keeps enabled voices and volumes at root ${root}`, live.slots.every((slot, i) => !slot.enabled || slot.volume <= 0 || (liveBlend0.slots[i].enabled && liveBlend0.slots[i].volume >= slot.volume && liveBlend4.slots[i].enabled && liveBlend4.slots[i].volume >= slot.volume)));
+  check(`live-blend keeps hosho and ngoma at root ${root}`, liveBlend0.hosho.on === live.hosho.on && liveBlend0.hosho.volume >= live.hosho.volume && liveBlend0.ngoma.on === live.ngoma.on && liveBlend0.ngoma.volume >= live.ngoma.volume);
+  check(`live-blend keeps root song and tuning at root ${root}`, rootsUnchanged(live, liveBlend0) && liveBlend0.slots[0].tuning === live.slots[0].tuning && liveBlend0.slots[0].root === root && liveBlend4.slots[0].song === live.slots[0].song);
 
   const faded = fadeOuterVoices(live, saved, 0.5);
   check(`Gently Fade mid-step keeps root ${root}`, rootsUnchanged(live, faded));

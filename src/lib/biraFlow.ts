@@ -355,6 +355,68 @@ export function beginBiraStateAtCycle(
   return applyCoordinatedHighCap(lockRootAndSong(withRegister, { ...live, bpm: next.bpm }));
 }
 
+export function beginBiraLiveBlendState(
+  live: MixShareState,
+  savedMix: MixShareState,
+  cycleIndex: number
+): MixShareState {
+  const next = cloneMix(live);
+  const progress = Math.max(0, Math.min(1, cycleIndex / BEGIN_BIRA_CYCLES));
+  const eased = easeInOutSCurve(progress);
+
+  next.slots.forEach((slot, index) => {
+    const liveSlot = live.slots[index];
+    if (liveSlot.enabled && liveSlot.volume > 0) {
+      slot.enabled = true;
+      slot.volume = Math.max(slot.volume, liveSlot.volume);
+    }
+  });
+
+  if (cycleIndex >= 2) {
+    savedMix.slots.forEach((savedSlot, index) => {
+      if (!savedSlot.enabled || savedSlot.volume <= 0) return;
+      if (live.slots[index].enabled && live.slots[index].volume > 0) return;
+      next.slots[index] = { ...savedSlot };
+      if (next.slots[index].linked) {
+        next.slots[index].song = next.slots[0].song;
+        next.slots[index].tuning = next.slots[0].tuning;
+        next.slots[index].root = next.slots[0].root;
+      }
+      next.slots[index].enabled = true;
+      next.slots[index].volume = Math.max(
+        live.slots[index].volume,
+        Math.round((savedSlot.volume > 0 ? savedSlot.volume : 60) * Math.max(0.35, eased))
+      );
+    });
+  }
+
+  if (live.hosho.on) {
+    next.hosho.on = true;
+    next.hosho.volume = Math.max(live.hosho.volume, savedMix.hosho.volume, next.hosho.volume);
+    next.hosho.pattern = live.hosho.pattern;
+    next.hosho.buzz = live.hosho.buzz;
+  } else if (savedMix.hosho.on && cycleIndex >= 3) {
+    next.hosho.on = true;
+    next.hosho.pattern = savedMix.hosho.pattern;
+    next.hosho.buzz = savedMix.hosho.buzz;
+    next.hosho.volume = Math.max(live.hosho.volume, Math.round((savedMix.hosho.volume || 70) * Math.max(0.4, eased)));
+  }
+
+  if (live.ngoma.on) {
+    next.ngoma.on = true;
+    next.ngoma.volume = Math.max(live.ngoma.volume, savedMix.ngoma.volume, next.ngoma.volume);
+  } else if (savedMix.ngoma.on && cycleIndex >= 3) {
+    next.ngoma.on = true;
+    next.ngoma.volume = Math.max(live.ngoma.volume, savedMix.ngoma.volume * Math.max(0.4, eased));
+  }
+
+  next.bpm = live.bpm;
+  next.variation = { ...live.variation };
+  next.goLowHigh = live.goLowHigh ?? 0;
+  if (live.registerBaseline) next.registerBaseline = [...live.registerBaseline];
+  return applyCoordinatedHighCap(lockRootAndSong(next, live));
+}
+
 export function beginBiraBloomVariation(savedVariation: number, cycleIndex: number): number {
   if (cycleIndex < 4) return 1;
   const bloom = Math.min(1, (cycleIndex - 3) / (BEGIN_BIRA_CYCLES - 3));
