@@ -31,7 +31,7 @@ self.addEventListener("activate", (event) => {
   event.waitUntil(
     (async () => {
       const keys = await caches.keys();
-      await Promise.all(keys.filter((key) => key !== CACHE).map((key) => caches.delete(key)));
+      await Promise.all(keys.filter((key) => key !== CACHE && !key.startsWith("mbira-app-preview-")).map((key) => caches.delete(key)));
       await self.clients.claim();
     })()
   );
@@ -41,11 +41,12 @@ function scopePath() {
   return new URL(self.registration.scope).pathname;
 }
 
-/** Version folders (/v5.0.1/, /v5.2.0/, …) keep their own workers and files. */
+/** Version folders (/v5.0.1/, …), preview folders (/preview-v5.7/, …), and /stats/ keep their own workers and files. */
 function isPreservedVersionPath(url) {
   const scope = scopePath();
   if (!url.pathname.startsWith(scope)) return false;
-  return /^v\d+(?:\.\d+)*\//.test(url.pathname.slice(scope.length));
+  const rel = url.pathname.slice(scope.length);
+  return /^(?:v\d+(?:\.\d+)*|preview-[^/]+|stats)(?:\/|$)/.test(rel);
 }
 
 function inScope(url) {
