@@ -273,7 +273,15 @@ check("full 13-slot share link stays under the payload cap", encodeMixShare(thir
 const chemuThirteen = defaultMixShareState();
 chemuThirteen.focus = 13;
 chemuThirteen.slots[0] = { ...chemuThirteen.slots[0], song: "chemutengure", tuning: "nyamaropa", root: "Bb" };
-for (let i = 1; i < 13; i++) chemuThirteen.slots[i] = { ...chemuThirteen.slots[i], enabled: true, song: "chemutengure", linked: true };
+for (let i = 1; i < 13; i++) {
+  chemuThirteen.slots[i] = {
+    ...chemuThirteen.slots[i],
+    enabled: true,
+    song: "chemutengure",
+    linked: true,
+    volume: chemuThirteen.slots[i].volume > 0 ? chemuThirteen.slots[i].volume : 85,
+  };
+}
 const chemuThirteenBack = decodeMixShare(encodeMixShare(chemuThirteen));
 same("chemutengure 13-slot mix round-trips with ngoma omitted", chemuThirteenBack.state, chemuThirteen);
 check("chemutengure 13-slot default mix omits ng", wireJson(encodeMixShare(chemuThirteen)).ng == null);
