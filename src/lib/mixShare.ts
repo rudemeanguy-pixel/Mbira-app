@@ -516,6 +516,12 @@ function expandWire(rec: Record<string, unknown>): Record<string, unknown> {
       slots[i] = { ...(slots[i] ?? {}), song: slots[i]?.song ?? rec.s };
     }
   }
+  if (typeof rec.on === "number" && Number.isFinite(rec.on)) {
+    const mask = rec.on >>> 0;
+    for (let i = 0; i < SLOT_COUNT; i++) {
+      slots[i] = { ...(slots[i] ?? {}), enabled: (mask & (1 << i)) !== 0 };
+    }
+  }
   const variation = asRecord(rec.va);
   const hosho = asRecord(rec.h);
   const ngoma = asRecord(rec.ng);
@@ -647,9 +653,15 @@ function toWire(state: MixShareState): Record<string, unknown> {
 
   const sharedSong = state.slots.every((slot) => slot.song === state.slots[0].song) ? state.slots[0].song : null;
   if (sharedSong && sharedSong !== defaults.slots[0].song) wire.s = sharedSong;
+  const enabledMask = state.slots.reduce((mask, slot, index) => (slot.enabled ? mask | (1 << index) : mask), 0);
+  const defaultMask = defaults.slots.reduce((mask, slot, index) => (slot.enabled ? mask | (1 << index) : mask), 0);
+  if (enabledMask !== defaultMask) wire.on = enabledMask;
   const slots: Record<string, unknown> = {};
   state.slots.forEach((slot, index) => {
-    const comparable = sharedSong ? { ...slot, song: defaults.slots[index].song } : slot;
+    const comparable = {
+      ...(sharedSong ? { ...slot, song: defaults.slots[index].song } : slot),
+      enabled: defaults.slots[index].enabled,
+    };
     const delta = diffSlot(comparable, defaults.slots[index]);
     if (delta) slots[String(index + 1)] = delta;
   });

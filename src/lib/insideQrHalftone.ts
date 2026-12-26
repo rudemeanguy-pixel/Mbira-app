@@ -7,7 +7,10 @@ import { renderWoodcutArt, sampleGray, type GrayImage } from "./woodcutArt.ts";
 export const HALFTONE_SUBDIV = 3;
 export const HALFTONE_AGREE_BLEND = 0.92;
 export const HALFTONE_DISAGREE_BLEND = 0.85;
-export const INSIDE_QR_CREAM = { r: 255, g: 248, b: 236 };
+/** Phone cameras need a large pure center so glare and blur cannot wash the bit out. */
+export const CENTER_ANCHOR_FRACTION = 0.48;
+export const INSIDE_QR_CREAM = { r: 255, g: 255, b: 255 };
+export const INSIDE_QR_WHITE = { r: 255, g: 255, b: 255 };
 
 export interface InsideQrRenderOptions {
   url: string;
@@ -34,6 +37,11 @@ function mixChannel(qrDark: boolean, artValue: number, agree: boolean): number {
   const qr = qrDark ? 0 : 255;
   const blend = agree ? HALFTONE_AGREE_BLEND : HALFTONE_DISAGREE_BLEND;
   return clampByte(blend * artValue + (1 - blend) * qr);
+}
+
+/** Keep outer-ring artwork from crossing mid-gray so it never fights the center anchors. */
+function clampArtForScan(qrDark: boolean, artValue: number): number {
+  return qrDark ? Math.min(artValue, 64) : Math.max(artValue, 196);
 }
 
 export function binarizeArt(art: GrayImage, threshold = 168): GrayImage {
@@ -144,31 +152,28 @@ function paintModule(
   u1: number,
   v1: number
 ): void {
-  const sub = modulePixels / HALFTONE_SUBDIV;
-  for (let sy = 0; sy < HALFTONE_SUBDIV; sy++) {
-    for (let sx = 0; sx < HALFTONE_SUBDIV; sx++) {
-      const center = sx === 1 && sy === 1;
-      const u = u0 + ((sx + 0.5) / HALFTONE_SUBDIV) * (u1 - u0);
-      const v = v0 + ((sy + 0.5) / HALFTONE_SUBDIV) * (v1 - v0);
-      const artValue = sampleGray(art, u, v);
-      const artDark = artValue < 128;
-      let value: number;
-      if (reserved || center) value = dark ? 0 : 255;
-      else value = mixChannel(dark, artValue, artDark === dark);
-      const x0 = Math.round(originX + sx * sub);
-      const y0 = Math.round(originY + sy * sub);
-      const x1 = Math.round(originX + (sx + 1) * sub);
-      const y1 = Math.round(originY + (sy + 1) * sub);
-      for (let y = y0; y < y1; y++) {
-        for (let x = x0; x < x1; x++) {
-          if (x < 0 || y < 0 || x >= image.width || y >= image.height) continue;
-          const i = (y * image.width + x) * 4;
-          image.data[i] = value;
-          image.data[i + 1] = value;
-          image.data[i + 2] = value;
-          image.data[i + 3] = 255;
-        }
+  const pure = dark ? 0 : 255;
+  const anchor = Math.max(1, Math.round(modulePixels * CENTER_ANCHOR_FRACTION));
+  const anchor0 = Math.floor((modulePixels - anchor) / 2);
+  const anchor1 = anchor0 + anchor;
+  for (let py = 0; py < modulePixels; py++) {
+    for (let px = 0; px < modulePixels; px++) {
+      const x = originX + px;
+      const y = originY + py;
+      if (x < 0 || y < 0 || x >= image.width || y >= image.height) continue;
+      const inAnchor = px >= anchor0 && px < anchor1 && py >= anchor0 && py < anchor1;
+      let value = pure;
+      if (!reserved && !inAnchor) {
+        const u = u0 + ((px + 0.5) / modulePixels) * (u1 - u0);
+        const v = v0 + ((py + 0.5) / modulePixels) * (v1 - v0);
+        const artValue = clampArtForScan(dark, sampleGray(art, u, v));
+        value = mixChannel(dark, artValue, (artValue < 128) === dark);
       }
+      const i = (y * image.width + x) * 4;
+      image.data[i] = value;
+      image.data[i + 1] = value;
+      image.data[i + 2] = value;
+      image.data[i + 3] = 255;
     }
   }
 }
@@ -210,9 +215,9 @@ export function rasterInsideQr(options: InsideQrRenderOptions): InsideQrRenderRe
   const data = new Uint8ClampedArray(dim * dim * 4);
   for (let i = 0; i < dim * dim; i++) {
     const o = i * 4;
-    data[o] = INSIDE_QR_CREAM.r;
-    data[o + 1] = INSIDE_QR_CREAM.g;
-    data[o + 2] = INSIDE_QR_CREAM.b;
+    data[o] = INSIDE_QR_WHITE.r;
+    data[o + 1] = INSIDE_QR_WHITE.g;
+    data[o + 2] = INSIDE_QR_WHITE.b;
     data[o + 3] = 255;
   }
   const image: RasterImage = { data, width: dim, height: dim };
@@ -244,7 +249,10 @@ export function rasterInsideQr(options: InsideQrRenderOptions): InsideQrRenderRe
       );
     }
   }
-  paintGlow(image, glowPad, glowPad, qrSize, options.pulse ?? 0.55);
+  // Keep a solid white quiet zone. Decorative glow stays outside the QR crop.
+  if ((options.pulse ?? 0) > 0 && glowPad > 0) {
+    paintGlow(image, glowPad, glowPad, qrSize, options.pulse ?? 0);
+  }
   return { image, matrix, motif, qrOrigin: { x: glowPad, y: glowPad, size: qrSize } };
 }
 
@@ -309,6 +317,34 @@ export function reservedModulesStayCrisp(matrix: QrMatrix, image: RasterImage, o
       const dark = matrix.cells[my * matrix.size + mx] === true;
       const expect = inQuiet ? 255 : dark ? 0 : 255;
       if (image.data[i] !== expect || image.data[i + 1] !== expect || image.data[i + 2] !== expect) return false;
+    }
+  }
+  return true;
+}
+
+export function centerAnchorsAreWide(
+  matrix: QrMatrix,
+  image: RasterImage,
+  originX: number,
+  originY: number,
+  modulePixels: number,
+  fraction = CENTER_ANCHOR_FRACTION
+): boolean {
+  const anchor = Math.max(1, Math.round(modulePixels * fraction));
+  const anchor0 = Math.floor((modulePixels - anchor) / 2);
+  const anchor1 = anchor0 + anchor;
+  for (let my = 0; my < matrix.size; my++) {
+    for (let mx = 0; mx < matrix.size; mx++) {
+      const dark = matrix.cells[my * matrix.size + mx] === true;
+      const expect = dark ? 0 : 255;
+      for (let py = anchor0; py < anchor1; py++) {
+        for (let px = anchor0; px < anchor1; px++) {
+          const x = originX + mx * modulePixels + px;
+          const y = originY + my * modulePixels + py;
+          const i = (y * image.width + x) * 4;
+          if (image.data[i] !== expect || image.data[i + 1] !== expect || image.data[i + 2] !== expect) return false;
+        }
+      }
     }
   }
   return true;

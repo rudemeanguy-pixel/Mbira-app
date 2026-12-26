@@ -3,6 +3,8 @@ import { buildShareUrl, defaultMixShareState, encodeMixShare } from "./mixShare.
 import { encodeQrMatrix } from "./qrCode.ts";
 import { isReservedQrModule } from "./qrReserved.ts";
 import {
+  CENTER_ANCHOR_FRACTION,
+  centerAnchorsAreWide,
   cropQrRegion,
   dataCentersLocked,
   downscaleRaster,
@@ -37,7 +39,7 @@ function decode(image: { data: Uint8ClampedArray; width: number; height: number 
   return jsQR(image.data, image.width, image.height, { inversionAttempts: "dontInvert" })?.data ?? null;
 }
 
-const origin = "https://rudemeanguy-pixel.github.io/Mbira-app/preview-v6.1/";
+const origin = "https://rudemeanguy-pixel.github.io/Mbira-app/preview-v6.3/";
 
 function urlFor(song: string): string {
   const state = defaultMixShareState();
@@ -52,6 +54,8 @@ check("inside QR prefers error correction H", rendered.matrix.errorCorrection ==
 check("inside QR chooses a mask in 0..7", rendered.matrix.maskPattern >= 0 && rendered.matrix.maskPattern <= 7);
 check("reserved modules stay crisp", reservedModulesStayCrisp(rendered.matrix, rendered.image, rendered.qrOrigin.x, rendered.qrOrigin.y, 9));
 check("every module center stays locked to the QR bit", dataCentersLocked(rendered.matrix, rendered.image, rendered.qrOrigin.x, rendered.qrOrigin.y, 9));
+check("center anchors cover at least 46% of each module", CENTER_ANCHOR_FRACTION >= 0.46 && CENTER_ANCHOR_FRACTION <= 0.5);
+check("center anchors stay pure across the wide scan square", centerAnchorsAreWide(rendered.matrix, rendered.image, rendered.qrOrigin.x, rendered.qrOrigin.y, 9));
 check("quiet zone stays outside the glow paint", (() => {
   const crop = cropQrRegion(rendered);
   const mid = 4;
@@ -88,7 +92,7 @@ check("prepared wagon art is binary", wagonArt.data.every((value) => value === 0
 
 for (const songId of REPERTOIRE_SONG_IDS) {
   const url = urlFor(songId);
-  check(`${songId} share url stays on preview-v6.1`, url.includes("/preview-v6.1/"));
+  check(`${songId} share url stays on preview-v6.3`, url.includes("/preview-v6.3/"));
 }
 
 if (failed) {

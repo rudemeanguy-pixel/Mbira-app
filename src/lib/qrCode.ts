@@ -4,9 +4,9 @@ import QRCode from "qrcode";
 export const QR_MARGIN = 4;
 export const QR_ERROR_CORRECTION = "H" as const;
 export const QR_ERROR_CORRECTION_FALLBACK = "M" as const;
-/** Preferred artistic versions. Longer Share Mix URLs step up automatically. */
-export const QR_PREFERRED_MIN_VERSION = 7;
-export const QR_PREFERRED_MAX_VERSION = 9;
+/** Prefer the smallest symbol that fits so phone cameras see larger modules. */
+export const QR_PREFERRED_MIN_VERSION = 1;
+export const QR_PREFERRED_MAX_VERSION = 40;
 
 export interface QrMatrix {
   size: number;
@@ -67,7 +67,7 @@ function pickSymbol(text: string, options: EncodeQrOptions) {
 /**
  * Build a QR symbol for `text` entirely in-process. No image API.
  * Dark modules are true; the margin cells stay false (white).
- * Prefers Version 7–9 with error correction H when the payload fits.
+ * Uses the smallest version that fits, with error correction H when possible.
  */
 export function encodeQrMatrix(text: string, options: EncodeQrOptions = {}): QrMatrix {
   const { qr, errorCorrection } = pickSymbol(text, options);
