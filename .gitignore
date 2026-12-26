@@ -7,5 +7,7 @@ android
 ios
 .idea
 .vscode
+.workflow-tools
+identity.json
 *.apk
 *.aab
