@@ -4,7 +4,7 @@ import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { buildShareUrl, defaultMixShareState, encodeMixShare } from "./mixShare.ts";
 import { encodeQrMatrix, QR_ERROR_CORRECTION, QR_MARGIN, type QrMatrix } from "./qrCode.ts";
-import { detectQrOutlineFigures, outlineStrokeIsEdgeSafe } from "./qrOutlines.ts";
+import { detectQrOutlineFigures, outlineLeavesModuleCenters, outlineStrokeIsEdgeSafe } from "./qrOutlines.ts";
 import { songFullscreenCredit } from "./songCredits.ts";
 
 const require = createRequire(import.meta.url);
@@ -110,9 +110,10 @@ function touchesReserved(matrix: QrMatrix, x: number, y: number): boolean {
 }
 
 check("share QR now prefers error correction H", QR_ERROR_CORRECTION === "H");
-check("outline strokes stay thinner than half a module", outlineStrokeIsEdgeSafe(0.2) && outlineStrokeIsEdgeSafe(0.38));
+check("outline strokes stay thinner than half a module", outlineStrokeIsEdgeSafe(0.18) && outlineStrokeIsEdgeSafe(0.34));
+check("outline glow stays off module centers", outlineLeavesModuleCenters(0.18) && outlineLeavesModuleCenters(0.34));
 
-const origin = "https://rudemeanguy-pixel.github.io/Mbira-app/preview-v5.9/";
+const origin = "https://rudemeanguy-pixel.github.io/Mbira-app/preview-v6.0/";
 const urls = [
   ["default mix", buildShareUrl(encodeMixShare(defaultMixShareState()), origin)],
   [

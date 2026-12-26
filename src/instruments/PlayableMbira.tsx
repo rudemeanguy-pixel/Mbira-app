@@ -7944,6 +7944,8 @@ export default function App({ sharedPayload }: { sharedPayload?: string | null }
         onClose={() => setShareOpen(false)}
         buildState={buildShareState}
         onApply={applySharedMix}
+        bpm={demoBpm}
+        playing={demoPlaying}
       />
     </div>
   );

@@ -340,8 +340,9 @@ export function detectQrOutlineFigures(matrix: QrMatrix): QrOutlineFigure[] {
         if (score < MIN_SCORE) continue;
         const mask = silhouetteMask(matrix, x, y, size);
         const contour = contourFromMask(mask, x, y, size);
-        if (!contour.edges.length) continue;
-        candidates.push({ x, y, size, score, path: contour.path, edges: contour.edges });
+        const edges = contour.edges.filter((edge) => edgeStaysReservedSafe(matrix, edge));
+        if (!edges.length) continue;
+        candidates.push({ x, y, size, score, path: contour.path, edges });
       }
     }
   }
@@ -355,6 +356,28 @@ export function detectQrOutlineFigures(matrix: QrMatrix): QrOutlineFigure[] {
   return chosen;
 }
 
+function edgeStaysReservedSafe(matrix: QrMatrix, edge: QrOutlineEdge): boolean {
+  const samples = [
+    [edge.x1, edge.y1],
+    [edge.x2, edge.y2],
+    [(edge.x1 + edge.x2) / 2, (edge.y1 + edge.y2) / 2],
+  ] as const;
+  for (const [x, y] of samples) {
+    const cx = Math.min(matrix.size - 1, Math.max(0, Math.floor(x === matrix.size ? x - 1 : x)));
+    const cy = Math.min(matrix.size - 1, Math.max(0, Math.floor(y === matrix.size ? y - 1 : y)));
+    if (inFinderOrQuiet(matrix, cx, cy) && (x < matrix.margin || y < matrix.margin || x > matrix.size - matrix.margin || y > matrix.size - matrix.margin)) {
+      return false;
+    }
+    if (x < matrix.margin || y < matrix.margin || x > matrix.size - matrix.margin || y > matrix.size - matrix.margin) return false;
+  }
+  return true;
+}
+
 export function outlineStrokeIsEdgeSafe(strokeModules: number): boolean {
   return strokeModules > 0 && strokeModules < 0.5;
+}
+
+/** True when a stroke stays on module borders and never covers a sampling center. */
+export function outlineLeavesModuleCenters(strokeModules: number): boolean {
+  return outlineStrokeIsEdgeSafe(strokeModules) && strokeModules <= 0.38;
 }

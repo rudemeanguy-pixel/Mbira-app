@@ -25,21 +25,26 @@ function check(name: string, cond: boolean): void {
 check("Share QR offers a Full Screen button", source.includes("Full Screen") && source.includes('data-testid="share-mix-qr-fullscreen-open"'));
 check("clicking the QR can open full screen", source.includes('data-testid="share-mix-qr-open"') && source.includes("Show QR code full screen"));
 check("full-screen overlay uses a viewport portal", source.includes("createPortal") && source.includes("share-mix-qr-fullscreen"));
-check("full-screen QR stays crisp", source.includes('shapeRendering="crispEdges"') && source.includes("min(88vw, calc(100dvh - 260px))"));
+check("full-screen QR stays crisp", source.includes('shapeRendering="crispEdges"') && source.includes("min(78vw, calc(100dvh - 280px))"));
+check("inline QR stays square when the share panel is narrow", source.includes('height: "auto"') && source.includes('aspectRatio: "1 / 1"'));
 check("full-screen overlay covers the viewport", styles.includes(".share-qr-fullscreen") && styles.includes("100vw") && styles.includes("100dvh") && styles.includes("z-index: 10000"));
+check("full-screen overlay uses the obsidian cymatic field", styles.includes("background: #12100e"));
 check("full-screen card keeps a white quiet zone", styles.includes(".share-qr-fullscreen-card") && styles.includes("background: #ffffff"));
 check("Escape closes the share panel only when QR full screen is closed", panel.includes('share-mix-qr-fullscreen'));
 check("outside clicks ignore the QR full-screen overlay", playable.includes('share-mix-qr-fullscreen'));
 check("full screen does not call requestFullscreen", !source.includes("requestFullscreen"));
 check("Share QR offers an Outline Figures toggle", source.includes("Outline Figures") && source.includes("Hide Outlines") && source.includes("share-mix-qr-outlines-toggle"));
+check("full-screen view offers Cymatic Waves and Download PNG", source.includes("Cymatic Waves") && source.includes("Download PNG") && source.includes("share-mix-qr-fullscreen-cymatic-toggle"));
 check("full-screen view shows song credits", source.includes("share-mix-qr-fullscreen-credits") && source.includes("songFullscreenCredit"));
-check("Save QR can stamp outlines into the PNG", source.includes("downloadQrPng(matrix, outlinesOn ? figures : null)"));
+check("Save QR can stamp outlines into the PNG", source.includes("outlinesOn ? figures : null"));
+check("cymatic waves use the Chladni helper", source.includes("cymaticModeFromSignature") && source.includes("paintCymaticCanvas"));
+check("cymatic waves host the bira scene library", source.includes("BiraSceneLayer"));
 
-const SAMPLE_URL = "https://rudemeanguy-pixel.github.io/Mbira-app/preview-v5.9/?mix=fullscreen-test";
+const SAMPLE_URL = "https://rudemeanguy-pixel.github.io/Mbira-app/preview-v6.0/?mix=fullscreen-test";
 
 function installDom(): JSDOM {
   const dom = new JSDOM("<!doctype html><html><body><div id='root'></div></body></html>", {
-    url: "https://rudemeanguy-pixel.github.io/Mbira-app/preview-v5.9/",
+    url: "https://rudemeanguy-pixel.github.io/Mbira-app/preview-v6.0/",
     pretendToBeVisual: true,
   });
   const { window } = dom;
@@ -57,8 +62,11 @@ function installDom(): JSDOM {
   assign("DocumentFragment", window.DocumentFragment);
   assign("MutationObserver", window.MutationObserver);
   assign("getComputedStyle", window.getComputedStyle.bind(window));
-  assign("requestAnimationFrame", window.requestAnimationFrame.bind(window));
-  assign("cancelAnimationFrame", window.cancelAnimationFrame.bind(window));
+  assign("requestAnimationFrame", (cb: FrameRequestCallback) => window.setTimeout(() => cb(Date.now()), 0) as unknown as number);
+  assign("cancelAnimationFrame", (id: number) => window.clearTimeout(id));
+  if (typeof window.matchMedia !== "function") {
+    assign("matchMedia", () => ({ matches: false, addListener() {}, removeListener() {}, addEventListener() {}, removeEventListener() {} }));
+  }
   assign("KeyboardEvent", window.KeyboardEvent);
   assign("MouseEvent", window.MouseEvent);
   assign("Event", window.Event);
@@ -126,6 +134,8 @@ try {
   check("full-screen QR uses a white quiet-zone background", fullscreenSvg?.style.background === "rgb(255, 255, 255)" || fullscreenSvg?.getAttribute("style")?.includes("#FFFFFF") === true || fullscreenSvg?.style.background === "#FFFFFF");
   check("full-screen QR stays square", fullscreenSvg?.style.aspectRatio === "1 / 1" || fullscreenSvg?.getAttribute("style")?.includes("aspect-ratio") === true);
   check("full-screen QR keeps outlines when the toggle is on", !!document.querySelector('[data-testid="share-mix-qr-fullscreen-svg"] [data-testid="share-mix-qr-outlines"]'));
+  check("full screen enables the cymatic wave field", overlay?.getAttribute("data-cymatic") === "on" && !!document.querySelector('[data-testid="share-mix-qr-cymatic-canvas"]'));
+  check("full screen shows the bira scene library", !!document.querySelector('[data-testid="share-mix-qr-bira-scenes"] [data-bira-motif]'));
   check("full-screen view shows the mbavarira song title", document.querySelector('[data-testid="share-mix-qr-fullscreen-song"]')?.textContent === "Mbavarira (Mavembe)");
   check(
     "full-screen view shows the repo masters list",
@@ -145,6 +155,20 @@ try {
   });
   await flush();
   check("Outline Figures can be turned back on in full screen", !!document.querySelector('[data-testid="share-mix-qr-fullscreen-svg"] [data-testid="share-mix-qr-outlines"]'));
+
+  const cymaticToggle = document.querySelector('[data-testid="share-mix-qr-fullscreen-cymatic-toggle"]') as HTMLButtonElement | null;
+  const downloadButton = document.querySelector('[data-testid="share-mix-qr-fullscreen-download"]');
+  check("full-screen actions include Cymatic Waves, Download PNG, and Close", !!cymaticToggle && !!downloadButton && !!closeButton);
+  await React.act(async () => {
+    cymaticToggle?.click();
+  });
+  await flush();
+  check("Cymatic Waves can be turned off", overlay?.getAttribute("data-cymatic") === "off" && !document.querySelector('[data-testid="share-mix-qr-cymatic-canvas"]'));
+  await React.act(async () => {
+    cymaticToggle?.click();
+  });
+  await flush();
+  check("Cymatic Waves can be turned back on", !!document.querySelector('[data-testid="share-mix-qr-cymatic-canvas"]'));
 
   await React.act(async () => {
     closeButton?.click();
