@@ -109,10 +109,7 @@ button {
 
 .share-qr-fullscreen {
   position: fixed;
-  top: 0;
-  left: 0;
-  right: 0;
-  bottom: 0;
+  inset: 0;
   width: 100%;
   height: 100vh;
   height: 100dvh;
@@ -121,13 +118,12 @@ button {
   display: flex;
   flex-direction: column;
   align-items: center;
-  justify-content: flex-start;
-  gap: 10px;
+  justify-content: center;
+  gap: 12px;
   padding: max(16px, env(safe-area-inset-top)) 12px max(16px, env(safe-area-inset-bottom));
   box-sizing: border-box;
   background: #12100e;
   overflow: hidden;
-  --fullscreen-qr-size: 280px;
 }
 
 .share-qr-cymatic-canvas,
@@ -166,93 +162,73 @@ button {
   display: block;
 }
 
-.share-qr-fullscreen-brand,
+.share-qr-fullscreen-stage,
 .share-qr-fullscreen-card,
-.share-qr-fullscreen-credits,
-.share-qr-fullscreen-actions {
+.share-qr-fullscreen-caption,
+.share-qr-fullscreen-close {
   position: relative;
   z-index: 1;
 }
 
-.share-qr-fullscreen-brand {
+.share-qr-fullscreen-stage {
   display: flex;
   flex-direction: column;
   align-items: center;
-  gap: 2px;
-  color: #e8c27a;
-  letter-spacing: 0.08em;
-  text-transform: none;
-}
-
-.share-qr-fullscreen-brand span {
-  font-size: 22px;
-  font-weight: 700;
-}
-
-.share-qr-fullscreen-brand small {
-  font-size: 12px;
-  color: #c4a882;
-  letter-spacing: 0.16em;
+  gap: 12px;
+  max-width: 96vw;
 }
 
 .share-qr-fullscreen-card {
   background: #ffffff;
-  padding: min(4vw, 28px);
+  padding: min(5vw, 28px);
   border-radius: 16px;
   line-height: 0;
   box-sizing: border-box;
-  max-width: 96vw;
-  max-height: 86dvh;
+  width: min(92vw, 78vh);
+  height: min(92vw, 78vh);
+  display: flex;
+  align-items: center;
+  justify-content: center;
   box-shadow: 0 0 0 1px rgba(255, 255, 255, 0.9), 0 18px 48px rgba(0, 0, 0, 0.45);
 }
 
+.share-qr-fullscreen-caption,
 .share-qr-fullscreen-credits {
   max-width: min(88vw, 640px);
   display: flex;
   flex-direction: column;
   align-items: center;
-  gap: 3px;
+  gap: 4px;
   text-align: center;
   color: #f6e8d4;
   line-height: 1.3;
   padding: 4px 10px;
-  border-radius: 12px;
-  background: rgba(18, 16, 14, 0.72);
-  overflow: visible;
 }
 
+.share-qr-fullscreen-caption strong,
 .share-qr-fullscreen-credits strong {
-  font-size: 18px;
+  font-size: 16px;
   font-weight: 800;
 }
 
+.share-qr-fullscreen-caption span,
 .share-qr-fullscreen-credits span {
   font-size: 12px;
   color: #c4a882;
+  display: -webkit-box;
+  -webkit-line-clamp: 3;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
 }
 
-.share-qr-fullscreen-actions {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  justify-content: center;
-  gap: 10px;
-  width: min(96vw, 720px);
-  padding: 8px 0 max(12px, env(safe-area-inset-bottom));
-  position: sticky;
-  bottom: 0;
-  background: #12100e;
-}
-
-.share-qr-fullscreen-actions button {
-  min-height: 44px;
-}
-
-.share-qr-fullscreen-cymatic,
-.share-qr-fullscreen-download,
 .share-qr-fullscreen-close {
+  position: absolute;
+  top: max(12px, env(safe-area-inset-top));
+  right: max(12px, env(safe-area-inset-right));
+  z-index: 2;
+  min-width: 72px;
   min-height: 44px;
-  padding: 10px 18px;
+  padding: 10px 16px;
   border-radius: 10px;
   border: 2px solid #f59e0b;
   background: #b45309;
@@ -262,19 +238,114 @@ button {
   cursor: pointer;
 }
 
-.share-qr-fullscreen-cymatic,
-.share-qr-fullscreen-download {
-  background: transparent;
-  color: #f59e0b;
-  font-size: 14px;
-}
-
-.share-qr-fullscreen.is-cymatic .share-qr-fullscreen-cymatic {
-  background: rgba(245, 158, 11, 0.16);
-}
-
 .share-qr-fullscreen.is-inside .share-qr-fullscreen-card {
-  background: #fff8ec;
+  background: #ffffff;
+}
+
+.share-qr-morph canvas,
+.share-qr-morph svg,
+[data-testid="share-mix-qr-art"],
+[data-testid="share-mix-qr-fullscreen-art"] {
+  image-rendering: pixelated;
+  image-rendering: crisp-edges;
+}
+
+.share-qr-inline-actions {
+  display: flex;
+  gap: 8px;
+  flex-wrap: wrap;
+  justify-content: center;
+  align-items: center;
+  width: 100%;
+}
+
+.share-qr-fullscreen-open {
+  min-height: 44px;
+  min-width: 148px;
+  padding: 10px 18px;
+  border-radius: 10px;
+  border: 2px solid #f59e0b;
+  background: #b45309;
+  color: #ffffff;
+  font-size: 15px;
+  font-weight: 800;
+  cursor: pointer;
+}
+
+.share-qr-fullscreen-open:disabled {
+  cursor: default;
+  opacity: 0.55;
+}
+
+.share-qr-morph {
+  position: relative;
+  width: 100%;
+  max-width: 100%;
+  aspect-ratio: 1 / 1;
+}
+
+.share-qr-fullscreen-card .share-qr-morph,
+.share-qr-fullscreen-card .share-qr-morph-layer,
+.share-qr-fullscreen-card canvas,
+.share-qr-fullscreen-card svg {
+  width: 100%;
+  height: 100%;
+}
+
+.share-qr-morph-layer {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 100%;
+}
+
+.share-qr-morph-layer.is-outgoing {
+  position: absolute;
+  inset: 0;
+}
+
+.share-qr-morph.is-morphing .share-qr-morph-layer.is-outgoing {
+  animation: share-qr-morph-out 520ms ease both;
+}
+
+.share-qr-morph.is-morphing .share-qr-morph-layer.is-entering {
+  animation: share-qr-morph-in 520ms ease both;
+}
+
+.share-qr-caption-morph.is-morphing,
+.share-qr-fullscreen-caption.is-morphing {
+  animation: share-qr-caption-in 520ms ease both;
+}
+
+@keyframes share-qr-morph-out {
+  from {
+    opacity: 1;
+    transform: scale(1);
+  }
+  to {
+    opacity: 0;
+    transform: scale(1.035);
+  }
+}
+
+@keyframes share-qr-morph-in {
+  from {
+    opacity: 0;
+    transform: scale(0.975);
+  }
+  to {
+    opacity: 1;
+    transform: scale(1);
+  }
+}
+
+@keyframes share-qr-caption-in {
+  from {
+    opacity: 0.2;
+  }
+  to {
+    opacity: 1;
+  }
 }
 
 .share-qr-mode-row,
@@ -315,25 +386,6 @@ button {
   color: #2a1c12;
 }
 
-.share-qr-fullscreen-credits .share-qr-meaning span {
-  color: #e8d3b0;
-}
-
-.share-qr-fullscreen.is-compact-credits [data-testid="share-mix-qr-fullscreen-people"],
-.share-qr-fullscreen.is-compact-credits [data-testid="share-mix-qr-fullscreen-note"] {
-  display: none;
-}
-
-.share-qr-fullscreen.is-compact-credits .share-qr-fullscreen-credits span,
-.share-qr-fullscreen.is-compact-credits .share-qr-meaning span {
-  font-size: 11px;
-  line-height: 1.25;
-}
-
-.share-qr-fullscreen.is-compact-credits .share-qr-fullscreen-card {
-  padding: 10px;
-}
-
 @media (prefers-reduced-motion: reduce) {
   .share-qr-cymatic-canvas {
     animation: none;
@@ -343,9 +395,17 @@ button {
     transition: none;
     transform: none;
   }
+
+  .share-qr-morph.is-morphing .share-qr-morph-layer.is-outgoing,
+  .share-qr-morph.is-morphing .share-qr-morph-layer.is-entering,
+  .share-qr-caption-morph.is-morphing,
+  .share-qr-fullscreen-caption.is-morphing {
+    animation: none;
+  }
 }
 
 .share-qr-fullscreen-close:focus-visible,
+.share-qr-fullscreen-open:focus-visible,
 [data-testid="share-mix-qr-open"]:focus-visible,
 [data-testid="share-mix-qr-fullscreen-open"]:focus-visible {
   outline: 2px solid #f59e0b;

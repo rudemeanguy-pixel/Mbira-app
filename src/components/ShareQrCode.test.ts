@@ -23,28 +23,29 @@ function check(name: string, cond: boolean): void {
 }
 
 check("Share QR offers a Full Screen button", source.includes("Full Screen") && source.includes('data-testid="share-mix-qr-fullscreen-open"'));
+check("Full Screen button is prominent", source.includes("share-qr-fullscreen-open") && styles.includes(".share-qr-fullscreen-open"));
 check("clicking the QR can open full screen", source.includes('data-testid="share-mix-qr-open"') && source.includes("Show QR code full screen"));
 check("full-screen overlay uses a viewport portal", source.includes("createPortal") && source.includes("share-mix-qr-fullscreen"));
-check("full-screen overlay covers the viewport", styles.includes(".share-qr-fullscreen") && styles.includes("100dvh") && styles.includes("z-index: 10000"));
+check("full-screen overlay covers the viewport", styles.includes(".share-qr-fullscreen") && styles.includes("inset: 0") && styles.includes("100dvh") && styles.includes("z-index: 10000"));
 check("full-screen overlay uses the obsidian cymatic field", styles.includes("background: #12100e"));
-check("full-screen card keeps a quiet-zone background", styles.includes(".share-qr-fullscreen-card"));
-check("full-screen overlay keeps Close and Sources on screen for long meanings", styles.includes("overflow: hidden") && styles.includes(".share-qr-fullscreen-credits") && styles.includes("overflow: visible") && source.includes("fitFullscreenQr") && source.includes("--fullscreen-qr-size"));
+check("full-screen card keeps a quiet-zone background", styles.includes(".share-qr-fullscreen-card") && styles.includes("min(92vw, 78vh)"));
+check("full-screen Close sits on the overlay", source.includes('aria-label="Exit Full Screen"') && styles.includes(".share-qr-fullscreen-close"));
 
 check("Escape closes the share panel only when QR full screen is closed", panel.includes("share-mix-qr-fullscreen"));
 check("outside clicks ignore the QR full-screen overlay", playable.includes("share-mix-qr-fullscreen"));
-check("full screen does not call requestFullscreen", !source.includes("requestFullscreen"));
+check("full screen attempts native requestFullscreen", source.includes("requestFullscreen") && source.includes("requestNativeFullscreen"));
 check("Share QR offers Inside-QR, Cymatic Bira, and Clean Classic modes", source.includes("Inside-QR Art") && source.includes("Cymatic Bira") && source.includes("Clean Classic QR"));
-check("full-screen view offers Download PNG", source.includes("Download PNG"));
-check("full-screen view shows song credits and meaning sources", source.includes("share-mix-qr-fullscreen-credits") && source.includes("songFullscreenCredit") && source.includes("share-mix-qr-fullscreen-meaning-source"));
+check("full-screen view shows a brief song caption", source.includes("share-mix-qr-fullscreen-credits") && source.includes("share-mix-qr-fullscreen-meaning-text"));
+check("song changes morph the QR instead of clearing it", source.includes("share-qr-morph") && source.includes("QR_MORPH_MS") && source.includes("artLoadGen") && styles.includes("share-qr-morph-in"));
 check("cymatic waves use the Chladni helper", source.includes("cymaticModeFromSignature") && source.includes("paintCymaticCanvas"));
 check("cymatic waves host the bira scene library", source.includes("BiraSceneLayer"));
 check("inside QR uses the halftone renderer", source.includes("rasterInsideQr") && source.includes("InsideQrCanvas"));
 
-const SAMPLE_URL = "https://rudemeanguy-pixel.github.io/Mbira-app/preview-v6.1/?mix=fullscreen-test";
+const SAMPLE_URL = "https://rudemeanguy-pixel.github.io/Mbira-app/preview-v6.2/?mix=fullscreen-test";
 
 function installDom(): JSDOM {
   const dom = new JSDOM("<!doctype html><html><body><div id='root'></div></body></html>", {
-    url: "https://rudemeanguy-pixel.github.io/Mbira-app/preview-v6.1/",
+    url: "https://rudemeanguy-pixel.github.io/Mbira-app/preview-v6.2/",
     pretendToBeVisual: true,
   });
   const { window } = dom;
@@ -71,7 +72,18 @@ function installDom(): JSDOM {
   assign("KeyboardEvent", window.KeyboardEvent);
   assign("MouseEvent", window.MouseEvent);
   assign("Event", window.Event);
-  assign("Image", window.Image);
+  class LoadedImage {
+    onload: (() => void) | null = null;
+    onerror: (() => void) | null = null;
+    width = 64;
+    height = 64;
+    naturalWidth = 64;
+    naturalHeight = 64;
+    set src(_value: string) {
+      queueMicrotask(() => this.onload?.());
+    }
+  }
+  assign("Image", LoadedImage);
   (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
   return dom;
 }
@@ -120,12 +132,17 @@ try {
     classicButton?.click();
   });
   await flush();
+  await flush();
+  await new Promise((resolve) => setTimeout(resolve, 560));
+  await flush();
   check("Clean Classic QR restores the SVG symbol", !!document.querySelector('[data-testid="share-mix-qr"] svg'));
   const outlineButton = document.querySelector('[data-testid="share-mix-qr-outlines-toggle"]') as HTMLButtonElement | null;
   check("classic mode offers Outline Figures", !!outlineButton);
   await React.act(async () => {
     outlineButton?.click();
   });
+  await flush();
+  await new Promise((resolve) => setTimeout(resolve, 560));
   await flush();
   check("Outline Figures draws gold contours on the classic QR", !!document.querySelector('[data-testid="share-mix-qr-outlines"] path'));
 
@@ -134,6 +151,8 @@ try {
     insideButton?.click();
   });
   await flush();
+  await flush();
+  await new Promise((resolve) => setTimeout(resolve, 560));
   await flush();
   check("Inside-QR Art returns the canvas renderer", !!document.querySelector('[data-testid="share-mix-qr-art"]'));
 
@@ -149,29 +168,9 @@ try {
   check("Full Screen button opens the overlay", !!overlay && overlay.getAttribute("role") === "dialog");
   check("full screen starts in Inside-QR Art", overlay?.getAttribute("data-qr-mode") === "inside" && !!document.querySelector('[data-testid="share-mix-qr-fullscreen-art"]'));
   check("full-screen view shows the mbavarira song title", document.querySelector('[data-testid="share-mix-qr-fullscreen-song"]')?.textContent === "Mbavarira (Mavembe)");
-  check(
-    "full-screen view shows the repo masters list",
-    document.querySelector('[data-testid="share-mix-qr-fullscreen-people"]')?.textContent ===
-      "Forward Kwenda, Josephat Mandaza, Pasivillias Tandi, Ronald Musekiwa, Tute Chigamba"
-  );
-  check("full-screen meaning cites a source", (document.querySelector('[data-testid="share-mix-qr-fullscreen-meaning-source"]')?.textContent ?? "").includes("Matiure") || (document.querySelector('[data-testid="share-mix-qr-fullscreen-meaning-source"]')?.textContent ?? "").includes("Tute Chigamba"));
+  check("full-screen caption includes the song meaning", (document.querySelector('[data-testid="share-mix-qr-fullscreen-meaning-text"]')?.textContent ?? "").toLowerCase().includes("kurova guva"));
   check("Exit Full Screen is focused when opened", document.activeElement === closeButton);
-
-  const cymaticToggle = document.querySelector('[data-testid="share-mix-qr-fullscreen-cymatic-toggle"]') as HTMLButtonElement | null;
-  const downloadButton = document.querySelector('[data-testid="share-mix-qr-fullscreen-download"]');
-  check("full-screen actions include Cymatic Waves, Download PNG, and Close", !!cymaticToggle && !!downloadButton && !!closeButton);
-  await React.act(async () => {
-    cymaticToggle?.click();
-  });
-  await flush();
-  check("Cymatic Bira mode turns the wave field on", overlay?.getAttribute("data-cymatic") === "on" && !!document.querySelector('[data-testid="share-mix-qr-cymatic-canvas"]'));
-  check("full screen shows the bira scene library", !!document.querySelector('[data-testid="share-mix-qr-bira-scenes"] [data-bira-motif]'));
-  await React.act(async () => {
-    cymaticToggle?.click();
-  });
-  await flush();
-  await flush();
-  check("Cymatic Waves can return to Inside-QR Art", overlay?.getAttribute("data-qr-mode") === "inside");
+  check("full-screen Close is labeled for exit", closeButton?.getAttribute("aria-label") === "Exit Full Screen");
 
   await React.act(async () => {
     closeButton?.click();
@@ -205,6 +204,25 @@ try {
   });
   await flush();
   check("tapping the backdrop closes the overlay", !document.querySelector('[data-testid="share-mix-qr-fullscreen"]'));
+
+  const artBeforeSongChange = document.querySelector('[data-testid="share-mix-qr-art"]');
+  check("inside QR art is visible before a song change", !!artBeforeSongChange);
+  await React.act(async () => {
+    reactRoot.render(React.createElement(ShareQrCode, { url: SAMPLE_URL.replace("fullscreen-test", "chemutengure"), songId: "chemutengure" }));
+  });
+  check(
+    "song change keeps the previous QR visible while the next artwork loads",
+    !!document.querySelector('[data-testid="share-mix-qr-art"]') || !!document.querySelector('[data-testid="share-mix-qr-morph"] canvas')
+  );
+  await flush();
+  await flush();
+  await new Promise((resolve) => setTimeout(resolve, 560));
+  await flush();
+  check("song change lands on a visible inside QR", !!document.querySelector('[data-testid="share-mix-qr-art"]'));
+  check(
+    "song change updates the held story caption",
+    (document.querySelector('[data-testid="share-mix-song-meaning-title"]')?.textContent ?? "").toLowerCase().includes("chemutengure")
+  );
 
   await React.act(async () => {
     reactRoot.unmount();

@@ -1,6 +1,6 @@
 /**
  * Render Inside-QR halftone codes for every repertoire song and decode them
- * at full size and at 480px. Every code must return the exact preview-v6.1 URL.
+ * at full size and at 480px. Every code must return the exact preview-v6.2 URL.
  *
  *   node --experimental-strip-types scripts/verify-inside-qr.mjs
  */
@@ -17,7 +17,7 @@ const require = createRequire(import.meta.url);
 const jsQR = require("jsqr");
 const { PNG } = require("pngjs");
 
-const origin = "https://rudemeanguy-pixel.github.io/Mbira-app/preview-v6.1/";
+const origin = "https://rudemeanguy-pixel.github.io/Mbira-app/preview-v6.2/";
 const outDir = join(dirname(fileURLToPath(import.meta.url)), "../tmp-inside-qr");
 mkdirSync(outDir, { recursive: true });
 
@@ -48,7 +48,7 @@ for (const songId of REPERTOIRE_SONG_IDS) {
   const fullDecoded = decode(crop);
   const smallDecoded = decode(small);
   const meaning = songMeaningFor(songId);
-  const ok = fullDecoded === url && smallDecoded === url && url.includes("/preview-v6.1/");
+  const ok = fullDecoded === url && smallDecoded === url && url.includes("/preview-v6.2/");
   if (!ok) failed += 1;
   writePng(join(outDir, `${songId}.png`), rendered.image);
   results.push({
