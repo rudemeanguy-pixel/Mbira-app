@@ -4921,7 +4921,7 @@ export default function App({ sharedPayload }: { sharedPayload?: string | null }
     }
   };
 
-  // Lazy-load guitar samples only once a guitar is switched on.
+  // Guitar voices are synthesized, so switching a guitar on needs no sample fetch.
   useEffect(() => {
     const jobs: Promise<void>[] = [];
     if (!guitarAvailability(guitarAvailInputRef.current).available) return;
@@ -11216,11 +11216,11 @@ export default function App({ sharedPayload }: { sharedPayload?: string | null }
               </div>
                 {guitarLoadError && (
                   <div style={{ gridColumn: "1 / -1", fontSize: 11, color: theme.text.secondary }}>
-                    Guitar sounds could not be loaded. The mbira plays without them.
+                    Guitar sounds could not be rendered. The mbira plays without them.
                   </div>
                 )}
                 <div style={{ gridColumn: "1 / -1", fontSize: 10, color: theme.text.secondary }}>
-                  Chimurenga electric: two original guitars (right palm-muted ostinato, left answering line), written for Karigamombe. Acoustic: Tuku style. Guitar sounds: FreePats (CC0).
+                  Chimurenga electric: two original guitars (right palm-muted ostinato, left answering line), written for Karigamombe. Acoustic: Tuku style. Guitar sounds: synthesized.
                 </div>
               </div>
               </DisclosureTriangle>

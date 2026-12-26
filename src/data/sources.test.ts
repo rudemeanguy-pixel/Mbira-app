@@ -71,7 +71,6 @@ const requiredUrlBits = [
   "/view_piece/123",
   "/view_piece/654",
   "sgossner/VCSL",
-  "freepats.zenvoid.org",
   "Gv26W11BSZQ",
   "coNnSWdusiY",
   "mbira.org/what-is-mbira/mbira-music/shona-mbira-music",
@@ -167,6 +166,7 @@ check("no personal email is published in sources", !/@[a-z0-9.-]+\.[a-z]{2,}/i.t
   check("secondary teaching compilations stay last", andy === ids.length - 2 && stefan === ids.length - 1);
   check("Andy Fowler credit still keeps the updated-or-removed-on-request note", ACKNOWLEDGMENTS.find((item) => item.id === "andy-fowler")?.note.includes("updated or removed on request") === true);
 }
+check("guitar sound source stays honest", sourcesSrc.includes("Synthesized in software. The Chimurenga electric and Tuku-style acoustic patterns were written for Karigamombe"));
 check("ngoma sound source stays honest", sourcesSrc.includes("Synthesized ngoma (no CC0 Zimbabwean ngoma recording available yet)"));
 check("README ngoma note stays honest", readme.includes("placeholder — not a transcription") && readme.includes("no CC0 Zimbabwean ngoma recording available yet"));
 check("npm test runs ngoma.test.ts", pkg.includes("src/audio/ngoma.test.ts"));

@@ -43,11 +43,11 @@ check("cymatic waves use the Chladni helper", source.includes("cymaticModeFromSi
 check("cymatic waves host the bira scene library", source.includes("BiraSceneLayer"));
 check("inside QR uses the halftone renderer", source.includes("rasterInsideQr") && source.includes("InsideQrCanvas"));
 
-const SAMPLE_URL = "https://rudemeanguy-pixel.github.io/Mbira-app/preview-v6.3/?mix=fullscreen-test";
+const SAMPLE_URL = "https://rudemeanguy-pixel.github.io/Mbira-app/preview-v6.4/?mix=fullscreen-test";
 
 function installDom(): JSDOM {
   const dom = new JSDOM("<!doctype html><html><body><div id='root'></div></body></html>", {
-    url: "https://rudemeanguy-pixel.github.io/Mbira-app/preview-v6.3/",
+    url: "https://rudemeanguy-pixel.github.io/Mbira-app/preview-v6.4/",
     pretendToBeVisual: true,
   });
   const { window } = dom;

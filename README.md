@@ -122,7 +122,7 @@ Playable Mbira embeds ten CC0 studio Mbira dzaVadzimu recordings as base64 audio
 
 These recordings come from the **Versilian Community Sample Library (VCSL)**, instrument set *Mbira dzaVadzimu Nyamaropa, Zimbabwe, Low B* — real single-key studio plucks, released as **CC0**. See `public/samples/manifest.json` for per-sample source URLs.
 
-The optional guitar accompaniment (Karigamombe only, off by default) uses FreePats **Electric Guitar FSBS (clean)** and **Spanish classical guitar** samples, released as **CC0**. See `public/samples/guitar/CREDITS.txt`. The guitar parts are original parts written in the style of Thomas Mapfumo and Oliver Mtukudzi, not transcriptions. Guitar samples load only when a guitar is switched on. On every other song the guitar controls stay locked and muted, with the status **Locked · Karigamombe only**.
+The optional guitar accompaniment (Karigamombe only, off by default) is **synthesized in software**. The guitar parts are original parts written in the style of Thomas Mapfumo and Oliver Mtukudzi, not transcriptions. No guitar recording is used. On every other song the guitar controls stay locked and muted, with the status **Locked · Karigamombe only**.
 
 The optional ngoma layer is **synthesized ngoma (no CC0 Zimbabwean ngoma recording available yet)**. It is off by default. The low voice sits near 95 Hz, the mid open tone near 170 Hz, and the soft muted/slap near 320–420 Hz; those ranges are design choices, not measured drum tunings. No conga, bongo, djembe, darbuka, or other non-Zimbabwean drum sample is used. The only v1 pattern is **Soft pulse (placeholder — not a transcription)**. It is a quiet guide pulse under hosho, not a master-drummer transcription, and it is not *mhande*, *dinhe*, *dandanda*, or *jiti* dance-drumming.
 
@@ -130,7 +130,7 @@ The optional ngoma layer is **synthesized ngoma (no CC0 Zimbabwean ngoma recordi
 
 Here's my thank you to the music in order of my exposure. Thank you world rhythm festival in Seattle where I first heard mbira. And thank you that whole Seattle crew or the whole pac norwest . Bira scene. Thank you Dumi Sanimarie . For bringing this music out of Africa. Thank you zim fest. For continually exposing the youth. Thank you Africa. Thank you Zimbabwe. Thank you to all the ancestors.  Thank you to all the mbira makers out there.  Thank you to all of the mbira players out there. For keeping the sacred tradition alive.  This music is older than we think or are told. I'm sure it's from before the great flood.  But they claim it's at least a thousand years. May it live on for the next thousand. ! Thank you mbira dzenharira . Your 2006 tour change my life! You know that I'm an mbira player now!   Thank you vadzimu! thank you God!
 
-The app footer always shows clickable credits for [Mbira Magic (`mbira.online`)](https://mbira.online/), [Sympathetic Resonances](https://sympathetic-resonances.org/), [VCSL (CC0)](https://github.com/sgossner/VCSL), and [FreePats (CC0)](https://freepats.zenvoid.org/). Open **About & Sources** for the full record. Structured provenance lives in `src/data/sources.ts`.
+The app footer always shows clickable credits for [Mbira Magic (`mbira.online`)](https://mbira.online/), [Sympathetic Resonances](https://sympathetic-resonances.org/), and [VCSL (CC0)](https://github.com/sgossner/VCSL). Open **About & Sources** for the full record. Structured provenance lives in `src/data/sources.ts`.
 
 Mbira Bliss is a personal learning and listening instrument for Shona mbira dzavadzimu. It is a study companion, never a replacement for real instruments, gwenyambira teachers, or community gatherings. If a credit, link, tuning note, or transcription should be corrected, expanded, or removed, please [open an issue](https://github.com/rudemeanguy-pixel/Mbira-app/issues).
 
@@ -176,7 +176,7 @@ Algorithmic chord-progression patterns (18): `bangiza`, `nyamaropa`, `karigamomb
 
 - Mbira (`real_mbira`, With and No Buzzer): 10 CC0 single-tine studio recordings from **Versilian Community Sample Library (VCSL)**, *Mbira dzaVadzimu Nyamaropa, Zimbabwe, Low B* ([github.com/sgossner/VCSL](https://github.com/sgossner/VCSL); per-sample URLs in `public/samples/manifest.json`), pitch-shifted across keys.
 - Resonator buzz and pure synth mbira voices: synthesized in Web Audio.
-- Guitars (Karigamombe electric and Tuku-style acoustic): **FreePats (CC0)** ([freepats.zenvoid.org](https://freepats.zenvoid.org/)), packs *Electric Guitar FSBS (clean)* and *Spanish classical guitar*. Original Chimurenga electric / Tuku-style acoustic patterns written for Karigamombe.
+- Guitars (Karigamombe electric and Tuku-style acoustic): synthesized in software. Original Chimurenga electric / Tuku-style acoustic patterns written for Karigamombe. No guitar recording is used.
 - Hosho: synthesized in Web Audio (no recording).
 - Ngoma: synthesized ngoma (no CC0 Zimbabwean ngoma recording available yet). Frequency ranges (~95 Hz, ~170 Hz, 320–420 Hz) are design choices, not measured drum tunings. No non-Zimbabwean drum samples are substituted.
 

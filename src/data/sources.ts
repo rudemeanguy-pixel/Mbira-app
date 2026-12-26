@@ -10,9 +10,6 @@ export const SOURCE_URLS = {
   nhemamusasaPiece: "https://sympathetic-resonances.org/view_piece/123",
   bukatiendePiece: "https://sympathetic-resonances.org/view_piece/654",
   vcsl: "https://github.com/sgossner/VCSL",
-  freepats: "https://freepats.zenvoid.org/",
-  freepatsElectric: "https://freepats.zenvoid.org/ElectricGuitar/clean-electric-guitar.html",
-  freepatsAcoustic: "https://freepats.zenvoid.org/Guitar/acoustic-guitar.html",
   mahealaniRecording: "https://youtu.be/Gv26W11BSZQ",
   magayaMahororo: "https://www.youtube.com/watch?v=coNnSWdusiY",
   githubIssues: "https://github.com/rudemeanguy-pixel/Mbira-app/issues",
@@ -631,12 +628,8 @@ export const SOUND_SOURCES: SoundSource[] = [
     id: "guitars",
     name: "Karigamombe electric and Tuku-style acoustic guitars",
     summary:
-      "FreePats CC0 samples: Electric Guitar FSBS (clean), version 2026-08-07, and Spanish classical guitar, version 2019-06-18. The Chimurenga electric and Tuku-style acoustic patterns were written for Karigamombe; they are original parts, not transcriptions.",
-    links: [
-      { label: "FreePats (CC0)", href: SOURCE_URLS.freepats },
-      { label: "Electric Guitar FSBS (clean)", href: SOURCE_URLS.freepatsElectric },
-      { label: "Spanish classical guitar", href: SOURCE_URLS.freepatsAcoustic },
-    ],
+      "Synthesized in software. The Chimurenga electric and Tuku-style acoustic patterns were written for Karigamombe; they are original parts, not transcriptions. No guitar recording is used.",
+    links: [],
   },
   {
     id: "hosho",
@@ -709,7 +702,6 @@ export const FOOTER_LINKS: SourceLink[] = [
   { label: "Mbira Magic (mbira.online)", href: SOURCE_URLS.mbiraOnline },
   { label: "Sympathetic Resonances", href: SOURCE_URLS.sympatheticResonances },
   { label: "VCSL (CC0)", href: SOURCE_URLS.vcsl },
-  { label: "FreePats (CC0)", href: SOURCE_URLS.freepats },
 ];
 
 export function songProvenanceById(songId: string): SongProvenance | undefined {
