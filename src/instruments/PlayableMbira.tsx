@@ -923,7 +923,21 @@ function buildSongSteps(
   if (stage === "off") return [];
   const exact = EXACT_SONGS[songId];
   if (exact) {
-    return exactSteps(partMode === "kutsinhira" ? exact.kutsinhira : exact.kushaura, stage, phraseFilter);
+    const chosen = partMode === "kutsinhira" ? exact.kutsinhira : exact.kushaura;
+    const steps = exactSteps(chosen, stage, phraseFilter);
+    // A single-player transcription can leave Kutsinhira as all rests. Keep the partner
+    // board firing by interlocking a derived line from the recorded Kushaura part.
+    if (partMode === "kutsinhira" && !steps.some((st) => st.keyIds.length > 0)) {
+      return exactSteps(exact.kushaura, stage, phraseFilter).map((st, i) => {
+        const keyIds = i % 2 === 1 ? st.keyIds : [];
+        return {
+          ...st,
+          keyIds,
+          hint: keyIds.length > 0 ? "Kutsinhira interlock · " + st.hint : "Kutsinhira rest",
+        };
+      });
+    }
+    return steps;
   }
   const allChords = SONG_CHORDS[songId];
   const chords =
@@ -1965,7 +1979,8 @@ function buildOrchestraSteps(
   if (part === "bass_interlock") {
     if (stage === "off") return [];
     // Bass interlock: low bass/left keys of the Kutsinhira part, answering between the Dongonda pulses.
-    const base = buildSongSteps(songId, stage, "kutsinhira", phraseFilter);
+    const kuts = buildSongSteps(songId, stage, "kutsinhira", phraseFilter);
+    const base = kuts.some((st) => st.keyIds.length > 0) ? kuts : buildSongSteps(songId, stage, "kushaura", phraseFilter);
     return base.map((st, i) => {
       const low = st.keyIds.filter((k) => k.startsWith("B") || k.startsWith("L"));
       const keyIds = i % 2 === 1 ? (low.length > 0 ? low : st.keyIds.slice(0, 1)) : [];
@@ -1979,7 +1994,8 @@ function buildOrchestraSteps(
     // exact Kutsinhira), M4 plays the transcribed bass part (or Dongonda from exact Kushaura).
     if (part === "duriro") {
       if (exact.middle) return exactSteps(exact.middle, stage, phraseFilter);
-      const base = exactSteps(exact.kutsinhira, stage, phraseFilter);
+      const kuts = exactSteps(exact.kutsinhira, stage, phraseFilter);
+      const base = kuts.some((st) => st.keyIds.length > 0) ? kuts : exactSteps(exact.kushaura, stage, phraseFilter);
       return base.map((_, i) => {
         const g = Math.floor(i / 4) * 4;
         const src = base[Math.min(base.length - 1, g + ((i - g + 1) % 4))];
@@ -1990,7 +2006,8 @@ function buildOrchestraSteps(
     const ks = exactSteps(exact.kushaura, stage, phraseFilter);
     return ks.map((st, i) => {
       const bass = st.keyIds.filter((k) => k.startsWith("B"));
-      const keyIds = i % 2 === 0 ? bass : [];
+      const fallback = st.keyIds.filter((k) => k.startsWith("B") || k.startsWith("L"));
+      const keyIds = i % 2 === 0 ? (bass.length > 0 ? bass : fallback.length > 0 ? fallback : st.keyIds) : [];
       return { ...st, keyIds, hint: keyIds.length > 0 ? "Dongonda bass: " + keyIds[0] : "Dongonda rest" };
     });
   }
@@ -2002,7 +2019,8 @@ function buildOrchestraSteps(
   if (part === "duriro") {
     // Duriro (middle register): Kutsinhira-family pattern rotated by one pulse inside each
     // 4-pulse chord, so the mid voice answers between the Kushaura and Kutsinhira hits.
-    const base = buildSongSteps(songId, stage, "kutsinhira", phraseFilter);
+    const kuts = buildSongSteps(songId, stage, "kutsinhira", phraseFilter);
+    const base = kuts.some((st) => st.keyIds.length > 0) ? kuts : buildSongSteps(songId, stage, "kushaura", phraseFilter);
     const perChord = Math.max(1, Math.round(base.length / chords.length));
     for (let i = 0; i < base.length; i++) {
       const groupStart = Math.floor(i / perChord) * perChord;
@@ -2917,7 +2935,7 @@ const MBIRA_FACTORY: PlayableMbiraPersisted = {
     phraseFilter: 0,
     lessonStage: "both",
     appMode: "teacher",
-    dualBoards: false,
+    dualBoards: true,
     kushauraVol: 100,
     kutsinhiraVol: 60,
     hoshoVol: 0,
@@ -3288,6 +3306,10 @@ export default function App({ sharedPayload }: { sharedPayload?: string | null }
   const [voice4, setVoice4] = useState<InstrumentVoice>(bootMix.voice4);
   // Which mbira the interactive board (and keyboard) plays: M1..M4
   const [focusMbira, setFocusMbira] = useState<MbiraSlot>(boot.focusMbira);
+  const focusMbiraRef = useRef<MbiraSlot>(boot.focusMbira);
+  focusMbiraRef.current = focusMbira;
+  // Teaching board stays on one assigned part unless the learner explicitly asks to overlay the ensemble.
+  const [showAllPartsOnBoard, setShowAllPartsOnBoard] = useState<boolean>(false);
   // Mbiras 5 & 6 (added with "+ Add Mbira" after M3 and M4) + per-slot stereo pan for M1–M6.
   const [extras, setExtras] = useState<Record<ExtraSlot, ExtraMbiraCfg>>(cloneExtras(bootMix.extras));
   const extrasRef = useRef<Record<ExtraSlot, ExtraMbiraCfg>>(cloneExtras(bootMix.extras));
@@ -3848,16 +3870,46 @@ export default function App({ sharedPayload }: { sharedPayload?: string | null }
 
   const keys = keysForLayout(layout);
   const activeChords = SONG_CHORDS[songId];
+  const focusedLessonSong: SongId =
+    focusMbira === 1
+      ? songId
+      : focusMbira === 2
+        ? linkSong2
+          ? songId
+          : song2Id
+        : focusMbira === 3
+          ? linkSong3
+            ? songId
+            : song3Id
+          : focusMbira === 4
+            ? linkSong4
+              ? songId
+              : song4Id
+            : extras[focusMbira as ExtraSlot].linked
+              ? songId
+              : extras[focusMbira as ExtraSlot].song;
+  const focusedLessonPart: OrchestraPart =
+    focusMbira === 1
+      ? part1
+      : focusMbira === 2
+        ? part2
+        : focusMbira === 3
+          ? part3
+          : focusMbira === 4
+            ? part4
+            : extras[focusMbira as ExtraSlot].part;
   const lessonSteps = useMemo(
     () => {
-      const base = buildSongSteps(songId, lessonStage, partMode, phraseFilter);
+      const base =
+        focusedLessonPart === "kushaura" || focusedLessonPart === "kutsinhira"
+          ? buildSongSteps(focusedLessonSong, lessonStage, focusedLessonPart, phraseFilter)
+          : buildOrchestraSteps(focusedLessonSong, lessonStage, phraseFilter, focusedLessonPart);
       if (variationIsNeutral(variation) || base.length === 0) return base;
-      const partSong = partMode === "kutsinhira" ? (linkSong2 ? songId : song2Id) : songId;
-      const seq = buildVariedSequence(base, partSong, phraseFilter, variation, variationPool(partSong, base, phraseFilter));
+      const seq = buildVariedSequence(base, focusedLessonSong, phraseFilter, variation, variationPool(focusedLessonSong, base, phraseFilter));
       const cyc = ((variationCycleNow % seq.labels.length) + seq.labels.length) % seq.labels.length;
       return seq.steps.slice(cyc * seq.cycleLen, (cyc + 1) * seq.cycleLen);
     },
-    [songId, lessonStage, partMode, phraseFilter, variation, variationCycleNow, linkSong2, song2Id]
+    [focusedLessonSong, focusedLessonPart, lessonStage, phraseFilter, variation, variationCycleNow]
   );
   const currentStep: LessonStep | null =
     lessonSteps.length > 0 ? lessonSteps[lessonStepIdx % lessonSteps.length] : null;
@@ -3940,6 +3992,7 @@ export default function App({ sharedPayload }: { sharedPayload?: string | null }
     setSong2Id(DEFAULT_MBIRA_SONG);
     setLinkSong2(true);
     setPartMode("kushaura");
+    setShowAllPartsOnBoard(false);
     setPhraseFilter(0);
     setLessonStage("both");
     setLessonStepIdx(0);
@@ -4024,7 +4077,7 @@ export default function App({ sharedPayload }: { sharedPayload?: string | null }
     setSpotlightMode("balanced");
     spotlightModeRef.current = "balanced";
     spotlightSavedRef.current = null;
-    setDualBoards(false);
+    setDualBoards(true);
     setAppMode("teacher");
     lastPlayedNoteRef.current = null;
     setLastPlayed("Reset to factory defaults — tap any tine to play");
@@ -6781,6 +6834,8 @@ export default function App({ sharedPayload }: { sharedPayload?: string | null }
       refreshMixIfPlaying();
     }
     setFocusMbira(which);
+    if (which === 1) setPartMode(part1 === "kutsinhira" ? "kutsinhira" : "kushaura");
+    if (which === 2) setPartMode(part2 === "kushaura" ? "kushaura" : "kutsinhira");
   };
 
   const updateOrchVol = (which: 3 | 4, vol: number) => {
@@ -6830,6 +6885,7 @@ export default function App({ sharedPayload }: { sharedPayload?: string | null }
   useEffect(() => {
     if (!demoPlaying) return;
     let lastIdx = -1;
+    let lastTeachIdx = -1;
     let lastKutsIdx = -1;
     let lastM3Idx = -1;
     let lastM4Idx = -1;
@@ -6860,7 +6916,6 @@ export default function App({ sharedPayload }: { sharedPayload?: string | null }
       const idx = Math.floor(exactStep) % meta.steps.length;
       if (idx !== lastIdx) {
         lastIdx = idx;
-        setLessonStepIdx(idx);
         const vSeq = variationSeqRef.current;
         const vCyc = Math.floor(idx / Math.max(1, vSeq.cycleLen)) % Math.max(1, vSeq.labels.length);
         setVariationCycleNow((prev) => (prev === vCyc ? prev : vCyc));
@@ -7017,6 +7072,36 @@ export default function App({ sharedPayload }: { sharedPayload?: string | null }
           (fn) => setExtraActiveKeys((prev) => ({ ...prev, [n]: fn(prev[n]) }))
         );
       });
+      const focus = focusMbiraRef.current;
+      let teachIdx = idx;
+      if (focus === 2 && meta.kutsinhiraSteps.length > 0) {
+        const kutsOffset = isExactSong(linkSong2 ? songId : song2Id) ? 0 : 0.5;
+        teachIdx =
+          ((Math.floor(exactStep - kutsOffset) % meta.kutsinhiraSteps.length) + meta.kutsinhiraSteps.length) %
+          meta.kutsinhiraSteps.length;
+      } else if (focus === 3) {
+        const steps = cachedSteps(3, orch.link3 ? songId : orch.s3, orch.p3, orch.t3, orch.r3, orch.reg3);
+        if (steps.length > 0) {
+          const offset = isExactSong(orch.link3 ? songId : orch.s3) ? 0 : 0.25;
+          teachIdx = ((Math.floor(exactStep - offset) % steps.length) + steps.length) % steps.length;
+        }
+      } else if (focus === 4) {
+        const steps = cachedSteps(4, orch.link4 ? songId : orch.s4, orch.p4, orch.t4, orch.r4, orch.reg4);
+        if (steps.length > 0) teachIdx = ((Math.floor(exactStep) % steps.length) + steps.length) % steps.length;
+      } else if (isExtraSlot(focus)) {
+        const c = extrasRef.current[focus];
+        const tN = TUNINGS.find((x) => x.id === c.tuningId) ?? TUNINGS[0];
+        const sN = c.linked ? songId : c.song;
+        const steps = cachedSteps(focus, sN, c.part, tN, c.root, c.reg);
+        if (steps.length > 0) {
+          const offset = extraOffsetSteps(focus, sN, c.part);
+          teachIdx = ((Math.floor(exactStep - offset) % steps.length) + steps.length) % steps.length;
+        }
+      }
+      if (teachIdx !== lastTeachIdx) {
+        lastTeachIdx = teachIdx;
+        setLessonStepIdx(teachIdx);
+      }
     }, 30);
     return () => window.clearInterval(id);
   }, [demoPlaying, kushauraVol, kutsinhiraVol, songId, song2Id, linkSong2, lessonStage, phraseFilter]);
@@ -7173,28 +7258,29 @@ export default function App({ sharedPayload }: { sharedPayload?: string | null }
       bSlot === 2 ? tuning2 : bSlot === 3 ? tuning3 : bSlot === 4 ? tuning4 : bEx ? TUNINGS.find((x) => x.id === bEx.tuningId) ?? TUNINGS[0] : tuning;
     const bRoot = bSlot === 2 ? rootPitch2 : bSlot === 3 ? rootPitch3 : bSlot === 4 ? rootPitch4 : bEx ? bEx.root : rootPitch;
     const bReg = bSlot === 3 ? reg3 : bSlot === 4 ? reg4 : bEx ? bEx.reg : 0;
-    const bActive =
-      slotOverride !== undefined
-        ? bSlot === 1
-          ? activeKeys
-          : bSlot === 2
-            ? kutsinhiraActiveKeys
-            : bSlot === 3
-              ? m3ActiveKeys
-              : bSlot === 4
-                ? m4ActiveKeys
-                : extraActiveKeys[bSlot as ExtraSlot]
-        : isBoard2
+    const keysForSlot = (slot: MbiraSlot): Record<string, number> =>
+      slot === 1
+        ? activeKeys
+        : slot === 2
           ? kutsinhiraActiveKeys
-          : bSlot === 3
+          : slot === 3
             ? m3ActiveKeys
-            : bSlot === 4
+            : slot === 4
               ? m4ActiveKeys
-              : bSlot === 2
-                ? kutsinhiraActiveKeys
-                : isExtraSlot(bSlot)
-                  ? extraActiveKeys[bSlot]
-                  : activeKeys;
+              : extraActiveKeys[slot];
+    // Single teaching board lights only the assigned Play-on-board slot, unless Show all parts is on.
+    let bActive = keysForSlot(bSlot);
+    if (showAllPartsOnBoard && slotOverride === undefined) {
+      const merged: Record<string, number> = { ...bActive };
+      for (const n of ALL_SLOTS) {
+        if (n === bSlot) continue;
+        const map = keysForSlot(n);
+        for (const kid of Object.keys(map)) {
+          if (merged[kid] == null) merged[kid] = map[kid];
+        }
+      }
+      bActive = merged;
+    }
     const showTargetsOnBoard =
       slotOverride !== undefined
         ? bSlot === 1
@@ -7425,12 +7511,14 @@ export default function App({ sharedPayload }: { sharedPayload?: string | null }
           touchAction: sidewaysMode ? "none" : "pan-y",
         }}
         role="img"
+        data-board-slot={bSlot}
+        data-show-all-parts={showAllPartsOnBoard && slotOverride === undefined ? "1" : "0"}
         aria-label={
           slotOverride !== undefined
             ? `Mbira ${slotOverride} Board`
             : isBoard2
               ? "Mbira 2 Kutsinhira Board"
-              : "Mbira 1 Kushaura Board"
+              : `Mbira ${bSlot} teaching board`
         }
       >
         <defs>
@@ -7828,6 +7916,25 @@ export default function App({ sharedPayload }: { sharedPayload?: string | null }
         Board plays {focusName} · {focusRoot} {focusTuning.label.split(" (")[0]} ·{" "}
         {INSTRUMENT_OPTIONS.find((o) => o.value === focusVoice)?.label}
       </span>
+      <button
+        type="button"
+        data-testid="show-all-parts-on-board"
+        aria-pressed={showAllPartsOnBoard}
+        onClick={() => setShowAllPartsOnBoard((on) => !on)}
+        style={{
+          minHeight: 32,
+          padding: "4px 8px",
+          borderRadius: 8,
+          cursor: "pointer",
+          border: `1px solid ${showAllPartsOnBoard ? "#F59E0B" : theme.border.strong}`,
+          background: showAllPartsOnBoard ? "#B45309" : theme.bg.subtle,
+          color: showAllPartsOnBoard ? "#FFFFFF" : theme.text.secondary,
+          fontWeight: 700,
+          fontSize: 11,
+        }}
+      >
+        {showAllPartsOnBoard ? "Showing all parts" : "Show all parts on board"}
+      </button>
     </div>
   );
 
@@ -11829,7 +11936,9 @@ export default function App({ sharedPayload }: { sharedPayload?: string | null }
                 <button
                   type="button"
                   onClick={() => {
-                    setPartMode((m) => (m === "kushaura" ? "kutsinhira" : "kushaura"));
+                    const next = partMode === "kushaura" ? "kutsinhira" : "kushaura";
+                    setPartMode(next);
+                    setFocusMbira(next === "kutsinhira" ? 2 : 1);
                     setLessonStepIdx(0);
                   }}
                   style={{

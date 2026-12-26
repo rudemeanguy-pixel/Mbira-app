@@ -293,7 +293,7 @@ function sessionBase(slots: MixSlotShare[], song: string): MixShareState {
     clarity: 68,
     showLabels: true,
     octaveColors: true,
-    dualBoards: false,
+    dualBoards: true,
     soloVol: 300,
     focus: 1,
     variationOpen: false,
