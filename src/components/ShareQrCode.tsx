@@ -5,17 +5,28 @@ import { encodeQrMatrix, type QrMatrix } from "../lib/qrCode";
 import { detectQrOutlineFigures, type QrOutlineFigure } from "../lib/qrOutlines";
 import { songFullscreenCredit } from "../lib/songCredits";
 import {
+  ARTWORK_STYLE_IDS,
+  formatMeaningSources,
+  artworkSlugFor,
+  songMeaningFor,
+  type ArtworkStyleId,
+} from "../lib/songMeanings";
+import {
   cymaticModeFromSignature,
   cymaticPulse,
   paintCymaticCanvas,
   prefersReducedMotion,
 } from "../lib/cymaticWaves";
 import { rasterCymaticPoster, rasterPlainQr } from "../lib/qrPoster";
+import { cropQrRegion, rasterInsideQr } from "../lib/insideQrHalftone";
+import { bitmapAssetPath, grayFromRgba, type GrayImage } from "../lib/woodcutArt";
 import { BiraSceneLayer } from "./BiraSceneLayer";
 
 const FULLSCREEN_QR_SIZE = "min(72vw, calc(100dvh - 360px))";
 const OUTLINE_STROKE = 0.18;
 const OUTLINE_GLOW = 0.34;
+
+export type QrViewMode = "inside" | "cymatic" | "classic";
 
 function modulePixels(size: number): number {
   if (size <= 53) return 6;
@@ -185,32 +196,114 @@ function rasterToPngUrl(image: { data: Uint8ClampedArray; width: number; height:
   return canvas.toDataURL("image/png");
 }
 
-function downloadQrPng(
-  matrix: QrMatrix,
-  figures: QrOutlineFigure[] | null,
-  options: { framed: boolean; cymatic: boolean; songId?: string; mixKey: string }
-): void {
-  const image =
-    options.framed || options.cymatic
-      ? rasterCymaticPoster({
-          matrix,
-          figures,
-          framed: true,
-          cymatic: options.cymatic,
-          songId: options.songId,
-          mixKey: options.mixKey,
-          scale: 8,
-        })
-      : rasterPlainQr(matrix, 8, figures);
-  const href = rasterToPngUrl(image);
-  if (href) {
-    downloadBlob(options.framed || options.cymatic ? "mbira-cymatic-qr.png" : "mbira-mix-qr.png", href);
-    return;
+async function shareOrDownloadPng(filename: string, href: string): Promise<void> {
+  try {
+    const blob = await (await fetch(href)).blob();
+    const file = new File([blob], filename, { type: "image/png" });
+    if (navigator.canShare?.({ files: [file] })) {
+      await navigator.share({ files: [file], title: "Mbira Bliss QR" });
+      return;
+    }
+  } catch {
+    // Fall through to download.
   }
-  const fallback = document.createElement("canvas");
-  fallback.width = image.width;
-  fallback.height = image.height;
-  downloadBlob("mbira-mix-qr.png", fallback.toDataURL("image/png"));
+  downloadBlob(filename, href);
+}
+
+function InsideQrCanvas({
+  url,
+  songId,
+  artworkStyle,
+  art,
+  bpm,
+  playing,
+  cssSize,
+  testId,
+}: {
+  url: string;
+  songId?: string;
+  artworkStyle: ArtworkStyleId;
+  art: GrayImage | null;
+  bpm: number;
+  playing: boolean;
+  cssSize?: string;
+  testId?: string;
+}) {
+  const canvasRef = useRef<HTMLCanvasElement | null>(null);
+
+  useEffect(() => {
+    const canvas = canvasRef.current;
+    if (!canvas) return;
+    const reduced = prefersReducedMotion();
+    let frame = 0;
+    const paint = (time: number) => {
+      const pulse = cymaticPulse(time, bpm, playing, reduced);
+      const rendered = rasterInsideQr({
+        url,
+        songId,
+        artworkStyle,
+        art,
+        modulePixels: 9,
+        pulse,
+      });
+      canvas.width = rendered.image.width;
+      canvas.height = rendered.image.height;
+      const ctx = canvas.getContext("2d");
+      if (ctx) {
+        const pixels = ctx.createImageData(rendered.image.width, rendered.image.height);
+        pixels.data.set(rendered.image.data);
+        ctx.putImageData(pixels, 0, 0);
+      }
+      canvas.dataset.qrMotif = rendered.motif;
+      canvas.dataset.qrVersion = String(rendered.matrix.version);
+      canvas.dataset.qrMask = String(rendered.matrix.maskPattern);
+      if (!reduced) frame = window.requestAnimationFrame(paint);
+    };
+    frame = window.requestAnimationFrame(paint);
+    return () => window.cancelAnimationFrame(frame);
+  }, [url, songId, artworkStyle, art, bpm, playing]);
+
+  return (
+    <canvas
+      ref={canvasRef}
+      data-testid={testId}
+      role="img"
+      aria-label="Inside-QR song-meaning artwork for this mix link"
+      style={{
+        display: "block",
+        width: cssSize ?? "100%",
+        height: "auto",
+        maxWidth: "100%",
+        aspectRatio: "1 / 1",
+        background: "#FFF8EC",
+      }}
+    />
+  );
+}
+
+function MeaningBlock({
+  songId,
+  artworkStyle,
+  compact = false,
+}: {
+  songId?: string;
+  artworkStyle: ArtworkStyleId;
+  compact?: boolean;
+}) {
+  const meaning = songMeaningFor(songId, artworkStyle);
+  return (
+    <div
+      data-testid={compact ? "share-mix-song-meaning" : "share-mix-qr-fullscreen-meaning"}
+      className={compact ? "share-qr-meaning is-compact" : "share-qr-meaning"}
+    >
+      <strong data-testid={compact ? "share-mix-song-meaning-title" : "share-mix-qr-fullscreen-meaning-title"}>{meaning.title}</strong>
+      <span data-testid={compact ? "share-mix-song-meaning-text" : "share-mix-qr-fullscreen-meaning-text"}>{meaning.meaning}</span>
+      <span data-testid={compact ? "share-mix-song-meaning-motif" : "share-mix-qr-fullscreen-meaning-motif"}>{meaning.motifDescription}</span>
+      <span data-testid={compact ? "share-mix-song-meaning-source" : "share-mix-qr-fullscreen-meaning-source"}>
+        Sources: {formatMeaningSources(meaning)}
+      </span>
+    </div>
+  );
 }
 
 export function ShareQrCode({
@@ -226,12 +319,15 @@ export function ShareQrCode({
 }) {
   const theme = useGrokTheme();
   const [fullscreen, setFullscreen] = useState(false);
+  const [viewMode, setViewMode] = useState<QrViewMode>("inside");
+  const [artworkStyle, setArtworkStyle] = useState<ArtworkStyleId>("auto");
   const [outlinesOn, setOutlinesOn] = useState(false);
-  const [cymaticOn, setCymaticOn] = useState(false);
+  const [bitmapArt, setBitmapArt] = useState<GrayImage | null>(null);
   const openButtonRef = useRef<HTMLButtonElement | null>(null);
   const qrButtonRef = useRef<HTMLButtonElement | null>(null);
   const closeButtonRef = useRef<HTMLButtonElement | null>(null);
   const restoreFocusRef = useRef<HTMLElement | null>(null);
+  const meaning = useMemo(() => songMeaningFor(songId, artworkStyle), [songId, artworkStyle]);
   const matrix = useMemo(() => {
     if (!url) return null;
     try {
@@ -242,13 +338,45 @@ export function ShareQrCode({
   }, [url]);
   const figures = useMemo(() => (matrix ? detectQrOutlineFigures(matrix) : []), [matrix]);
   const credit = useMemo(() => songFullscreenCredit(songId), [songId]);
-  const visibleFigures = outlinesOn ? figures : undefined;
+  const visibleFigures = viewMode === "classic" && outlinesOn ? figures : undefined;
   const mode = useMemo(() => cymaticModeFromSignature(songId, url), [songId, url]);
+  const cymaticOn = viewMode === "cymatic";
+
+  useEffect(() => {
+    let cancelled = false;
+    const slug = artworkSlugFor(songId, artworkStyle);
+    if (!slug) {
+      setBitmapArt(null);
+      return;
+    }
+    const href = `${import.meta.env.BASE_URL}${bitmapAssetPath(slug)}`;
+    const image = new Image();
+    image.onload = () => {
+      if (cancelled) return;
+      const canvas = document.createElement("canvas");
+      canvas.width = image.naturalWidth || image.width;
+      canvas.height = image.naturalHeight || image.height;
+      const ctx = canvas.getContext("2d");
+      if (!ctx || !canvas.width || !canvas.height) {
+        setBitmapArt(null);
+        return;
+      }
+      ctx.drawImage(image, 0, 0);
+      const pixels = ctx.getImageData(0, 0, canvas.width, canvas.height);
+      setBitmapArt(grayFromRgba(pixels.data, canvas.width, canvas.height));
+    };
+    image.onerror = () => {
+      if (!cancelled) setBitmapArt(null);
+    };
+    image.src = href;
+    return () => {
+      cancelled = true;
+    };
+  }, [songId, artworkStyle]);
 
   const openFullscreen = (from?: HTMLElement | null) => {
     if (!matrix) return;
     restoreFocusRef.current = from ?? (document.activeElement instanceof HTMLElement ? document.activeElement : openButtonRef.current);
-    setCymaticOn(true);
     setFullscreen(true);
   };
 
@@ -292,40 +420,107 @@ export function ShareQrCode({
     opacity: matrix ? 1 : 0.55,
   };
 
-  const outlineLabel = outlinesOn ? "Hide Outlines" : "Outline Figures";
-  const cymaticLabel = cymaticOn ? "Hide Cymatic Waves" : "Cymatic Waves";
+  const savePng = (share: boolean) => {
+    if (!matrix) return;
+    let image;
+    let filename = "mbira-mix-qr.png";
+    if (viewMode === "inside") {
+      image = rasterInsideQr({ url, songId, artworkStyle, art: bitmapArt, modulePixels: 12, pulse: 0.6 }).image;
+      filename = "mbira-inside-qr.png";
+    } else if (viewMode === "cymatic") {
+      image = rasterCymaticPoster({
+        matrix,
+        figures: null,
+        framed: true,
+        cymatic: true,
+        songId,
+        mixKey: url,
+        scale: 8,
+      });
+      filename = "mbira-cymatic-qr.png";
+    } else {
+      image = rasterPlainQr(matrix, 8, outlinesOn ? figures : null);
+    }
+    const href = rasterToPngUrl(image);
+    if (!href) return;
+    if (share) void shareOrDownloadPng(filename, href);
+    else downloadBlob(filename, href);
+  };
 
-  const renderOutlineButton = (testId: string) => (
-    <button
-      type="button"
-      data-testid={testId}
-      aria-pressed={outlinesOn}
-      aria-label={outlineLabel}
-      onClick={() => setOutlinesOn((on) => !on)}
-      disabled={!matrix}
-      style={{ ...actionStyle, background: outlinesOn ? "rgba(245, 158, 11, 0.16)" : "transparent" }}
-    >
-      {outlineLabel}
-    </button>
+  const modeButtons = (prefix: string) => (
+    <>
+      {(
+        [
+          ["inside", "Inside-QR Art"],
+          ["cymatic", "Cymatic Bira"],
+          ["classic", "Clean Classic QR"],
+        ] as const
+      ).map(([id, label]) => (
+        <button
+          key={id}
+          type="button"
+          data-testid={`${prefix}-${id}`}
+          aria-pressed={viewMode === id}
+          onClick={() => setViewMode(id)}
+          style={{ ...actionStyle, background: viewMode === id ? "rgba(245, 158, 11, 0.16)" : "transparent" }}
+        >
+          {label}
+        </button>
+      ))}
+    </>
   );
 
-  const savePng = (framed: boolean) => {
-    if (!matrix) return;
-    downloadQrPng(matrix, outlinesOn ? figures : null, {
-      framed,
-      cymatic: framed ? cymaticOn : false,
-      songId,
-      mixKey: url,
-    });
+  const artworkButtons = (
+    <div className="share-qr-style-row" data-testid="share-mix-artwork-style">
+      {ARTWORK_STYLE_IDS.map((id) => (
+        <button
+          key={id}
+          type="button"
+          data-testid={`share-mix-artwork-${id}`}
+          aria-pressed={artworkStyle === id}
+          onClick={() => setArtworkStyle(id)}
+          style={{ ...actionStyle, background: artworkStyle === id ? "rgba(245, 158, 11, 0.16)" : "transparent" }}
+        >
+          {id === "auto" ? "Song Motif" : id === "builders" ? "Mbira Builders" : id === "jesus" ? "Jesus Healing" : "Todzungaira"}
+        </button>
+      ))}
+    </div>
+  );
+
+  const qrVisual = (fullscreenView: boolean) => {
+    if (!matrix) return null;
+    if (viewMode === "inside") {
+      return (
+        <InsideQrCanvas
+          url={url}
+          songId={songId}
+          artworkStyle={artworkStyle}
+          art={bitmapArt}
+          bpm={bpm}
+          playing={playing}
+          cssSize={fullscreenView ? FULLSCREEN_QR_SIZE : undefined}
+          testId={fullscreenView ? "share-mix-qr-fullscreen-art" : "share-mix-qr-art"}
+        />
+      );
+    }
+    return (
+      <QrSvg
+        matrix={matrix}
+        cssSize={fullscreenView ? FULLSCREEN_QR_SIZE : undefined}
+        testId={fullscreenView ? "share-mix-qr-fullscreen-svg" : undefined}
+        figures={visibleFigures}
+      />
+    );
   };
 
   const overlay =
     fullscreen && matrix && typeof document !== "undefined"
       ? createPortal(
           <div
-            className={`share-qr-fullscreen${cymaticOn ? " is-cymatic" : ""}`}
+            className={`share-qr-fullscreen${cymaticOn ? " is-cymatic" : ""}${viewMode === "inside" ? " is-inside" : ""}`}
             data-testid="share-mix-qr-fullscreen"
             data-cymatic={cymaticOn ? "on" : "off"}
+            data-qr-mode={viewMode}
             data-cymatic-n={mode.n}
             data-cymatic-m={mode.m}
             role="dialog"
@@ -346,7 +541,7 @@ export function ShareQrCode({
               data-testid="share-mix-qr-fullscreen-card"
               onClick={(event) => event.stopPropagation()}
             >
-              <QrSvg matrix={matrix} cssSize={FULLSCREEN_QR_SIZE} testId="share-mix-qr-fullscreen-svg" figures={visibleFigures} />
+              {qrVisual(true)}
             </div>
             <div
               className="share-qr-fullscreen-credits"
@@ -357,27 +552,30 @@ export function ShareQrCode({
               {credit.people ? <span data-testid="share-mix-qr-fullscreen-people">{credit.people}</span> : null}
               {credit.note ? <span data-testid="share-mix-qr-fullscreen-note">{credit.note}</span> : null}
               <span data-testid="share-mix-qr-fullscreen-tradition">{credit.tradition}</span>
+              <MeaningBlock songId={songId} artworkStyle={artworkStyle} />
             </div>
             <div className="share-qr-fullscreen-actions" onClick={(event) => event.stopPropagation()}>
-              <button
-                type="button"
-                data-testid="share-mix-qr-fullscreen-outlines-toggle"
-                aria-pressed={outlinesOn}
-                aria-label={outlineLabel}
-                onClick={() => setOutlinesOn((on) => !on)}
-                className="share-qr-fullscreen-cymatic"
-              >
-                {outlineLabel}
-              </button>
+              {modeButtons("share-mix-qr-fullscreen-mode")}
+              {viewMode === "classic" ? (
+                <button
+                  type="button"
+                  data-testid="share-mix-qr-fullscreen-outlines-toggle"
+                  aria-pressed={outlinesOn}
+                  onClick={() => setOutlinesOn((on) => !on)}
+                  className="share-qr-fullscreen-cymatic"
+                >
+                  {outlinesOn ? "Hide Outlines" : "Outline Figures"}
+                </button>
+              ) : null}
               <button
                 type="button"
                 data-testid="share-mix-qr-fullscreen-cymatic-toggle"
                 aria-pressed={cymaticOn}
-                aria-label={cymaticLabel}
-                onClick={() => setCymaticOn((on) => !on)}
+                aria-label={cymaticOn ? "Cymatic Waves" : "Cymatic Waves"}
+                onClick={() => setViewMode(cymaticOn ? "inside" : "cymatic")}
                 className="share-qr-fullscreen-cymatic"
               >
-                {cymaticOn ? "Cymatic Waves" : "Cymatic Waves"}
+                Cymatic Waves
               </button>
               <button
                 type="button"
@@ -407,6 +605,7 @@ export function ShareQrCode({
     <div
       data-testid="share-mix-qr"
       data-share-url={url}
+      data-qr-mode={viewMode}
       data-cymatic-n={mode.n}
       data-cymatic-m={mode.m}
       style={{ display: "flex", flexDirection: "column", alignItems: "center", gap: 6, maxWidth: "100%" }}
@@ -420,7 +619,7 @@ export function ShareQrCode({
           aria-label="Show QR code full screen"
           onClick={() => openFullscreen(qrButtonRef.current)}
           style={{
-            background: "#FFFFFF",
+            background: viewMode === "inside" ? "#FFF8EC" : "#FFFFFF",
             padding: 10,
             borderRadius: 10,
             lineHeight: 0,
@@ -430,11 +629,14 @@ export function ShareQrCode({
             cursor: "pointer",
           }}
         >
-          <QrSvg matrix={matrix} figures={visibleFigures} />
+          {qrVisual(false)}
         </button>
       ) : (
         <span style={{ fontSize: 12, color: theme.text.secondary }}>This link is too long for a QR code.</span>
       )}
+      <div className="share-qr-mode-row">{modeButtons("share-mix-qr-mode")}</div>
+      {viewMode === "inside" ? artworkButtons : null}
+      <MeaningBlock songId={songId} artworkStyle={artworkStyle} compact />
       <div style={{ display: "flex", gap: 6, flexWrap: "wrap", justifyContent: "center" }}>
         <button
           ref={openButtonRef}
@@ -447,11 +649,23 @@ export function ShareQrCode({
         >
           Full Screen
         </button>
-        {renderOutlineButton("share-mix-qr-outlines-toggle")}
+        {viewMode === "classic" ? (
+          <button
+            type="button"
+            data-testid="share-mix-qr-outlines-toggle"
+            aria-pressed={outlinesOn}
+            aria-label={outlinesOn ? "Hide Outlines" : "Outline Figures"}
+            onClick={() => setOutlinesOn((on) => !on)}
+            disabled={!matrix}
+            style={{ ...actionStyle, background: outlinesOn ? "rgba(245, 158, 11, 0.16)" : "transparent" }}
+          >
+            {outlinesOn ? "Hide Outlines" : "Outline Figures"}
+          </button>
+        ) : null}
         <button
           type="button"
           data-testid="share-mix-save-qr"
-          onClick={() => savePng(fullscreen || cymaticOn)}
+          onClick={() => savePng(false)}
           disabled={!matrix}
           style={actionStyle}
         >
@@ -461,4 +675,8 @@ export function ShareQrCode({
       {overlay}
     </div>
   );
+}
+
+export function insideQrPreviewCrop(url: string, songId?: string) {
+  return cropQrRegion(rasterInsideQr({ url, songId, modulePixels: 9, glowPad: 0, pulse: 0 }));
 }

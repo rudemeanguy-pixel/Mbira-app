@@ -1,0 +1,594 @@
+{
+  "project": "Mbira Bliss song-meaning inside-QR woodcut halftones",
+  "encoded_url": "https://rudemeanguy-pixel.github.io/Mbira-app/preview-v6.1/",
+  "note": "Samples only. Release folders preview-v6.0, preview-v5.9, and live root v5.4.0 were not modified. The Jesus motif is William's creative pairing on Dande, not a traditional claim. Todzungaira is researched and illustrated here but is not in the current app song list.",
+  "jesus_motif_song": "dande",
+  "death_mourning_song": "mbavarira",
+  "bangiza_note": "Bangiza/Bangidza means show, indicate, point out, or showing the way. No Bangita spelling was found. It is not the Jesus/enlightenment song.",
+  "songs": [
+    {
+      "id": "bangiza",
+      "slug": "bangiza",
+      "title": "Bangiza",
+      "shona_meaning": "Bangiza / Bangidza: \"show, indicate, point out\" (MBIRA); Tute Chigamba: \"Showing the way.\" Dzimbanhete glosses Bangiza as \"the revealer.\" No song spelled Bangita was found in the app or the local repertoire notes.",
+      "story": "Played with Chipembere and preferred by rain spirits makombwe; associated with the early morning at kurova guva (Matiure, citing Zambuko). It is a song of showing or pointing the way, not a documented enlightenment or Jesus song. William wondered whether Bangita meant enlightenment; the verified Shona sense is showing, indicating, or pointing out.",
+      "visual_depiction": "Two travelers on a forked path, one pointing the way ahead: showing the way.",
+      "motif_note": "Not used for the Jesus motif. Bangiza's verified meaning is showing the way, so the artwork is a guide pointing the path.",
+      "in_app_song_list": true,
+      "sources": [
+        {
+          "label": "MBIRA (mbira.org), song meanings and ceremonial notes",
+          "href": "https://mbira.org/"
+        },
+        {
+          "label": "Tute Chigamba lineage accounts",
+          "href": "https://sekuru.org/nziyo/"
+        },
+        {
+          "label": "Perminus Matiure, PhD thesis, University of KwaZulu-Natal (2013), glossary and kurova guva discussion",
+          "href": "https://researchspace.ukzn.ac.za/bitstreams/41d05d21-4cde-48af-abb9-9df6297779cc/download"
+        },
+        {
+          "label": "Bangidza / Bangiza entry citing Dzimbanhete's gloss \"the revealer\"",
+          "href": "https://mbira.org/what-is-mbira/mbira-music/shona-mbira-music/"
+        }
+      ]
+    },
+    {
+      "id": "nhemamusasa",
+      "slug": "nhemamusasa",
+      "title": "Nhemamusasa (Exact)",
+      "shona_meaning": "\"Building a temporary shelter\"; Tute Chigamba: \"Felling trees for refuge.\"",
+      "story": "Perhaps the most popular mbira song in Zimbabwe. Played at the ceremony for a new home. Matiure: migratory shelters, \"make your shelter while the sun is still shining\"; early hours at kurova guva.",
+      "visual_depiction": "People raising a pole-and-thatch temporary shelter.",
+      "motif_note": null,
+      "in_app_song_list": true,
+      "sources": [
+        {
+          "label": "MBIRA (mbira.org), song meanings and ceremonial notes",
+          "href": "https://mbira.org/"
+        },
+        {
+          "label": "Tute Chigamba lineage accounts",
+          "href": "https://sekuru.org/nziyo/"
+        },
+        {
+          "label": "Perminus Matiure, PhD thesis, University of KwaZulu-Natal (2013), glossary and kurova guva discussion",
+          "href": "https://researchspace.ukzn.ac.za/bitstreams/41d05d21-4cde-48af-abb9-9df6297779cc/download"
+        },
+        {
+          "label": "Song-meaning study notes crediting MBIRA, Tute Chigamba, Perminus Matiure, and Jennifer Kyker",
+          "href": "https://mbira.org/what-is-mbira/mbira-music/shona-mbira-music/"
+        }
+      ]
+    },
+    {
+      "id": "nhemamusasa2",
+      "slug": "nhemamusasa2",
+      "title": "Nhemamusasa (version 2)",
+      "shona_meaning": "Same song as Nhemamusasa: building a temporary shelter / felling trees for refuge.",
+      "story": "Second exact version in the app of the shelter-building song.",
+      "visual_depiction": "People cutting poles and building a shelter frame.",
+      "motif_note": null,
+      "in_app_song_list": true,
+      "sources": [
+        {
+          "label": "MBIRA (mbira.org), song meanings and ceremonial notes",
+          "href": "https://mbira.org/"
+        },
+        {
+          "label": "Tute Chigamba lineage accounts",
+          "href": "https://sekuru.org/nziyo/"
+        },
+        {
+          "label": "Perminus Matiure, PhD thesis, University of KwaZulu-Natal (2013), glossary and kurova guva discussion",
+          "href": "https://researchspace.ukzn.ac.za/bitstreams/41d05d21-4cde-48af-abb9-9df6297779cc/download"
+        }
+      ]
+    },
+    {
+      "id": "nhemamusasa3",
+      "slug": "nhemamusasa3",
+      "title": "Nhemamusasa (version 3)",
+      "shona_meaning": "Same song as Nhemamusasa: building a temporary shelter.",
+      "story": "Third exact version in the app of the shelter-building song.",
+      "visual_depiction": "A finished thatched shelter with people gathered in front.",
+      "motif_note": null,
+      "in_app_song_list": true,
+      "sources": [
+        {
+          "label": "MBIRA (mbira.org), song meanings and ceremonial notes",
+          "href": "https://mbira.org/"
+        },
+        {
+          "label": "Tute Chigamba lineage accounts",
+          "href": "https://sekuru.org/nziyo/"
+        },
+        {
+          "label": "Perminus Matiure, PhD thesis, University of KwaZulu-Natal (2013), glossary and kurova guva discussion",
+          "href": "https://researchspace.ukzn.ac.za/bitstreams/41d05d21-4cde-48af-abb9-9df6297779cc/download"
+        }
+      ]
+    },
+    {
+      "id": "nyamaropa",
+      "slug": "nyamaropa",
+      "title": "Nyamaropa",
+      "shona_meaning": "Literally \"meat and blood.\"",
+      "story": "MBIRA: one of the oldest pieces; one interpretation links it to the most ancient human ancestors, who ate raw meat and offered raw meat and millet beer to their ancestors. Tute Chigamba: \"Meat comes from blood,\" linked to the mubvamaropa tree used to make mbira, and to hunting. Matiure: oldest piece, parent of several others; played at kurova guva. Scherzinger: \"blood of sacrifice.\"",
+      "visual_depiction": "A lion and a clay offering pot in the savanna, evoking meat, blood, and ancestral offering.",
+      "motif_note": null,
+      "in_app_song_list": true,
+      "sources": [
+        {
+          "label": "MBIRA (mbira.org), song meanings and ceremonial notes",
+          "href": "https://mbira.org/"
+        },
+        {
+          "label": "Tute Chigamba lineage accounts",
+          "href": "https://sekuru.org/nziyo/"
+        },
+        {
+          "label": "Perminus Matiure, PhD thesis, University of KwaZulu-Natal (2013), glossary and kurova guva discussion",
+          "href": "https://researchspace.ukzn.ac.za/bitstreams/41d05d21-4cde-48af-abb9-9df6297779cc/download"
+        },
+        {
+          "label": "Song-meaning study notes crediting MBIRA, Tute Chigamba, Perminus Matiure, and Jennifer Kyker",
+          "href": "https://mbira.org/what-is-mbira/mbira-music/shona-mbira-music/"
+        }
+      ]
+    },
+    {
+      "id": "karigamombe",
+      "slug": "karigamombe",
+      "title": "Karigamombe",
+      "shona_meaning": "\"Undefeatable,\" literally \"One who can knock cattle to the ground.\"",
+      "story": "Traditionally the first piece a Shona mbira student learns. Tute Chigamba: \"Bringing down the bull,\" a head of cattle selected by the mudzimu spirit when the mudzimu wants to drink blood. Matiure: strength; played early in the night at kurova guva.",
+      "visual_depiction": "A wrestler bringing down a bull.",
+      "motif_note": null,
+      "in_app_song_list": true,
+      "sources": [
+        {
+          "label": "MBIRA (mbira.org), song meanings and ceremonial notes",
+          "href": "https://mbira.org/"
+        },
+        {
+          "label": "Tute Chigamba lineage accounts",
+          "href": "https://sekuru.org/nziyo/"
+        },
+        {
+          "label": "Perminus Matiure, PhD thesis, University of KwaZulu-Natal (2013), glossary and kurova guva discussion",
+          "href": "https://researchspace.ukzn.ac.za/bitstreams/41d05d21-4cde-48af-abb9-9df6297779cc/download"
+        }
+      ]
+    },
+    {
+      "id": "mahororo",
+      "slug": "mahororo",
+      "title": "Mahororo",
+      "shona_meaning": "\"Freedom following victorious struggle\"; also \"Baboons' voices\" / \"The place where baboons play.\"",
+      "story": "Tute Chigamba: \"Chastening\"; a story of parting waters. Matiure: helps escort the spirit from forest to village at kurova guva.",
+      "visual_depiction": "A figure opening a path through water or tall growth, with people walking through: a passage toward freedom.",
+      "motif_note": null,
+      "in_app_song_list": true,
+      "sources": [
+        {
+          "label": "MBIRA (mbira.org), song meanings and ceremonial notes",
+          "href": "https://mbira.org/"
+        },
+        {
+          "label": "Tute Chigamba lineage accounts",
+          "href": "https://sekuru.org/nziyo/"
+        },
+        {
+          "label": "Perminus Matiure, PhD thesis, University of KwaZulu-Natal (2013), glossary and kurova guva discussion",
+          "href": "https://researchspace.ukzn.ac.za/bitstreams/41d05d21-4cde-48af-abb9-9df6297779cc/download"
+        }
+      ]
+    },
+    {
+      "id": "chaminuka",
+      "slug": "chaminuka",
+      "title": "Chaminuka ndi Mambo",
+      "shona_meaning": "\"Chaminuka is the king.\"",
+      "story": "Chaminuka is one of the most important Shona ancestor spirits, an ancient king. Matiure: a praise song for the territorial spirit Chaminuka, usually sung to praise great spirits too.",
+      "visual_depiction": "A crowned ancestral king with staff and radiant halo, standing above a gathered people.",
+      "motif_note": null,
+      "in_app_song_list": true,
+      "sources": [
+        {
+          "label": "MBIRA (mbira.org), song meanings and ceremonial notes",
+          "href": "https://mbira.org/"
+        },
+        {
+          "label": "Perminus Matiure, PhD thesis, University of KwaZulu-Natal (2013), glossary and kurova guva discussion",
+          "href": "https://researchspace.ukzn.ac.za/bitstreams/41d05d21-4cde-48af-abb9-9df6297779cc/download"
+        }
+      ]
+    },
+    {
+      "id": "chakwi",
+      "slug": "chakwi",
+      "title": "Chakwi",
+      "shona_meaning": "Marsh; the sound of walking in a marsh; or a duck.",
+      "story": "Tute Chigamba: a song for the mashave spirits, anachakwi, mashave from the water. Matiure lists Chakwi among kurova guva pieces.",
+      "visual_depiction": "A person wading through marsh reeds beside ducks.",
+      "motif_note": null,
+      "in_app_song_list": true,
+      "sources": [
+        {
+          "label": "MBIRA (mbira.org), song meanings and ceremonial notes",
+          "href": "https://mbira.org/"
+        },
+        {
+          "label": "Tute Chigamba lineage accounts",
+          "href": "https://sekuru.org/nziyo/"
+        },
+        {
+          "label": "Perminus Matiure, PhD thesis, University of KwaZulu-Natal (2013), glossary and kurova guva discussion",
+          "href": "https://researchspace.ukzn.ac.za/bitstreams/41d05d21-4cde-48af-abb9-9df6297779cc/download"
+        }
+      ]
+    },
+    {
+      "id": "mbavarira",
+      "slug": "mbavarira",
+      "title": "Mbavarira (Mavembe)",
+      "shona_meaning": "Sources differ. MBIRA: \"determination.\" Tute Chigamba: \"Persistence.\" Perminus Matiure glossary: \"Song of death usually sung during kurova guva.\"",
+      "story": "Matiure records Mbavarira as the opening song of Jambwa village, with the text \"Mbavarira chizungu chamatare\" (\"Mbavarira is the place of death\"). Chikomo records it as a calling song in a Hwedza bira rematendo. Because Matiure names it a song of death at kurova guva, this is the death/mourning sample, shown as a grieving mother. The determination/persistence readings are kept alongside, not erased.",
+      "visual_depiction": "A grieving Shona mother kneeling beside a grave mound, face in her hands, weeping.",
+      "motif_note": "Chosen as the strongest verified death/mourning song in the app repertoire, on Matiure's glossary. Taireva is related at kurova guva (loneliness of the spirit still in the forest) but is not itself glossed as the song of death.",
+      "in_app_song_list": true,
+      "sources": [
+        {
+          "label": "MBIRA (mbira.org), song meanings and ceremonial notes",
+          "href": "https://mbira.org/"
+        },
+        {
+          "label": "Tute Chigamba lineage accounts",
+          "href": "https://sekuru.org/nziyo/"
+        },
+        {
+          "label": "Perminus Matiure, PhD thesis, University of KwaZulu-Natal (2013), glossary and kurova guva discussion",
+          "href": "https://researchspace.ukzn.ac.za/bitstreams/41d05d21-4cde-48af-abb9-9df6297779cc/download"
+        },
+        {
+          "label": "Mbavarira research notes citing MBIRA, Tute Chigamba, and Perminus Matiure",
+          "href": "https://mbira.org/what-is-mbira/mbira-music/shona-mbira-music/"
+        },
+        {
+          "label": "Song-meaning study notes crediting MBIRA, Tute Chigamba, Perminus Matiure, and Jennifer Kyker",
+          "href": "https://mbira.org/what-is-mbira/mbira-music/shona-mbira-music/"
+        }
+      ]
+    },
+    {
+      "id": "taireva",
+      "slug": "taireva",
+      "title": "Taireva",
+      "shona_meaning": "\"We used to tell you\" / \"We were telling you\": good advice that was not followed.",
+      "story": "Tute Chigamba: about children who do not listen. Matiure: at kurova guva it depicts the loneliness of the spirit still in the forest. Zambuko, via Matiure, also called it a family-planning song.",
+      "visual_depiction": "An elder with open hands speaking, while one young person walks away and another bows: advice not heeded.",
+      "motif_note": null,
+      "in_app_song_list": true,
+      "sources": [
+        {
+          "label": "MBIRA (mbira.org), song meanings and ceremonial notes",
+          "href": "https://mbira.org/"
+        },
+        {
+          "label": "Tute Chigamba lineage accounts",
+          "href": "https://sekuru.org/nziyo/"
+        },
+        {
+          "label": "Perminus Matiure, PhD thesis, University of KwaZulu-Natal (2013), glossary and kurova guva discussion",
+          "href": "https://researchspace.ukzn.ac.za/bitstreams/41d05d21-4cde-48af-abb9-9df6297779cc/download"
+        }
+      ]
+    },
+    {
+      "id": "nyamamusango",
+      "slug": "nyamamusango",
+      "title": "Nyamamusango",
+      "shona_meaning": "\"Meat in the forest,\" a hunting song.",
+      "story": "MBIRA and Tute Chigamba: if you want meat, go into the forest and hunt.",
+      "visual_depiction": "Hunters carrying game through the forest.",
+      "motif_note": null,
+      "in_app_song_list": true,
+      "sources": [
+        {
+          "label": "MBIRA (mbira.org), song meanings and ceremonial notes",
+          "href": "https://mbira.org/"
+        },
+        {
+          "label": "Tute Chigamba lineage accounts",
+          "href": "https://sekuru.org/nziyo/"
+        }
+      ]
+    },
+    {
+      "id": "marenje",
+      "slug": "marenje",
+      "title": "Marenje",
+      "shona_meaning": "\"A ceremony to pray for rain,\" and \"wilderness,\" where ancient spirits may be found.",
+      "story": "Tute Chigamba: marenje are different kinds of ceremonies, including for mashavi, for vadzimu, first-fruits, and asking for rain, often held in the forest.",
+      "visual_depiction": "People gathered in the wilderness with arms raised as rain falls.",
+      "motif_note": null,
+      "in_app_song_list": true,
+      "sources": [
+        {
+          "label": "MBIRA (mbira.org), song meanings and ceremonial notes",
+          "href": "https://mbira.org/"
+        },
+        {
+          "label": "Tute Chigamba lineage accounts",
+          "href": "https://sekuru.org/nziyo/"
+        }
+      ]
+    },
+    {
+      "id": "dande",
+      "slug": "dande",
+      "title": "Dande",
+      "shona_meaning": "Dande is a region of northern Zimbabwe, renowned for its powerful spirits, a source of salt, and the birthplace of the spirit Nehanda.",
+      "story": "Tute Chigamba: journeys to Dande for munyu murungwa salt, which \"also heals.\" This is the repertoire's clearest traditional link to healing, so Dande carries William's radiant Jesus teaching/blessing motif, credited as his creative pairing rather than a traditional claim that Dande is a Jesus song.",
+      "visual_depiction": "A radiant haloed teacher blessing travelers on a mountain path, with salt or offering at the side: healing journey to Dande, paired with William's Jesus healing motif.",
+      "motif_note": "Jesus Christ teaching/blessing with radiant halo is placed on Dande, not Bangiza, because Dande is tied to healing salt and powerful spirits. The Jesus image is William's creative pairing, not a traditional identification.",
+      "in_app_song_list": true,
+      "sources": [
+        {
+          "label": "MBIRA (mbira.org), song meanings and ceremonial notes",
+          "href": "https://mbira.org/"
+        },
+        {
+          "label": "Tute Chigamba lineage accounts",
+          "href": "https://sekuru.org/nziyo/"
+        }
+      ]
+    },
+    {
+      "id": "bukatiende",
+      "slug": "bukatiende",
+      "title": "Bukatiende",
+      "shona_meaning": "\"Wake up, let's go!\"",
+      "story": "Before dawn, to keep people awake and bring the spirits one more time (MBIRA). Tute Chigamba: a reminder from old wars, and to greet the household each morning. Also spelled Mukatiende / Bhukatiende.",
+      "visual_depiction": "A standing figure calling seated people to rise at dawn, sun breaking over the hills.",
+      "motif_note": null,
+      "in_app_song_list": true,
+      "sources": [
+        {
+          "label": "MBIRA (mbira.org), song meanings and ceremonial notes",
+          "href": "https://mbira.org/"
+        },
+        {
+          "label": "Tute Chigamba lineage accounts",
+          "href": "https://sekuru.org/nziyo/"
+        },
+        {
+          "label": "Perminus Matiure, PhD thesis, University of KwaZulu-Natal (2013), glossary and kurova guva discussion",
+          "href": "https://researchspace.ukzn.ac.za/bitstreams/41d05d21-4cde-48af-abb9-9df6297779cc/download"
+        }
+      ]
+    },
+    {
+      "id": "shumba",
+      "slug": "shumba",
+      "title": "Shumba",
+      "shona_meaning": "\"Lion,\" and the mhondoro, ancient tribal guardian spirits which sometimes reside in lions.",
+      "story": "Matiure: can be played as kutsinhira to Taireva's kushaura.",
+      "visual_depiction": "A lion standing on a rock in the savanna.",
+      "motif_note": null,
+      "in_app_song_list": true,
+      "sources": [
+        {
+          "label": "MBIRA (mbira.org), song meanings and ceremonial notes",
+          "href": "https://mbira.org/"
+        },
+        {
+          "label": "Perminus Matiure, PhD thesis, University of KwaZulu-Natal (2013), glossary and kurova guva discussion",
+          "href": "https://researchspace.ukzn.ac.za/bitstreams/41d05d21-4cde-48af-abb9-9df6297779cc/download"
+        }
+      ]
+    },
+    {
+      "id": "mbavarira_mahealani",
+      "slug": "mbavarira_mahealani",
+      "title": "Mbavarira (Māhealani Uchiyama)",
+      "shona_meaning": "Same song as Mbavarira. Sources differ: determination (MBIRA), persistence (Tute Chigamba), song of death at kurova guva (Matiure).",
+      "story": "Second app version of Mbavarira, Māhealani Uchiyama's version. The grieving-mother mourning image is on the Mavembe Mbavarira sample. This version's artwork shows a difficult climb, matching the determination/persistence reading.",
+      "visual_depiction": "Climbers ascending a steep rocky mountain: persistence and determination.",
+      "motif_note": null,
+      "in_app_song_list": true,
+      "sources": [
+        {
+          "label": "MBIRA (mbira.org), song meanings and ceremonial notes",
+          "href": "https://mbira.org/"
+        },
+        {
+          "label": "Tute Chigamba lineage accounts",
+          "href": "https://sekuru.org/nziyo/"
+        },
+        {
+          "label": "Perminus Matiure, PhD thesis, University of KwaZulu-Natal (2013), glossary and kurova guva discussion",
+          "href": "https://researchspace.ukzn.ac.za/bitstreams/41d05d21-4cde-48af-abb9-9df6297779cc/download"
+        }
+      ]
+    },
+    {
+      "id": "chipembere",
+      "slug": "chipembere",
+      "title": "Chipembere",
+      "shona_meaning": "\"Rhinoceros.\" Tute Chigamba: \"Black rhinoceros,\" travel informed because some things are dangerous.",
+      "story": "With Bangiza, preferred by rain spirits makombwe; early morning at kurova guva (Matiure, citing Zambuko).",
+      "visual_depiction": "A rhinoceros on a path with a traveler nearby.",
+      "motif_note": null,
+      "in_app_song_list": true,
+      "sources": [
+        {
+          "label": "MBIRA (mbira.org), song meanings and ceremonial notes",
+          "href": "https://mbira.org/"
+        },
+        {
+          "label": "Tute Chigamba lineage accounts",
+          "href": "https://sekuru.org/nziyo/"
+        },
+        {
+          "label": "Perminus Matiure, PhD thesis, University of KwaZulu-Natal (2013), glossary and kurova guva discussion",
+          "href": "https://researchspace.ukzn.ac.za/bitstreams/41d05d21-4cde-48af-abb9-9df6297779cc/download"
+        }
+      ]
+    },
+    {
+      "id": "nhimutimu",
+      "slug": "nhimutimu",
+      "title": "Nhimutimu",
+      "shona_meaning": "Tute Chigamba: \"Dust from dancing\"; the dust carries prayers to the Creator.",
+      "story": "Some teachers pair or overlap the name with Nyamaropa Chipembere; that overlap needs a teacher's confirmation.",
+      "visual_depiction": "A circle of dancers raising dust that rises as a cloud of prayer.",
+      "motif_note": null,
+      "in_app_song_list": true,
+      "sources": [
+        {
+          "label": "Tute Chigamba lineage accounts",
+          "href": "https://sekuru.org/nziyo/"
+        },
+        {
+          "label": "Song-meaning study notes crediting MBIRA, Tute Chigamba, Perminus Matiure, and Jennifer Kyker",
+          "href": "https://mbira.org/what-is-mbira/mbira-music/shona-mbira-music/"
+        }
+      ]
+    },
+    {
+      "id": "karimugomba",
+      "slug": "karimugomba",
+      "title": "Karimugomba",
+      "shona_meaning": "A person hiding in a pit; Matiure: \"one who is lying in the grave.\"",
+      "story": "MBIRA: perhaps a soldier or leader sought by enemies; may also refer to ancestors buried in a hole before becoming spirits. Also called Nyamaropa yekutanga.",
+      "visual_depiction": "Figures at the rim of a deep pit, with a person hidden below.",
+      "motif_note": null,
+      "in_app_song_list": true,
+      "sources": [
+        {
+          "label": "MBIRA (mbira.org), song meanings and ceremonial notes",
+          "href": "https://mbira.org/"
+        },
+        {
+          "label": "Perminus Matiure, PhD thesis, University of KwaZulu-Natal (2013), glossary and kurova guva discussion",
+          "href": "https://researchspace.ukzn.ac.za/bitstreams/41d05d21-4cde-48af-abb9-9df6297779cc/download"
+        }
+      ]
+    },
+    {
+      "id": "shumbayemukwasha",
+      "slug": "shumbayemukwasha",
+      "title": "Shumba Yemukwasha",
+      "shona_meaning": "\"A son-in-law or brother-in-law who works very hard.\"",
+      "story": "MBIRA gloss. No published spirit mapping found.",
+      "visual_depiction": "A hard-working man hoeing a field with a heavy load on his back.",
+      "motif_note": null,
+      "in_app_song_list": true,
+      "sources": [
+        {
+          "label": "MBIRA (mbira.org), song meanings and ceremonial notes",
+          "href": "https://mbira.org/"
+        }
+      ]
+    },
+    {
+      "id": "guruswa",
+      "slug": "guruswa",
+      "title": "Guruswa",
+      "shona_meaning": "No published meaning was found in the local study. The name resembles Guruuswa, the ancestral homeland in Chigamba's origin story, but no source read here connects the song to it.",
+      "story": "Taught in Nemakonde by Forward Kwenda (mbira.online, personal study). Meaning left unverified rather than guessed.",
+      "visual_depiction": "Figures standing among tall grass. This is a visual reading of the name's resemblance to grassland, not a verified song meaning.",
+      "motif_note": null,
+      "in_app_song_list": true,
+      "sources": [
+        {
+          "label": "Song-meaning study notes crediting MBIRA, Tute Chigamba, Perminus Matiure, and Jennifer Kyker",
+          "href": "https://mbira.org/what-is-mbira/mbira-music/shona-mbira-music/"
+        },
+        {
+          "label": "mbira.online, Forward Kwenda Nemakonde lessons",
+          "href": "https://www.mbira.online/"
+        }
+      ]
+    },
+    {
+      "id": "nhemamusasayepasi",
+      "slug": "nhemamusasayepasi",
+      "title": "Nhemamusasa Yepasi",
+      "shona_meaning": "MBIRA: a more relaxed version to be played when the spirit comes to the ceremony, to calm the spirit; quite different from Nhemamusasa. Forward Kwenda reads ye-pasi as \"of the ground,\" the ground where ancestors are buried.",
+      "story": "Played when the spirit arrives, to calm it.",
+      "visual_depiction": "A night gathering around a seated ancestral presence under moon and stars.",
+      "motif_note": null,
+      "in_app_song_list": true,
+      "sources": [
+        {
+          "label": "MBIRA (mbira.org), song meanings and ceremonial notes",
+          "href": "https://mbira.org/"
+        },
+        {
+          "label": "Forward Kwenda, mbira.online",
+          "href": "https://www.mbira.online/"
+        }
+      ]
+    },
+    {
+      "id": "chemutengure",
+      "slug": "chemutengure",
+      "title": "Chemutengure",
+      "shona_meaning": "A wagon song. Mugove wekwa Chigwedere's lesson describes a driver of an ox- or donkey-wagon, sung on long journeys, referring to the movement of the wheels.",
+      "story": "Matiure: Mrs Ruzive called it one of the oldest folk songs usually performed on mbira for entertainment. App credit: Mugove wekwa Chigwedere (Zimbabwe Mbira); story credit Chaka Chawasarira.",
+      "visual_depiction": "An ox-wagon on a journey.",
+      "motif_note": null,
+      "in_app_song_list": true,
+      "sources": [
+        {
+          "label": "Mugove wekwa Chigwedere, Chemutengure Kushaura lesson transcript, Zimbabwe Mbira",
+          "href": "https://www.youtube.com/watch?v=x4Wf2pmFqCA"
+        },
+        {
+          "label": "Perminus Matiure, PhD thesis, University of KwaZulu-Natal (2013), glossary and kurova guva discussion",
+          "href": "https://researchspace.ukzn.ac.za/bitstreams/41d05d21-4cde-48af-abb9-9df6297779cc/download"
+        },
+        {
+          "label": "Song-meaning study notes crediting MBIRA, Tute Chigamba, Perminus Matiure, and Jennifer Kyker",
+          "href": "https://mbira.org/what-is-mbira/mbira-music/shona-mbira-music/"
+        }
+      ]
+    },
+    {
+      "id": "todzungaira",
+      "slug": "todzungaira",
+      "title": "Todzungaira / Tadzungaira",
+      "shona_meaning": "\"We are lost.\" Other credited glosses: \"we are wandering\"; \"we're confused and suffering\"; Mugove wekwa Chigwedere: \"we are suffering / we need help.\" Also called Todzungaira, Ndodzungaira, Muroro, Vamuroro, Hondo, and Nehondo.",
+      "story": "An old Shona mbira piece played at ceremonies when a family calls on its ancestors to end a run of hardship: drought, poverty, a season where nothing comes right (Rhythm Passport). MBIRA describes it as often considered a prayer to end all human suffering, and notes translations suggesting \"we are wandering.\" The Mbira Renaissance Band's song Daira has the line \"Tadzungaira, tadzungaira musango\": wandering in the forest a long time. Mugove describes it as an ancient prayer invoking ancestral clans, later also set with liberation-war lyrics. It is a classic repertoire piece, including performances by Mbira dzeNharira, but it is not currently in the Mbira-app song list. It is included here because William asked for it.",
+      "visual_depiction": "A lost traveler with a staff and a hand to the brow, seeking the way along a winding path among a few trees.",
+      "motif_note": "Lost traveler seeking the way, matching the credited gloss \"we are lost\" / \"we are wandering,\" while the catalog also records the suffering/prayer readings.",
+      "in_app_song_list": false,
+      "sources": [
+        {
+          "label": "Rhythm Passport, Daily Discovery: The Mbira Renaissance Band – Tadzungaira (13 Sep 2026): \"The word means we are lost\"; also Todzungaira, Muroro, or Nehondo",
+          "href": "https://rhythmpassport.com/daily-discovery-the-mbira-renaissance-band-tadzungaira/"
+        },
+        {
+          "label": "MBIRA, Tadzungaira (Nyamaropa Tuning) Mbira Piece Intensive: \"We're confused and suffering\"; alternate names Todzungaira, Ndodzungaira, Muroro, Vamuroro, Hondo, Nehondo",
+          "href": "https://mbira.org/product/tadzungaira-nyamaropa-tuning-mbira-piece-intensive/"
+        },
+        {
+          "label": "Gwenyambira mwana wa Chigwedere / Mugove wekwa Chigwedere, Tadzungaira 1, Zimbabwe Mbira: \"we are suffering / we need help\"",
+          "href": "https://www.youtube.com/watch?v=SsRHpGenOfs"
+        },
+        {
+          "label": "Mbira dzeNharira, Todzungaira performance",
+          "href": "https://www.youtube.com/watch?v=Hg5_eWFBLRg"
+        },
+        {
+          "label": "Forward Kwenda, Tadzungaira lessons, Mbira.Online",
+          "href": "https://www.mbira.online/archive/forward-kwenda-tadzungaira"
+        }
+      ]
+    }
+  ]
+}

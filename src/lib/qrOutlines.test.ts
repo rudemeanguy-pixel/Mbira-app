@@ -113,7 +113,7 @@ check("share QR now prefers error correction H", QR_ERROR_CORRECTION === "H");
 check("outline strokes stay thinner than half a module", outlineStrokeIsEdgeSafe(0.18) && outlineStrokeIsEdgeSafe(0.34));
 check("outline glow stays off module centers", outlineLeavesModuleCenters(0.18) && outlineLeavesModuleCenters(0.34));
 
-const origin = "https://rudemeanguy-pixel.github.io/Mbira-app/preview-v6.0/";
+const origin = "https://rudemeanguy-pixel.github.io/Mbira-app/preview-v6.1/";
 const urls = [
   ["default mix", buildShareUrl(encodeMixShare(defaultMixShareState()), origin)],
   [

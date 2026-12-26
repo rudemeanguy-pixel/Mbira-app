@@ -267,6 +267,52 @@ button {
   background: rgba(245, 158, 11, 0.16);
 }
 
+.share-qr-fullscreen.is-inside .share-qr-fullscreen-card {
+  background: #fff8ec;
+}
+
+.share-qr-mode-row,
+.share-qr-style-row {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 6px;
+  max-width: 100%;
+}
+
+.share-qr-meaning {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  max-width: min(88vw, 640px);
+  text-align: center;
+}
+
+.share-qr-meaning.is-compact {
+  max-width: 100%;
+  padding: 6px 4px 2px;
+}
+
+.share-qr-meaning.is-compact span {
+  color: #3f2d20;
+  font-size: 12px;
+}
+
+.share-qr-meaning strong {
+  font-size: 13px;
+  font-weight: 800;
+}
+
+.share-qr-meaning span {
+  font-size: 11px;
+  line-height: 1.35;
+  color: #5c4634;
+}
+
+.share-qr-fullscreen-credits .share-qr-meaning span {
+  color: #e8d3b0;
+}
+
 @media (prefers-reduced-motion: reduce) {
   .share-qr-cymatic-canvas {
     animation: none;
