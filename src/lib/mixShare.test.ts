@@ -66,6 +66,7 @@ function customMix(): MixShareState {
   state.referenceHz = 432;
   state.variation = { style: "dense", bass: 40, high: 20, density: 70, every: 4, evolve: true, highLines: true };
   state.hosho = { on: true, volume: 55, pattern: "driving", buzz: false };
+  state.ngoma = { on: false, volume: 0.35, voice: "low_high", pattern: "soft_pulse", pocketMs: 0 };
   state.slots[0] = {
     enabled: true,
     song: "nyamaropa",
@@ -163,7 +164,7 @@ check("custom link records timbila and hosho", customPayload.length > 20 && wire
 const partial = decodeMixShare(encodeMixShare({ bpm: 132, slots: [{ song: "shumba" }, { enabled: true }, { enabled: true, voice: "timbila" }] }));
 check("partial link is accepted", partial.ok === true);
 check("partial bpm is kept", partial.state.bpm === 132);
-check("partial M1 song is kept and other M1 fields stay factory", partial.state.slots[0].song === "shumba" && partial.state.slots[0].voice === "mbira_clean" && partial.state.slots[0].tuning === "gandanga");
+check("partial M1 song is kept and other M1 fields stay factory", partial.state.slots[0].song === "shumba" && partial.state.slots[0].voice === "real_mbira" && partial.state.slots[0].tuning === "gandanga");
 check("partial M2 opens at the standard interlock level", partial.state.slots[1].enabled === true && partial.state.slots[1].volume === 85);
 check("partial M3 timbila is enabled", partial.state.slots[2].enabled === true && partial.state.slots[2].voice === "timbila");
 check("partial M4–M6 stay off", partial.state.slots[3].enabled === false && partial.state.slots[5].enabled === false);
@@ -176,6 +177,19 @@ check("volume is clamped", illegalSong.state.slots[0].volume === 400);
 
 const bpmOnly = decodeMixShare(encodeMixShare({ bpm: 999, referenceHz: 400, hosho: { pattern: "nope", volume: -5 } }));
 check("bpm and pitch clamp", bpmOnly.ok && bpmOnly.state.bpm === 200 && bpmOnly.state.referenceHz === 428);
+const tenth = decodeMixShare(encodeMixShare({ bpm: 112.4 }));
+check("share links keep 0.1 BPM precision", tenth.ok && tenth.state.bpm === 112.4);
+check("default payload omits Go Low High", wireJson(defaultPayload).gl == null);
+const lowHigh = defaultMixShareState();
+lowHigh.goLowHigh = -40;
+lowHigh.registerBaseline = lowHigh.slots.map((slot) => slot.offset);
+const lowHighBack = decodeMixShare(encodeMixShare(lowHigh));
+check("Go Low High round-trips when not centered", lowHighBack.state.goLowHigh === -40);
+check("older links decode Go Low High as 0", decodeMixShare(defaultPayload).state.goLowHigh === 0);
+const legacyHigh = decodeMixShare(encodeMixShare({ variation: { highLines: true, style: "high", highPlayers: 3 } }));
+check("older High Lines links still decode", legacyHigh.ok && legacyHigh.state.variation.highLines === true && legacyHigh.state.variation.style === "high");
+check("older High Lines links keep the player stepper", legacyHigh.state.variation.highPlayers === 3);
+check("older links still decode a closed Variations disclosure", decodeMixShare(defaultPayload).state.variationOpen === false);
 check("bad hosho pattern falls back and volume clamps", bpmOnly.state.hosho.pattern === "classic" && bpmOnly.state.hosho.volume === 0);
 
 function bytesOf(json: string): string {
@@ -241,17 +255,18 @@ check("delete removes the beat", removed.length === 0 && loadSavedBeats().length
 check("invalid beat is not stored", saveBeat("nope", "@@@").length === 0);
 
 
-// v5.3: M7-M10
-check("default mix has 10 slots", defaults.slots.length === 10);
-check("default M7-M10 are off", defaults.slots.slice(6).every((s) => !s.enabled));
+// v5.3: M7-M10; later expansion: M11-M13
+check("default mix has 13 slots", defaults.slots.length === 13);
+check("default M7-M13 are off", defaults.slots.slice(6).every((s) => !s.enabled));
+check("default voices are Mbira With Buzzer", defaults.slots.every((s) => s.voice === "real_mbira"));
 const sixOnly = customMix();
 const sixPayload = encodeMixShare(sixOnly);
-check("six-mbira mix writes no M7-M10 slot data", ["7", "8", "9", "10"].every((k) => !(wireJson(sixPayload).k && (wireJson(sixPayload).k as Record<string, unknown>)[k])));
+check("six-mbira mix writes no M7-M13 slot data", ["7", "8", "9", "10", "11", "12", "13"].every((k) => !(wireJson(sixPayload).k && (wireJson(sixPayload).k as Record<string, unknown>)[k])));
 const oldSixWire = bytesOf(JSON.stringify({ v: 1, k: { "1": { s: "karigamombe" }, "2": { a: true, g: 85 }, "5": { a: true, u: "gandanga", r: "A" }, "6": { a: true, u: "gandanga", r: "A" } }, va: { l: true } }));
 const oldSix = decodeMixShare(oldSixWire);
 check("old six-slot link decodes", oldSix.ok === true);
 check("old six-slot link keeps M2 and M5/M6 on", oldSix.state.slots[1].volume === 85 && oldSix.state.slots[4].enabled && oldSix.state.slots[5].enabled && oldSix.state.slots[4].tuning === "gandanga");
-check("old six-slot link leaves M7-M10 off at defaults", oldSix.state.slots.slice(6).every((s, i) => !s.enabled && JSON.stringify(s) === JSON.stringify(defaults.slots[6 + i])));
+check("old six-slot link leaves M7-M13 off at defaults", oldSix.state.slots.slice(6).every((s, i) => !s.enabled && JSON.stringify(s) === JSON.stringify(defaults.slots[6 + i])));
 const ten = defaultMixShareState();
 ten.focus = 9;
 for (let i = 6; i < 10; i++) ten.slots[i] = { ...ten.slots[i], enabled: true };
@@ -259,6 +274,34 @@ ten.slots[8] = { ...ten.slots[8], volume: 55, pan: -0.3 };
 const tenBack = decodeMixShare(encodeMixShare(ten));
 same("M7-M10 round-trip through a share link", tenBack.state, ten);
 check("focus on M9 survives", tenBack.state.focus === 9);
+check("old ten-slot link leaves M11-M13 off", tenBack.state.slots.slice(10).every((s) => !s.enabled));
+const thirteen = defaultMixShareState();
+thirteen.focus = 13;
+for (let i = 6; i < 13; i++) thirteen.slots[i] = { ...thirteen.slots[i], enabled: true };
+thirteen.slots[12] = { ...thirteen.slots[12], volume: 58, pan: -0.14, part: "solo", offset: 1 };
+const thirteenBack = decodeMixShare(encodeMixShare(thirteen));
+same("M11-M13 round-trip through a share link", thirteenBack.state, thirteen);
+check("focus on M13 survives", thirteenBack.state.focus === 13);
+check("full 13-slot share link stays under the payload cap", encodeMixShare(thirteen).length < 12000);
+const chemuThirteen = defaultMixShareState();
+chemuThirteen.focus = 13;
+chemuThirteen.slots[0] = { ...chemuThirteen.slots[0], song: "chemutengure", tuning: "nyamaropa", root: "Bb" };
+for (let i = 1; i < 13; i++) {
+  chemuThirteen.slots[i] = {
+    ...chemuThirteen.slots[i],
+    enabled: true,
+    song: "chemutengure",
+    linked: true,
+    volume: chemuThirteen.slots[i].volume > 0 ? chemuThirteen.slots[i].volume : 85,
+  };
+}
+const chemuThirteenBack = decodeMixShare(encodeMixShare(chemuThirteen));
+same("chemutengure 13-slot mix round-trips with ngoma omitted", chemuThirteenBack.state, chemuThirteen);
+check("chemutengure 13-slot default mix omits ng", wireJson(encodeMixShare(chemuThirteen)).ng == null);
+chemuThirteen.ngoma = { on: true, volume: 0.35, voice: "low_high", pattern: "soft_pulse", pocketMs: 0 };
+const chemuNgomaBack = decodeMixShare(encodeMixShare(chemuThirteen));
+same("chemutengure 13-slot mix round-trips with ngoma on", chemuNgomaBack.state, chemuThirteen);
+check("chemutengure 13-slot ngoma-on mix writes ng", wireJson(encodeMixShare(chemuThirteen)).ng != null);
 
 const shifted = defaultMixShareState();
 shifted.slots[0] = { ...shifted.slots[0], root: "C" };
@@ -269,6 +312,31 @@ const shiftedBack = decodeMixShare(encodeMixShare(shifted));
 same("shifted orchestra roots round-trip through a share link", shiftedBack.state, shifted);
 check("old factory link still opens on Root A", decodeMixShare(defaultPayload).state.slots[0].root === "A");
 check("unknown share fields stay ignored", decodeMixShare(bytesOf(JSON.stringify({ v: 1, rk: "C" }))).ok === true);
+
+check("default payload omits ngoma", wireJson(defaultPayload).ng == null);
+check("custom mix with ngoma off still omits ng", wireJson(customPayload).ng == null);
+const legacyFactory = defaultPayload;
+const legacyDecoded = decodeMixShare(legacyFactory);
+check("legacy factory link decodes ngoma off", legacyDecoded.ok === true && legacyDecoded.state.ngoma.on === false);
+check("legacy factory link re-encodes byte-identically", encodeMixShare(legacyDecoded.state) === legacyFactory);
+const legacyCustom = customPayload;
+const legacyCustomDecoded = decodeMixShare(legacyCustom);
+check("legacy custom link re-encodes byte-identically", encodeMixShare(legacyCustomDecoded.state) === legacyCustom);
+const oldHoshoWire = bytesOf(JSON.stringify({ v: 1, h: { o: true, g: 55, p: "driving", z: false } }));
+const oldHoshoDecoded = decodeMixShare(oldHoshoWire);
+check("legacy hosho-only link still opens", oldHoshoDecoded.ok === true && oldHoshoDecoded.state.hosho.on === true);
+check("legacy hosho-only link leaves ngoma off", oldHoshoDecoded.state.ngoma.on === false);
+check("legacy hosho-only link re-encodes byte-identically", encodeMixShare(oldHoshoDecoded.state) === oldHoshoWire);
+
+const ngomaOn = defaultMixShareState();
+ngomaOn.ngoma = { on: true, volume: 0.35, voice: "low_high", pattern: "soft_pulse", pocketMs: 0 };
+const ngomaPayload = encodeMixShare(ngomaOn);
+check("ngoma-on link writes ng", wireJson(ngomaPayload).ng != null);
+const ngomaBack = decodeMixShare(ngomaPayload);
+same("ngoma-on round-trip", ngomaBack.state.ngoma, ngomaOn.ngoma);
+const ngomaCustom = defaultMixShareState();
+ngomaCustom.ngoma = { on: true, volume: 0.42, voice: "low", pattern: "soft_pulse", pocketMs: 12 };
+same("custom ngoma round-trip", decodeMixShare(encodeMixShare(ngomaCustom)).state.ngoma, ngomaCustom.ngoma);
 
 if (failed > 0) {
   throw new Error(`${failed} mixShare test${failed === 1 ? "" : "s"} failed`);

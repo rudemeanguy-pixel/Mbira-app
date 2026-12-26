@@ -43,7 +43,88 @@ import {
   saveInstrumentState,
   useDebouncedInstrumentPersist,
 } from "../lib/instrumentStorage";
-import { decodeMixShare, readMixPayloadFromLocation, type MixShareState, type MixSlotShare } from "../lib/mixShare";
+import { decodeMixShare, formatMixBpm, readMixPayloadFromLocation, type MixShareState, type MixSlotShare } from "../lib/mixShare";
+import {
+  BIRA_FLOW_LABEL,
+  BEGIN_BIRA_CYCLES,
+  biraFlowToggleAction,
+  beginBiraBloomFlow,
+  beginBiraBloomVariation,
+  beginBiraLiveBlendState,
+  beginBiraOpeningState,
+  beginBiraPhraseBpm,
+  beginBiraSchedule,
+  beginBiraStateAtCycle,
+  biraPhraseMs,
+  captureVoiceGains,
+  createBiraFlowController,
+  fadeDurationMs,
+  fadeOuterVoices,
+  fadeToCoreComplete,
+  finishDurationMs,
+  finishRingMs,
+  finishSongDropOuter,
+  finishSongRestoredState,
+  finishSongRingOut,
+  hardReturnToCoreState,
+  restoreVoiceSnapshot,
+  type BiraFlowId,
+  type VoiceGainSnapshot,
+} from "../lib/biraFlow";
+import { audibleHoshoVolume, toggleHoshoPreservingSettings } from "../lib/hoshoToggle";
+import {
+  SPOTLIGHT_PILLS,
+  applySpotlightMode,
+  callResponseHighLinesActive,
+  callResponsePhaseMs,
+  captureSpotlightSnapshot,
+  nextCallResponseDirection,
+  nextCallResponsePhase,
+  restoreSpotlightSnapshot,
+  type CallResponseDirection,
+  type CallResponsePhase,
+  type SpotlightMode,
+  type SpotlightSnapshot,
+} from "../lib/spotlight";
+import { BpmControls } from "../components/BpmControls";
+import { RotaryKnob } from "../components/RotaryKnob";
+import {
+  TARGETED_ACTIONS,
+  WILLIAM_PRESETS,
+  applyCircleSize,
+  applyControlledRandomStep,
+  applyCoordinatedHighCap,
+  applyGoneWithThemStep,
+  applyGoLowHigh,
+  applyTargetedMutation,
+  applyVariationOnLiveMix,
+  buildVariationState,
+  circleSizeFromState,
+  coreCircleSize,
+  clampCircleSize,
+  clampFlow,
+  clampGoLowHigh,
+  clampVariationIndex,
+  cloneWilliamPresetState,
+  deleteWilliamSnapshot,
+  goLowHighHint,
+  goneWithThemBandHint,
+  goneWithThemBandLabel,
+  goneWithThemHopAllowed,
+  goneWithThemIntervalMs,
+  loadWilliamSnapshots,
+  lockLiveAnchor,
+  rebaseMixOntoLiveAnchor,
+  registerOffsetsFromState,
+  restorePureMbiraVoices,
+  returnToCoreMix,
+  saveWilliamSnapshot,
+  snapshotState,
+  variationBandLabel,
+  type OneButtonActionId,
+  type WilliamPresetId,
+  type WilliamSnapshot,
+} from "../lib/williamVariations";
 import {
   clearGuitarSettings,
   forceMuteGuitarSettings,
@@ -61,11 +142,35 @@ import {
   type GuitarAvailabilityInput,
   type GuitarSettings,
 } from "../audio/guitarParts";
+import {
+  NGOMA_FACTORY,
+  NGOMA_HONEST_NOTE,
+  NGOMA_PATTERN_LABEL,
+  NGOMA_VOICE_LABELS,
+  buildNgomaWavUrl,
+  clearNgomaSettings,
+  loadNgomaSettings,
+  mixNgomaIntoLoop,
+  ngomaDisclosureBadge,
+  ngomaHitsAt,
+  ngomaIsAudible,
+  ngomaStateKey,
+  saveNgomaSettings,
+  type NgomaSettings,
+  type NgomaVoice,
+} from "../audio/ngoma";
+import {
+  CHEMUTENGURE_EXACT,
+  CHEMUTENGURE_META,
+  CHEMUTENGURE_SONG_ID,
+  chemutengurePairingAllowed,
+} from "../audio/chemutengure";
 import { createSampleYielder, runLoopGenSliced, runLoopGenSync, type LoopGen } from "../audio/loopRenderSlice";
 import { MidiKeyboardPanel } from "../components/MidiKeyboardPanel";
 import {
   guitarDisclosureStatus,
   hoshoPatternDisclosureBadge,
+  mixingStationDisclosureBadge,
   tuningMixDisclosureBadge,
 } from "../lib/uiDisclosure";
 import {
@@ -503,7 +608,8 @@ type SongId =
   | "karimugomba"
   | "shumbayemukwasha"
   | "guruswa"
-  | "nhemamusasayepasi";
+  | "nhemamusasayepasi"
+  | "chemutengure";
 type PartMode = "kushaura" | "kutsinhira";
 
 const SONG_LIST: Array<{ id: SongId; label: string; prog: string }> = [
@@ -530,6 +636,7 @@ const SONG_LIST: Array<{ id: SongId; label: string; prog: string }> = [
   { id: "shumbayemukwasha", label: "Shumba Yemukwasha", prog: "P3" },
   { id: "guruswa", label: "Guruswa", prog: "P3" },
   { id: "nhemamusasayepasi", label: "Nhemamusasa Yepasi", prog: "P5" },
+  { id: "chemutengure", label: "Chemutengure", prog: "P1" },
 ];
 
 const DEGREE_COLORS = [
@@ -594,6 +701,7 @@ const SONG_CHORDS: Record<SongId, ChordSlot[]> = {
   shumbayemukwasha: makeProgressionChords([3, 5, 7, 3, 5, 1, 3, 6, 1, 4, 6, 1]), // Prog. 3
   guruswa: makeProgressionChords([3, 5, 7, 3, 5, 1, 3, 6, 1, 4, 6, 1]), // Prog. 3
   nhemamusasayepasi: makeProgressionChords([5, 7, 2, 5, 7, 3, 5, 1, 3, 6, 1, 3]), // Prog. 5
+  chemutengure: makeProgressionChords([1, 3, 4, 3, 1, 3, 5, 3, 1, 3, 4, 3]), // closest 12-slot harmonic summary
 };
 
 // Lesson-version master lists catalogued from public mbira.online pages.
@@ -622,6 +730,7 @@ const SONG_STUDY_NOTES: Partial<Record<SongId, { tuning: string; masters: string
   guruswa: { tuning: "Nemakonde, Gandanga/Mavembe", masters: "Forward Kwenda", note: "Uses the Taireva structure" },
   nhemamusasayepasi: { tuning: "Nyamaropa", masters: "Muda Magaya", note: "Nhemamusasa Yekutanga / Yepasi variant" },
   mbavarira_mahealani: { tuning: "A Gandanga (measured from her recording)", masters: "Māhealani Uchiyama", note: "The Sky That Covers Us All (2013)" },
+  chemutengure: CHEMUTENGURE_META,
 };
 
 
@@ -658,6 +767,7 @@ function compatibleSongsForPartner(
   const matches = SONG_LIST.filter(
     (s) =>
       (s.id !== "mbavarira_mahealani" || s1 === "mbavarira_mahealani") &&
+      chemutengurePairingAllowed(s1, s.id) &&
       songsHarmonicallyMatch(s1, t1, r1, s.id, tP, rP)
   );
   if (matches.length > 0) return matches;
@@ -769,6 +879,7 @@ const EXACT_SONGS: Partial<Record<SongId, ExactSong>> = {
     middle: { label: "Middle Variation 1a / Full", pulses: [["R1", "R4"], ["L4"], [], ["L4"], ["R1", "R4"], ["L2", "R2"], [], ["R2"], ["R1", "R4"], ["L5"], ["R2"], ["L5"], ["R1", "R4"], ["L4"], [], ["L4"], ["R1", "R4"], ["L2", "R2"], [], ["R2"], ["L3", "R5"], ["L4"], ["R5"], ["L4"], ["L3", "R4"], ["L4"], ["R4"], ["L4"], ["L3", "R5"], ["L4"], ["R4"], ["R3"], ["L3", "R2"], ["L6"], ["R2"], ["L6"], ["L3", "R5"], ["L5"], ["R5"], ["L5"], ["L3", "R5"], ["L4"], ["R4"], ["R3"], ["L4", "R2"], ["L6"], ["R2"], ["L6"]] }, // Middle Variation 1a / Full
     bass: { label: "Bass Variation 2b / Full", pulses: [["R1"], ["L4", "R7"], ["L4"], ["R7"], ["L2"], ["R6"], ["L1"], ["R2"], ["R1"], ["B6"], ["L5"], ["R6"], ["R1"], ["L4", "R7"], ["L4"], ["R7"], ["L2"], ["R7"], ["L1"], ["R2", "R7"], ["L3"], ["L1", "R6"], ["L3"], ["R5"], ["R1"], ["L4", "R7"], ["L4"], ["R7"], ["L3"], ["R7"], ["B7"], ["R7"], ["L3"], ["L1", "R6"], ["L3"], ["R5"], ["L5"], ["B6", "R5"], ["B6"], ["R5"], ["L3", "R5"], [], ["B7", "R4"], ["R3"], ["L3"], ["L1", "R2"], ["R2"], ["R2"]] }, // Bass Variation 2b / Full
   },
+  chemutengure: CHEMUTENGURE_EXACT,
 };
 
 function isExactSong(songId: SongId): boolean {
@@ -1653,13 +1764,13 @@ const PART_SHORT: Record<OrchestraPart, string> = {
   solo: "Solo/Lead",
 };
 
-type MbiraSlot = 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8 | 9 | 10;
-/** Added orchestra mbiras M5-M10 (M7-M10 joined in v5.3; off by default). */
-type ExtraSlot = 5 | 6 | 7 | 8 | 9 | 10;
-const ALL_SLOTS: readonly MbiraSlot[] = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10];
-const EXTRA_SLOTS: readonly ExtraSlot[] = [5, 6, 7, 8, 9, 10];
-const isExtraSlot = (n: number): n is ExtraSlot => n >= 5 && n <= 10;
-const isMbiraSlot = (n: number): n is MbiraSlot => Number.isInteger(n) && n >= 1 && n <= 10;
+type MbiraSlot = 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8 | 9 | 10 | 11 | 12 | 13;
+/** Added orchestra mbiras M5-M13 (M7-M10 joined in v5.3; M11-M13 expand the ensemble; off by default). */
+type ExtraSlot = 5 | 6 | 7 | 8 | 9 | 10 | 11 | 12 | 13;
+const ALL_SLOTS: readonly MbiraSlot[] = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13];
+const EXTRA_SLOTS: readonly ExtraSlot[] = [5, 6, 7, 8, 9, 10, 11, 12, 13];
+const isExtraSlot = (n: number): n is ExtraSlot => n >= 5 && n <= 13;
+const isMbiraSlot = (n: number): n is MbiraSlot => Number.isInteger(n) && n >= 1 && n <= 13;
 
 const SLOT_COLORS: Record<MbiraSlot, string> = {
   1: "#F59E0B",
@@ -1672,6 +1783,9 @@ const SLOT_COLORS: Record<MbiraSlot, string> = {
   8: "#EAB308",
   9: "#6366F1",
   10: "#EC4899",
+  11: "#84CC16",
+  12: "#06B6D4",
+  13: "#F472B6",
 };
 const SLOT_COLORS_DARK: Record<MbiraSlot, string> = {
   1: "#D97706",
@@ -1684,10 +1798,13 @@ const SLOT_COLORS_DARK: Record<MbiraSlot, string> = {
   8: "#A16207",
   9: "#4F46E5",
   10: "#BE185D",
+  11: "#4D7C0F",
+  12: "#0E7490",
+  13: "#DB2777",
 };
 // Default stereo placement keeps the core/bass near centre and spreads interlocking parts.
 // Width stays moderate so the mix still collapses cleanly on mono phone speakers.
-const DEFAULT_PANS: Record<MbiraSlot, number> = { 1: 0.0, 2: 0.3, 3: -0.38, 4: -0.08, 5: 0.5, 6: 0.12, 7: -0.5, 8: 0.4, 9: -0.24, 10: 0.22 };
+const DEFAULT_PANS: Record<MbiraSlot, number> = { 1: 0.0, 2: 0.3, 3: -0.38, 4: -0.08, 5: 0.5, 6: 0.12, 7: -0.5, 8: 0.4, 9: -0.24, 10: 0.22, 11: -0.62, 12: 0.56, 13: -0.14 };
 
 // Added Mbiras 5 & 6 (orchestra expansion beyond the 4-mbira Nharira core).
 interface ExtraMbiraCfg {
@@ -1702,20 +1819,28 @@ interface ExtraMbiraCfg {
   voice: InstrumentVoice;
 }
 const EXTRA_DEFAULTS: Record<ExtraSlot, ExtraMbiraCfg> = {
-  5: { added: false, vol: 75, tuningId: "nyamaropa", root: "G", reg: 1, song: DEFAULT_MBIRA_SONG, linked: true, part: "high_counter", voice: "mbira_clean" },
-  6: { added: false, vol: 72, tuningId: "dongonda", root: "G", reg: -1, song: DEFAULT_MBIRA_SONG, linked: true, part: "bass_interlock", voice: "mbira_clean" },
+  5: { added: false, vol: 75, tuningId: "nyamaropa", root: "G", reg: 1, song: DEFAULT_MBIRA_SONG, linked: true, part: "high_counter", voice: DEFAULT_MBIRA_VOICE },
+  6: { added: false, vol: 72, tuningId: "dongonda", root: "G", reg: -1, song: DEFAULT_MBIRA_SONG, linked: true, part: "bass_interlock", voice: DEFAULT_MBIRA_VOICE },
   // M7-M10: off by default. They double existing core parts (kushaura, kutsinhira, duriro, dongonda)
   // in Mbira 1's own tuning, so adding them keeps the core instead of adding more high or bass lines.
-  7: { added: false, vol: 70, tuningId: "gandanga", root: "A", reg: 0, song: DEFAULT_MBIRA_SONG, linked: true, part: "kushaura", voice: "mbira_clean" },
-  8: { added: false, vol: 70, tuningId: "gandanga", root: "A", reg: 0, song: DEFAULT_MBIRA_SONG, linked: true, part: "kutsinhira", voice: "mbira_clean" },
-  9: { added: false, vol: 68, tuningId: "gandanga", root: "A", reg: 0, song: DEFAULT_MBIRA_SONG, linked: true, part: "duriro", voice: "mbira_clean" },
-  10: { added: false, vol: 66, tuningId: "gandanga", root: "A", reg: 0, song: DEFAULT_MBIRA_SONG, linked: true, part: "dongonda", voice: "mbira_clean" },
+  7: { added: false, vol: 70, tuningId: "gandanga", root: "A", reg: 0, song: DEFAULT_MBIRA_SONG, linked: true, part: "kushaura", voice: DEFAULT_MBIRA_VOICE },
+  8: { added: false, vol: 70, tuningId: "gandanga", root: "A", reg: 0, song: DEFAULT_MBIRA_SONG, linked: true, part: "kutsinhira", voice: DEFAULT_MBIRA_VOICE },
+  9: { added: false, vol: 68, tuningId: "gandanga", root: "A", reg: 0, song: DEFAULT_MBIRA_SONG, linked: true, part: "duriro", voice: DEFAULT_MBIRA_VOICE },
+  10: { added: false, vol: 66, tuningId: "gandanga", root: "A", reg: 0, song: DEFAULT_MBIRA_SONG, linked: true, part: "dongonda", voice: DEFAULT_MBIRA_VOICE },
+  // M11-M13: off by default. A second high counter-line, a second bass interlock, and a +1 oct solo.
+  11: { added: false, vol: 64, tuningId: "nyamaropa", root: "C", reg: 1, song: DEFAULT_MBIRA_SONG, linked: true, part: "high_counter", voice: DEFAULT_MBIRA_VOICE },
+  12: { added: false, vol: 62, tuningId: "dongonda", root: "C", reg: -1, song: DEFAULT_MBIRA_SONG, linked: true, part: "bass_interlock", voice: DEFAULT_MBIRA_VOICE },
+  13: { added: false, vol: 60, tuningId: "gandanga", root: "A", reg: 1, song: DEFAULT_MBIRA_SONG, linked: true, part: "solo", voice: DEFAULT_MBIRA_VOICE },
 };
-/** Timing offset / detune of an extra board. M5/M6 keep their previous values; M7-M10 follow the part they double. */
+/** Timing offset / detune of an extra board. M5/M6 keep their previous values; later extras follow the part they play. */
 const extraOffsetSteps = (n: ExtraSlot, song: SongId, part: OrchestraPart): number =>
-  isExactSong(song) ? 0 : n === 5 ? 0.75 : n === 6 ? 0.5 : part === "kutsinhira" ? 0.5 : part === "duriro" ? 0.25 : 0;
-const extraDetuneCents = (n: ExtraSlot): number => (n === 5 ? 3 : n === 6 ? -5 : 0);
-const emptyExtraKeys = (): Record<ExtraSlot, Record<string, number>> => ({ 5: {}, 6: {}, 7: {}, 8: {}, 9: {}, 10: {} });
+  isExactSong(song) ? 0 : n === 5 || n === 11 ? 0.75 : n === 6 || n === 12 ? 0.5 : part === "kutsinhira" ? 0.5 : part === "duriro" ? 0.25 : 0;
+const extraDetuneCents = (n: ExtraSlot): number => (n === 5 || n === 11 ? 3 : n === 6 || n === 12 ? -5 : 0);
+const emptyExtraKeys = (): Record<ExtraSlot, Record<string, number>> => {
+  const out = {} as Record<ExtraSlot, Record<string, number>>;
+  for (const n of EXTRA_SLOTS) out[n] = {};
+  return out;
+};
 
 const MIX_HISTORY_LIMIT = 30;
 const MIX_HISTORY_DEBOUNCE_MS = 400;
@@ -1769,6 +1894,8 @@ interface MixSongSnapshot {
   loudness: LoudnessMode;
   hoshoOn: boolean;
   variation: VariationConfig;
+  goLowHigh: number;
+  registerBaseline: number[];
 }
 
 function cloneExtraCfg(cfg: ExtraMbiraCfg): ExtraMbiraCfg {
@@ -1793,6 +1920,7 @@ function cloneMixSongSnapshot(src: MixSongSnapshot): MixSongSnapshot {
     extras: cloneExtras(src.extras),
     pans: clonePans(src.pans),
     variation: { ...src.variation },
+    registerBaseline: [...(src.registerBaseline ?? [])],
   };
 }
 
@@ -2810,6 +2938,8 @@ const MBIRA_FACTORY: PlayableMbiraPersisted = {
     loudness: "max",
     hoshoOn: false,
     variation: { ...VARIATION_DEFAULT },
+    goLowHigh: 0,
+    registerBaseline: [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0],
   },
   clarity: DEFAULT_CLARITY,
   showLabels: true,
@@ -2890,7 +3020,7 @@ function sanitizeMbiraMix(raw: unknown): MixSongSnapshot {
     traditionalCents: asBoolean(rec.traditionalCents, fallback.traditionalCents),
     layout: asEnum(rec.layout, ["9", "22", "23", "24"] as const, fallback.layout),
     extraBassPref: asEnum(rec.extraBassPref, ["auto", "on", "off"] as const, fallback.extraBassPref),
-    demoBpm: asNumber(rec.demoBpm, fallback.demoBpm, 40, 200),
+    demoBpm: Math.round(asNumber(rec.demoBpm, fallback.demoBpm, 40, 200) * 10) / 10,
     partMode: asEnum(rec.partMode, ["kushaura", "kutsinhira"] as const, fallback.partMode),
     part1: sanitizeMbiraPart(rec.part1, fallback.part1),
     part2: sanitizeMbiraPart(rec.part2, fallback.part2),
@@ -2928,6 +3058,10 @@ function sanitizeMbiraMix(raw: unknown): MixSongSnapshot {
     loudness: asEnum(rec.loudness, ["normal", "loud", "max"] as const, fallback.loudness),
     hoshoOn: asBoolean(rec.hoshoOn, fallback.hoshoOn),
     variation: sanitizeVariation(rec.variation, fallback.variation),
+    goLowHigh: asNumber(rec.goLowHigh, fallback.goLowHigh, -100, 100),
+    registerBaseline: Array.isArray(rec.registerBaseline)
+      ? fallback.registerBaseline.map((value, index) => asNumber((rec.registerBaseline as unknown[])[index], value, -1, 1))
+      : [...fallback.registerBaseline],
   };
 }
 
@@ -2940,7 +3074,7 @@ function sanitizePlayableMbiraState(raw: unknown): PlayableMbiraPersisted {
     };
   }
   const mixRaw = rec.mix ?? rec;
-  const focus = asNumber(rec.focusMbira, MBIRA_FACTORY.focusMbira, 1, 10);
+  const focus = asNumber(rec.focusMbira, MBIRA_FACTORY.focusMbira, 1, 13);
   const focusMbira = (isMbiraSlot(focus) ? focus : 1) as MbiraSlot;
   return {
     mix: sanitizeMbiraMix(mixRaw),
@@ -3034,6 +3168,8 @@ function persistedFromShare(state: MixShareState): PlayableMbiraPersisted {
       loudness: state.loudness,
       hoshoOn: state.hosho.on,
       variation: { ...state.variation },
+      goLowHigh: state.goLowHigh ?? 0,
+      registerBaseline: state.registerBaseline ? [...state.registerBaseline] : state.slots.map((slot) => slot.offset),
     },
     clarity: state.clarity,
     showLabels: state.showLabels,
@@ -3068,6 +3204,7 @@ function resolveMbiraBoot(sharedPayload: string | null | undefined): { persisted
       const persisted = persistedFromShare(decoded.state);
       const banner = decoded.state.title || "Shared beat";
       saveInstrumentState("mbira", persisted);
+      saveNgomaSettings(decoded.state.ngoma);
       consumedSharePayload = payload;
       shareReplay = { payload, persisted, banner, open: true };
       queueMicrotask(() => {
@@ -3107,6 +3244,8 @@ export default function App({ sharedPayload }: { sharedPayload?: string | null }
   const [lessonStepIdx, setLessonStepIdx] = useState<number>(0);
   const [demoPlaying, setDemoPlaying] = useState<boolean>(false);
   const [hoshoOn, setHoshoOn] = useState<boolean>(bootMix.hoshoOn);
+  const hoshoOnRef = useRef<boolean>(bootMix.hoshoOn);
+  hoshoOnRef.current = hoshoOn;
   const [hoshoBuzzOn, setHoshoBuzzOn] = useState<boolean>(boot.hoshoBuzzOn);
   const [hoshoPulse, setHoshoPulse] = useState<number>(0); // 0..5 for 6/8 feel
   const [hoshoPattern, setHoshoPattern] = useState<HoshoPatternId>(boot.hoshoPattern);
@@ -3227,6 +3366,22 @@ export default function App({ sharedPayload }: { sharedPayload?: string | null }
   const guitarPitchRef = useRef<(degree: number, octave: number) => number>(() => 0);
   const guitarUrlRef = useRef<string | null>(null);
   const guitarRestartRef = useRef<(() => void) | null>(null);
+  const [ngomaBoot] = useState<NgomaSettings>(() => loadNgomaSettings());
+  const [ngomaOn, setNgomaOn] = useState<boolean>(ngomaBoot.on);
+  const [ngomaVol, setNgomaVol] = useState<number>(ngomaBoot.volume);
+  const [ngomaVoice, setNgomaVoice] = useState<NgomaVoice>(ngomaBoot.voice);
+  const [ngomaPattern] = useState<NgomaSettings["pattern"]>(ngomaBoot.pattern);
+  const [ngomaPocketMs, setNgomaPocketMs] = useState<number>(ngomaBoot.pocketMs);
+  const ngomaRef = useRef<NgomaSettings>(ngomaBoot);
+  ngomaRef.current = {
+    on: ngomaOn,
+    volume: ngomaVol,
+    voice: ngomaVoice,
+    pattern: ngomaPattern,
+    pocketMs: ngomaPocketMs,
+  };
+  const ngomaUrlRef = useRef<string | null>(null);
+  const ngomaCacheRef = useRef<{ low?: string; mid?: string; slap?: string }>({});
 
   const activeSongMetaRef = useRef<{
     url: string | null;
@@ -3259,6 +3414,62 @@ export default function App({ sharedPayload }: { sharedPayload?: string | null }
   const [historyEpoch, setHistoryEpoch] = useState<number>(0);
   const [shareOpen, setShareOpen] = useState(false);
   const [sharedBanner, setSharedBanner] = useState<string | null>(bootPack.banner);
+  const [williamLastAction, setWilliamLastAction] = useState<string | null>(null);
+  const [williamSnapshots, setWilliamSnapshots] = useState<WilliamSnapshot[]>(() => loadWilliamSnapshots());
+  const [williamCircle, setWilliamCircle] = useState(() => {
+    if (bootMix.kutsinhiraVol <= 0 && !bootMix.m3Added && !bootMix.m4Added && EXTRA_SLOTS.every((n) => !bootMix.extras[n].added)) return 1;
+    let size = 2;
+    if (bootMix.m3Added) size = 3;
+    if (bootMix.m4Added) size = 4;
+    for (const n of EXTRA_SLOTS) if (bootMix.extras[n].added) size = n;
+    return size;
+  });
+  const [williamVariation, setWilliamVariation] = useState(1);
+  const [williamFlow, setWilliamFlow] = useState(0);
+  const [williamGoLowHigh, setWilliamGoLowHigh] = useState(bootMix.goLowHigh ?? 0);
+  const [williamVaryInstruments, setWilliamVaryInstruments] = useState(false);
+  const williamCircleRef = useRef(4);
+  const williamVariationRef = useRef(1);
+  const williamFlowRef = useRef(0);
+  const williamGoLowHighRef = useRef(bootMix.goLowHigh ?? 0);
+  const williamRegisterBaselineRef = useRef<number[]>([...(bootMix.registerBaseline ?? [])]);
+  const williamVaryInstrumentsRef = useRef(false);
+  const williamDriftUndoRef = useRef(false);
+  const williamDialUndoAtRef = useRef(0);
+  const buildShareStateRef = useRef<(title: string) => MixShareState>(() => {
+    throw new Error("mix snapshot is not ready");
+  });
+  const applyWilliamMixRef = useRef<(state: MixShareState, label: string, recordUndo?: boolean) => void>(() => {});
+  const applyWilliamRegisterIfNeededRef = useRef<(state: MixShareState, refreshBaseline: boolean) => MixShareState>((state) => state);
+  const cancelBiraFlowRef = useRef<(restore: boolean) => void>(() => {});
+  const biraControllerRef = useRef(createBiraFlowController());
+  const biraSavedRef = useRef<VoiceGainSnapshot | null>(null);
+  const biraActiveRef = useRef<BiraFlowId | null>(null);
+  const biraGlideRef = useRef<number | null>(null);
+  const biraSavedFlowRef = useRef(0);
+  const biraSavedMixRef = useRef<MixShareState | null>(null);
+  const biraSavedKnobsRef = useRef<{ circle: number; variation: number; flow: number; goLowHigh: number } | null>(null);
+  const [biraFlowLabel, setBiraFlowLabel] = useState<string | null>(null);
+  const [activeBiraFlow, setActiveBiraFlow] = useState<BiraFlowId | null>(null);
+  const [holdGroove, setHoldGroove] = useState(false);
+  const holdGrooveRef = useRef(false);
+  holdGrooveRef.current = holdGroove;
+  const [spotlightMode, setSpotlightMode] = useState<SpotlightMode>("balanced");
+  const spotlightModeRef = useRef<SpotlightMode>("balanced");
+  spotlightModeRef.current = spotlightMode;
+  const [callPhase, setCallPhase] = useState<CallResponsePhase>("call");
+  const callPhaseRef = useRef<CallResponsePhase>("call");
+  callPhaseRef.current = callPhase;
+  const [callDirection, setCallDirection] = useState<CallResponseDirection>("low-first");
+  const callDirectionRef = useRef<CallResponseDirection>("low-first");
+  callDirectionRef.current = callDirection;
+  const spotlightSavedRef = useRef<SpotlightSnapshot | null>(null);
+  const variationEnteredAtRef = useRef(Date.now());
+  williamCircleRef.current = williamCircle;
+  williamVariationRef.current = williamVariation;
+  williamFlowRef.current = williamFlow;
+  williamGoLowHighRef.current = williamGoLowHigh;
+  williamVaryInstrumentsRef.current = williamVaryInstruments;
   const shareRootRef = useRef<HTMLDivElement | null>(null);
   const undoStackRef = useRef<MixSongSnapshot[]>([]);
   const redoStackRef = useRef<MixSongSnapshot[]>([]);
@@ -3663,6 +3874,7 @@ export default function App({ sharedPayload }: { sharedPayload?: string | null }
   );
 
   const stopSongAudio = useCallback(() => {
+    cancelBiraFlowRef.current(true);
     playSessionRef.current += 1;
     if (mixRebuildTimerRef.current !== null) {
       window.clearTimeout(mixRebuildTimerRef.current);
@@ -3705,6 +3917,7 @@ export default function App({ sharedPayload }: { sharedPayload?: string | null }
   }, []);
 
   const handleFactoryReset = useCallback(() => {
+    cancelBiraFlowRef.current(false);
     stopSongAudio();
     clearInstrumentState("mbira");
     // Suite reference pitch (432/440/fine Hz) is a persisted global preference.
@@ -3744,6 +3957,13 @@ export default function App({ sharedPayload }: { sharedPayload?: string | null }
     setGuitarAcousticOn(false);
     setGuitarAcousticVol(GUITAR_DEFAULT_VOLUME);
     guitarRef.current = { electricOn: false, electricVol: GUITAR_DEFAULT_VOLUME, acousticOn: false, acousticVol: GUITAR_DEFAULT_VOLUME };
+    clearNgomaSettings();
+    setNgomaOn(false);
+    setNgomaVol(NGOMA_FACTORY.volume);
+    setNgomaVoice(NGOMA_FACTORY.voice);
+    setNgomaPocketMs(NGOMA_FACTORY.pocketMs);
+    ngomaRef.current = { ...NGOMA_FACTORY };
+    ngomaCacheRef.current = {};
     setHoshoBuzzOn(true);
     hoshoBuzzOnRef.current = true;
     hoshoCacheRef.current = {};
@@ -3791,6 +4011,19 @@ export default function App({ sharedPayload }: { sharedPayload?: string | null }
     variationRef.current = VARIATION_DEFAULT;
     setVariationOpen(false);
     setVariationCycleNow(0);
+    setWilliamGoLowHigh(0);
+    williamGoLowHighRef.current = 0;
+    williamRegisterBaselineRef.current = [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0];
+    setWilliamFlow(0);
+    setWilliamVariation(1);
+    setWilliamCircle(4);
+    setWilliamVaryInstruments(false);
+    williamVaryInstrumentsRef.current = false;
+    setHoldGroove(false);
+    holdGrooveRef.current = false;
+    setSpotlightMode("balanced");
+    spotlightModeRef.current = "balanced";
+    spotlightSavedRef.current = null;
     setDualBoards(false);
     setAppMode("teacher");
     lastPlayedNoteRef.current = null;
@@ -3798,9 +4031,73 @@ export default function App({ sharedPayload }: { sharedPayload?: string | null }
   }, [stopSongAudio]);
 
   const toggleHighLines = () => {
-    setVariationOpen(true);
     setVariationCycleNow(0);
-    setVariation((v) => ({ ...v, highLines: !v.highLines }));
+    const live = buildShareState("");
+    const nextHigh = !live.variation.highLines;
+    const nextVar = { ...live.variation, highLines: nextHigh };
+    setVariation(nextVar);
+    variationRef.current = nextVar;
+    const capped = applyCoordinatedHighCap({ ...live, variation: nextVar });
+    if (capped.slots.some((slot, index) => slot.offset !== live.slots[index].offset)) {
+      applyWilliamMix(
+        { ...capped, variation: nextVar, referenceHz: live.referenceHz },
+        nextHigh ? "High Lines on" : "High Lines off"
+      );
+    }
+  };
+
+  const applySpotlightPill = (mode: SpotlightMode) => {
+    if (mode !== "balanced" && spotlightModeRef.current === mode) {
+      const live = buildShareState("");
+      const saved = spotlightSavedRef.current;
+      if (saved) {
+        const restored = restoreSpotlightSnapshot(live, saved);
+        setVariation({ ...variationRef.current, ...restored.variation });
+        variationRef.current = { ...variationRef.current, ...restored.variation };
+        applyWilliamMix({ ...restored, referenceHz: live.referenceHz }, "Balanced", true);
+      }
+      setSpotlightMode("balanced");
+      spotlightModeRef.current = "balanced";
+      spotlightSavedRef.current = null;
+      return;
+    }
+    const live = buildShareState("");
+    if (!spotlightSavedRef.current || spotlightModeRef.current === "balanced") {
+      spotlightSavedRef.current = captureSpotlightSnapshot(live);
+    }
+    const saved = spotlightSavedRef.current;
+    const next = applySpotlightMode(live, mode, saved, callPhaseRef.current, callDirectionRef.current);
+    setSpotlightMode(mode);
+    spotlightModeRef.current = mode;
+    setVariation({ ...variationRef.current, ...next.variation });
+    variationRef.current = { ...variationRef.current, ...next.variation };
+    applyWilliamMix({ ...next, referenceHz: live.referenceHz }, SPOTLIGHT_PILLS.find((pill) => pill.id === mode)?.label ?? "Spotlight", true);
+    if (mode === "balanced") spotlightSavedRef.current = null;
+  };
+
+  const toggleCallResponseDirection = () => {
+    const nextDirection = nextCallResponseDirection(callDirectionRef.current);
+    setCallDirection(nextDirection);
+    callDirectionRef.current = nextDirection;
+    const action = nextDirection === "high-first" ? "Call & Response · High calls, Low answers" : "Call & Response · Low calls, High answers";
+    if (spotlightModeRef.current !== "call-response") {
+      setWilliamLastAction(action);
+      return;
+    }
+    const live = buildShareState("");
+    if (!spotlightSavedRef.current) spotlightSavedRef.current = captureSpotlightSnapshot(live);
+    setCallPhase("call");
+    callPhaseRef.current = "call";
+    const next = applySpotlightMode(live, "call-response", spotlightSavedRef.current, "call", nextDirection);
+    setVariation({ ...variationRef.current, ...next.variation });
+    variationRef.current = { ...variationRef.current, ...next.variation };
+    applyWilliamMix({ ...next, referenceHz: live.referenceHz }, action, false);
+  };
+
+  const setBeatCore = () => {
+    setVariationCycleNow(0);
+    setVariation({ ...VARIATION_DEFAULT });
+    variationRef.current = { ...VARIATION_DEFAULT };
   };
 
   const variationRestartRef = useRef<string>(variationKey(VARIATION_DEFAULT));
@@ -3883,7 +4180,18 @@ export default function App({ sharedPayload }: { sharedPayload?: string | null }
           setRootPitch2("A");
         }
       }
+      if (nextSong === CHEMUTENGURE_SONG_ID) {
+        // Mugove's teaching mbira: Nyamaropa around Bb. Pitch transpose stays open after this default.
+        setTuningId("nyamaropa");
+        setRootPitch("Bb");
+        setLayout((current) => traditionalLayoutOr22(current));
+        if (linkSong2) {
+          setTuning2Id("nyamaropa");
+          setRootPitch2("Bb");
+        }
+      }
       setLessonStepIdx(0);
+      cancelBiraFlowRef.current(false);
     },
     [stopSongAudio, linkSong2]
   );
@@ -3926,6 +4234,48 @@ export default function App({ sharedPayload }: { sharedPayload?: string | null }
     }, pulseMs);
     return () => window.clearInterval(id);
   }, [hoshoOn, demoPlaying, demoBpm, hoshoBuzzOn]);
+
+  // Solo ngoma pulse when the song loop is idle. When the song is playing, ngoma is baked into the WAV.
+  useEffect(() => {
+    if (!ngomaOn || demoPlaying) return;
+    const pulseMs = Math.max(110, Math.round(60000 / (demoBpm * 2)));
+    let p = 0;
+    const timers: number[] = [];
+    const id = window.setInterval(() => {
+      const hits = ngomaHitsAt(ngomaRef.current, p);
+      const playHits = () => {
+        try {
+          if (!ngomaCacheRef.current.low) {
+            ngomaCacheRef.current.low = buildNgomaWavUrl("low");
+            ngomaCacheRef.current.mid = buildNgomaWavUrl("mid");
+            ngomaCacheRef.current.slap = buildNgomaWavUrl("slap");
+          }
+          for (const hit of hits) {
+            const url =
+              hit.kind === "low"
+                ? ngomaCacheRef.current.low
+                : hit.kind === "mid"
+                  ? ngomaCacheRef.current.mid
+                  : ngomaCacheRef.current.slap;
+            if (!url) continue;
+            const a = new Audio(url);
+            a.volume = Math.max(0, Math.min(1, ngomaRef.current.volume * hit.gain * (hit.kind === "slap" ? 0.45 : 0.7)));
+            void a.play().catch(() => {});
+          }
+        } catch {
+          // ignore audio errors
+        }
+      };
+      const delay = ngomaRef.current.pocketMs;
+      if (delay === 0) playHits();
+      else timers.push(window.setTimeout(playHits, Math.max(0, delay)));
+      p = (p + 1) % 48;
+    }, pulseMs);
+    return () => {
+      window.clearInterval(id);
+      timers.forEach((timer) => window.clearTimeout(timer));
+    };
+  }, [ngomaOn, demoPlaying, demoBpm, ngomaVoice, ngomaPocketMs]);
 
   const handleTuningChange = useCallback((nextId: string) => {
     setTuningId(nextId);
@@ -4500,6 +4850,30 @@ export default function App({ sharedPayload }: { sharedPayload?: string | null }
     }
   };
 
+  /** Add synthesized ngoma on top of a finished loop. Returns the loop unchanged when ngoma is off. */
+  const applyNgoma = (
+    built: { url: string; pcm: Float32Array; sampleRate: number; stepSec: number },
+    stepsLen: number
+  ): { url: string; pcm: Float32Array } => {
+    const settings = ngomaRef.current;
+    if (!ngomaIsAudible(settings)) return built;
+    try {
+      const mixed = mixNgomaIntoLoop(built.pcm, {
+        settings,
+        sampleRate: built.sampleRate,
+        stepSec: built.stepSec,
+        pulseCount: Math.max(1, stepsLen),
+      });
+      if (ngomaUrlRef.current && ngomaUrlRef.current !== activeSongMetaRef.current.url) {
+        URL.revokeObjectURL(ngomaUrlRef.current);
+      }
+      ngomaUrlRef.current = mixed.url;
+      return { url: mixed.url, pcm: mixed.pcm };
+    } catch {
+      return built;
+    }
+  };
+
   const applyGuitarsSliced = async (
     built: { url: string; pcm: Float32Array; sampleRate: number; stepSec: number },
     stepsLen: number,
@@ -4585,6 +4959,30 @@ export default function App({ sharedPayload }: { sharedPayload?: string | null }
     });
   }, [guitarElectricOn, guitarElectricVol, guitarAcousticOn, guitarAcousticVol]);
 
+  useEffect(() => {
+    saveNgomaSettings({
+      on: ngomaOn,
+      volume: ngomaVol,
+      voice: ngomaVoice,
+      pattern: ngomaPattern,
+      pocketMs: ngomaPocketMs,
+    });
+  }, [ngomaOn, ngomaVol, ngomaVoice, ngomaPattern, ngomaPocketMs]);
+
+  const updateNgoma = (next: Partial<NgomaSettings>) => {
+    if (next.on !== undefined) setNgomaOn(next.on);
+    if (next.volume !== undefined) setNgomaVol(next.volume);
+    if (next.voice !== undefined) setNgomaVoice(next.voice);
+    if (next.pocketMs !== undefined) setNgomaPocketMs(next.pocketMs);
+    ngomaRef.current = { ...ngomaRef.current, ...next };
+    if (demoPlayingRef.current) {
+      const st: LessonStage = lessonStage === "off" || lessonStage === "chords" ? "both" : lessonStage;
+      window.setTimeout(() => {
+        startSongWav(st, loudness, kushauraVol, kutsinhiraVol, hoshoVol);
+      }, 0);
+    }
+  };
+
   const updateGuitars = (next: Partial<GuitarSettings>) => {
     if (!guitarAvailability(guitarAvailInputRef.current).available) return;
     if (next.electricOn !== undefined) setGuitarElectricOn(next.electricOn);
@@ -4605,7 +5003,8 @@ export default function App({ sharedPayload }: { sharedPayload?: string | null }
     const stageForPlay: LessonStage =
       lessonStage === "off" || lessonStage === "chords" ? "both" : lessonStage;
     const effSong2 = linkSong2 ? songId : song2Id;
-    const key = `${songId}|${effSong2}|${stageForPlay}|${phraseFilter}|${tuning.id}|${rootPitch}|${tuning2.id}|${rootPitch2}|${voice1}|${voice2}|${traditionalCents ? 1 : 0}|${buzzOn ? 1 : 0}|${loudness}|${kushauraVol}|${kutsinhiraVol}|${hoshoVol}|hp:${hoshoPattern}|${orchKey(songId, orchRef.current)}|${realSamplesReady ? 1 : 0}|vm:${variationKey(variation)}|p12:${parts12Ref.current.p1},${parts12Ref.current.p2}|c:${Math.round(clarity)}|hb:${hoshoBuzzOn ? 1 : 0}|r:${referenceHz.toFixed(1)}${guitarKeyNow}`;
+    const audibleHosho = audibleHoshoVolume({ on: hoshoOn, volume: hoshoVol });
+    const key = `${songId}|${effSong2}|${stageForPlay}|${phraseFilter}|${tuning.id}|${rootPitch}|${tuning2.id}|${rootPitch2}|${voice1}|${voice2}|${traditionalCents ? 1 : 0}|${buzzOn ? 1 : 0}|${loudness}|${kushauraVol}|${kutsinhiraVol}|${audibleHosho}|hp:${hoshoPattern}|${orchKey(songId, orchRef.current)}|${realSamplesReady ? 1 : 0}|vm:${variationKey(variation)}|p12:${parts12Ref.current.p1},${parts12Ref.current.p2}|c:${Math.round(clarity)}|hb:${hoshoBuzzOn ? 1 : 0}|r:${referenceHz.toFixed(1)}${guitarKeyNow}|${ngomaStateKey({ on: ngomaOn, volume: ngomaVol, voice: ngomaVoice, pattern: ngomaPattern, pocketMs: ngomaPocketMs })}`;
     if (preparedSongRef.current?.key === key) return;
     // While a loop is playing, mixer rebuilds happen in slices inside startSongWav.
     // A second full pre-build here would only block the page.
@@ -4650,7 +5049,7 @@ export default function App({ sharedPayload }: { sharedPayload?: string | null }
         {
           kushaura: kushauraVol / 100,
           kutsinhira: kutsinhiraVol / 100,
-          hosho: hoshoVol / 100,
+          hosho: audibleHoshoVolume({ on: hoshoOn, volume: hoshoVol }) / 100,
           hoshoPattern,
         },
         { v1: voice1, v2: voice2 },
@@ -4668,10 +5067,14 @@ export default function App({ sharedPayload }: { sharedPayload?: string | null }
         URL.revokeObjectURL(preparedSongRef.current.url);
       }
       const withGuitars = applyGuitars(built, kushSteps.length);
+      const withNgoma = applyNgoma(
+        { url: withGuitars.url, pcm: withGuitars.pcm, sampleRate: built.sampleRate, stepSec: built.stepSec },
+        kushSteps.length
+      );
       preparedSongRef.current = {
         key,
-        url: withGuitars.url,
-        pcm: withGuitars.pcm,
+        url: withNgoma.url,
+        pcm: withNgoma.pcm,
         sampleRate: built.sampleRate,
         totalSec: built.totalSec,
         stepSec: built.stepSec,
@@ -4679,11 +5082,16 @@ export default function App({ sharedPayload }: { sharedPayload?: string | null }
         steps: kushSteps,
         kutsinhiraSteps: kutsSteps,
       };
-      setPreparedSongUrl(withGuitars.url);
+      setPreparedSongUrl(withNgoma.url);
     }, 10);
     return () => window.clearTimeout(timer);
   }, [
     guitarKeyNow,
+    ngomaOn,
+    ngomaVol,
+    ngomaVoice,
+    ngomaPattern,
+    ngomaPocketMs,
     songId,
     song2Id,
     linkSong2,
@@ -4701,6 +5109,7 @@ export default function App({ sharedPayload }: { sharedPayload?: string | null }
     kushauraVol,
     kutsinhiraVol,
     hoshoVol,
+    hoshoOn,
     hoshoPattern,
     hoshoBuzzOn,
     m3Added,
@@ -4744,6 +5153,7 @@ export default function App({ sharedPayload }: { sharedPayload?: string | null }
       overrideV2?: InstrumentVoice,
       overrideSong2?: SongId
     ) => {
+      nextHosho = audibleHoshoVolume({ on: hoshoOnRef.current, volume: nextHosho });
       const t2 = overrideT2 ?? tuning2;
       const r2 = overrideR2 ?? rootPitch2;
       const v1 = overrideV1 ?? voice1;
@@ -4751,7 +5161,7 @@ export default function App({ sharedPayload }: { sharedPayload?: string | null }
       const s2 = overrideSong2 ?? (linkSong2 ? songId : song2Id);
       const guitarAvailableNow = guitarAvailability(guitarAvailInputRef.current).available;
       guitarAvailRef.current = guitarAvailableNow;
-      const key = `${songId}|${s2}|${nextStage}|${phraseFilter}|${tuning.id}|${rootPitch}|${t2.id}|${r2}|${v1}|${v2}|${traditionalCents ? 1 : 0}|${buzzOn ? 1 : 0}|${nextLoudness}|${nextKush}|${nextKuts}|${nextHosho}|hp:${hoshoPatternRef.current}|${orchKey(songId, orchRef.current)}|${realSamplesReady ? 1 : 0}|vm:${variationKey(variationRef.current)}|p12:${parts12Ref.current.p1},${parts12Ref.current.p2}|c:${Math.round(clarityRef.current)}|hb:${hoshoBuzzOnRef.current ? 1 : 0}|r:${getReferenceHz().toFixed(1)}${guitarStateKey(guitarRef.current, guitarAvailableNow)}${guitarBankTick && guitarStateKey(guitarRef.current, guitarAvailableNow) ? "|gb" + guitarBankTick : ""}`;
+      const key = `${songId}|${s2}|${nextStage}|${phraseFilter}|${tuning.id}|${rootPitch}|${t2.id}|${r2}|${v1}|${v2}|${traditionalCents ? 1 : 0}|${buzzOn ? 1 : 0}|${nextLoudness}|${nextKush}|${nextKuts}|${nextHosho}|hp:${hoshoPatternRef.current}|${orchKey(songId, orchRef.current)}|${realSamplesReady ? 1 : 0}|vm:${variationKey(variationRef.current)}|p12:${parts12Ref.current.p1},${parts12Ref.current.p2}|c:${Math.round(clarityRef.current)}|hb:${hoshoBuzzOnRef.current ? 1 : 0}|r:${getReferenceHz().toFixed(1)}${guitarStateKey(guitarRef.current, guitarAvailableNow)}${guitarBankTick && guitarStateKey(guitarRef.current, guitarAvailableNow) ? "|gb" + guitarBankTick : ""}|${ngomaStateKey(ngomaRef.current)}`;
 
       // Rapid mixer moves while a loop is already sounding: keep only the latest setting.
       if (rebuildInBackground() && !songWavFlushRef.current) {
@@ -4886,13 +5296,22 @@ export default function App({ sharedPayload }: { sharedPayload?: string | null }
                 revokeLoopUrl(built.url);
                 return;
               }
-              const mixed = await applyGuitarsSliced(
+              const mixedGuitars = await applyGuitarsSliced(
                 { url: built.url, pcm: built.pcm, sampleRate: built.sampleRate, stepSec: built.stepSec },
                 stepsLen,
                 alive
               );
+              const mixed = mixedGuitars
+                ? applyNgoma(
+                    { url: mixedGuitars.url, pcm: mixedGuitars.pcm, sampleRate: built.sampleRate, stepSec: built.stepSec },
+                    stepsLen
+                  )
+                : null;
               if (!mixed || !alive()) {
                 if (mixed && mixed.url !== built.url) revokeLoopUrl(mixed.url);
+                if (mixedGuitars && mixedGuitars.url !== built.url && mixedGuitars.url !== mixed?.url) {
+                  revokeLoopUrl(mixedGuitars.url);
+                }
                 revokeLoopUrl(built.url);
                 return;
               }
@@ -4903,6 +5322,9 @@ export default function App({ sharedPayload }: { sharedPayload?: string | null }
               totalSec = built.totalSec;
               stepSec = built.stepSec;
               commitPrepared(built, mixed);
+              if (mixedGuitars && mixedGuitars.url !== built.url && mixedGuitars.url !== mixed.url) {
+                revokeLoopUrl(mixedGuitars.url);
+              }
               if (built.url !== mixed.url) revokeLoopUrl(built.url);
               commitLoop();
             } catch {
@@ -4919,9 +5341,13 @@ export default function App({ sharedPayload }: { sharedPayload?: string | null }
         totalSec = built.totalSec;
         stepSec = built.stepSec;
         const withGuitarsStart = applyGuitars({ url, pcm, sampleRate, stepSec }, kushSteps.length);
-        url = withGuitarsStart.url;
-        pcm = withGuitarsStart.pcm;
-        commitPrepared(built, withGuitarsStart);
+        const withNgomaStart = applyNgoma(
+          { url: withGuitarsStart.url, pcm: withGuitarsStart.pcm, sampleRate, stepSec },
+          kushSteps.length
+        );
+        url = withNgomaStart.url;
+        pcm = withNgomaStart.pcm;
+        commitPrepared(built, withNgomaStart);
         }
       }
 
@@ -5161,6 +5587,8 @@ export default function App({ sharedPayload }: { sharedPayload?: string | null }
     loudness,
     hoshoOn,
     variation: { ...variation },
+    goLowHigh: williamGoLowHigh,
+    registerBaseline: [...williamRegisterBaselineRef.current],
   };
 
   useDebouncedInstrumentPersist("mbira", {
@@ -5277,8 +5705,12 @@ export default function App({ sharedPayload }: { sharedPayload?: string | null }
     setPans(pansClone);
     setBuzzOn(snap.buzzOn);
     setLoudness(snap.loudness);
+    hoshoOnRef.current = snap.hoshoOn;
     setHoshoOn(snap.hoshoOn);
     setVariation({ ...VARIATION_DEFAULT, ...snap.variation });
+    setWilliamGoLowHigh(snap.goLowHigh ?? 0);
+    williamGoLowHighRef.current = snap.goLowHigh ?? 0;
+    williamRegisterBaselineRef.current = [...(snap.registerBaseline ?? [])];
 
     committedSnapshotRef.current = cloneMixSongSnapshot(snap);
     restoreAudioRef.current = demoPlayingRef.current;
@@ -5301,6 +5733,12 @@ export default function App({ sharedPayload }: { sharedPayload?: string | null }
     if (!prev) return;
     syncHistoryCounts();
     applyMixSongSnapshot(prev);
+    setWilliamLastAction("Undo");
+    setWilliamCircle(
+      prev.kutsinhiraVol <= 0 && !prev.m3Added && !prev.m4Added && EXTRA_SLOTS.every((n) => !prev.extras[n].added)
+        ? 1
+        : Math.max(2, prev.m3Added ? 3 : 2, prev.m4Added ? 4 : 2, ...EXTRA_SLOTS.filter((n) => prev.extras[n].added))
+    );
   };
 
   const redoMixSong = () => {
@@ -5313,6 +5751,12 @@ export default function App({ sharedPayload }: { sharedPayload?: string | null }
     if (!next) return;
     syncHistoryCounts();
     applyMixSongSnapshot(next);
+    setWilliamLastAction("Redo");
+    setWilliamCircle(
+      next.kutsinhiraVol <= 0 && !next.m3Added && !next.m4Added && EXTRA_SLOTS.every((n) => !next.extras[n].added)
+        ? 1
+        : Math.max(2, next.m3Added ? 3 : 2, next.m4Added ? 4 : 2, ...EXTRA_SLOTS.filter((n) => next.extras[n].added))
+    );
   };
 
   undoMixRef.current = undoMixSong;
@@ -5446,7 +5890,6 @@ export default function App({ sharedPayload }: { sharedPayload?: string | null }
     setLayout((current) => traditionalLayoutOr22(current));
     setLessonStage(nextStage);
     setLessonStepIdx(0);
-    setHoshoOn(hoshoVol > 0);
     setDemoPlaying(true);
   }, [
     demoPlaying,
@@ -5474,13 +5917,26 @@ export default function App({ sharedPayload }: { sharedPayload?: string | null }
       setKushauraVol(nextKush);
       setKutsinhiraVol(nextKuts);
       setHoshoVol(nextHosho);
-      setHoshoOn(nextHosho > 0);
       if (demoPlaying) {
         startSongWav(lessonStage, loudness, nextKush, nextKuts, nextHosho);
       }
     },
     [demoPlaying, startSongWav, lessonStage, loudness]
   );
+
+  const toggleHoshoPreservingVolume = useCallback(() => {
+    const next = toggleHoshoPreservingSettings({
+      on: hoshoOnRef.current,
+      volume: hoshoVol,
+      pattern: hoshoPatternRef.current,
+      buzz: hoshoBuzzOnRef.current,
+    });
+    hoshoOnRef.current = next.on;
+    setHoshoOn(next.on);
+    if (demoPlayingRef.current) {
+      startSongWav(lessonStage, loudness, kushauraVol, kutsinhiraVol, hoshoVol);
+    }
+  }, [hoshoVol, startSongWav, lessonStage, loudness, kushauraVol, kutsinhiraVol]);
 
   const selectHoshoPattern = useCallback(
     (next: HoshoPatternId) => {
@@ -5545,12 +6001,567 @@ export default function App({ sharedPayload }: { sharedPayload?: string | null }
     hoshoCacheRef.current = {};
     hoshoPatternRef.current = persisted.hoshoPattern;
     setHoshoPattern(persisted.hoshoPattern);
+    setNgomaOn(state.ngoma.on);
+    setNgomaVol(state.ngoma.volume);
+    setNgomaVoice(state.ngoma.voice);
+    setNgomaPocketMs(state.ngoma.pocketMs);
+    ngomaRef.current = { ...state.ngoma };
+    saveNgomaSettings(state.ngoma);
     setFocusMbira(persisted.focusMbira);
     setVariationOpen(persisted.variationOpen);
+    setWilliamGoLowHigh(state.goLowHigh ?? 0);
+    williamGoLowHighRef.current = state.goLowHigh ?? 0;
+    williamRegisterBaselineRef.current = state.registerBaseline
+      ? [...state.registerBaseline]
+      : state.slots.map((slot) => slot.offset);
     setReferenceHz(state.referenceHz);
     setSharedBanner(state.title.trim() || "Shared beat");
     setShareOpen(false);
   };
+
+  const applyWilliamMix = (state: MixShareState, label: string, recordUndo = true) => {
+    commitPendingHistory();
+    const current = liveSnapshotRef.current;
+    if (recordUndo && current) {
+      undoStackRef.current = [...undoStackRef.current, cloneMixSongSnapshot(current)].slice(-MIX_HISTORY_LIMIT);
+      redoStackRef.current = [];
+      syncHistoryCounts();
+    }
+    const persisted = persistedFromShare(state);
+    applyMixSongSnapshot(persisted.mix);
+    clarityRef.current = persisted.clarity;
+    setClarity(persisted.clarity);
+    setShowLabels(persisted.showLabels);
+    setOctaveColors(persisted.octaveColors);
+    hoshoBuzzOnRef.current = persisted.hoshoBuzzOn;
+    setHoshoBuzzOn(persisted.hoshoBuzzOn);
+    hoshoCacheRef.current = {};
+    hoshoPatternRef.current = persisted.hoshoPattern;
+    setHoshoPattern(persisted.hoshoPattern);
+    setFocusMbira(persisted.focusMbira);
+    setWilliamLastAction(label);
+    setWilliamCircle(circleSizeFromState(state));
+    refreshMixIfPlaying();
+  };
+
+  const williamMutationOptions = () => ({ varyInstruments: williamVaryInstrumentsRef.current });
+
+  const applyWilliamRandomStep = () => {
+    const live = buildShareState("");
+    const result = applyControlledRandomStep(live, Math.random, williamMutationOptions());
+    if (JSON.stringify(result.state.slots) === JSON.stringify(live.slots)) return;
+    const next = applyWilliamRegisterIfNeeded(applyCoordinatedHighCap(lockLiveAnchor(result.state, live)), false);
+    applyWilliamMix({ ...next, referenceHz: live.referenceHz }, result.action.detail);
+  };
+
+  const applyWilliamTargeted = (id: OneButtonActionId) => {
+    const live = buildShareState("");
+    const result = applyTargetedMutation(live, id, Math.random, williamMutationOptions());
+    const next = applyWilliamRegisterIfNeeded(applyCoordinatedHighCap(lockLiveAnchor(result.state, live)), false);
+    applyWilliamMix({ ...next, referenceHz: live.referenceHz }, result.action.detail);
+  };
+
+  const applyWilliamPreset = (id: WilliamPresetId) => {
+    const live = buildShareState("");
+    const preset = applyWilliamRegisterIfNeeded(rebaseMixOntoLiveAnchor(cloneWilliamPresetState(id), live), true);
+    applyWilliamMix({ ...preset, referenceHz: live.referenceHz }, WILLIAM_PRESETS.find((item) => item.id === id)?.title ?? "Preset");
+  };
+
+  const recordWilliamDialUndo = (): boolean => {
+    const now = Date.now();
+    if (now - williamDialUndoAtRef.current < 450) return false;
+    williamDialUndoAtRef.current = now;
+    return true;
+  };
+
+  const stampWilliamRegister = (state: MixShareState): MixShareState => ({
+    ...state,
+    goLowHigh: williamGoLowHighRef.current,
+    registerBaseline:
+      williamGoLowHighRef.current === 0 ? undefined : [...williamRegisterBaselineRef.current],
+  });
+
+  const applyWilliamRegisterIfNeeded = (state: MixShareState, refreshBaseline: boolean): MixShareState => {
+    const amount = williamGoLowHighRef.current;
+    if (amount === 0) {
+      williamRegisterBaselineRef.current = registerOffsetsFromState(state);
+      return stampWilliamRegister({ ...state, goLowHigh: 0, registerBaseline: undefined });
+    }
+    if (refreshBaseline || williamRegisterBaselineRef.current.length !== state.slots.length) {
+      williamRegisterBaselineRef.current = registerOffsetsFromState(state);
+    }
+    return stampWilliamRegister(applyGoLowHigh(state, amount, williamRegisterBaselineRef.current));
+  };
+
+  const applyWilliamCircle = (value: number) => {
+    const size = clampCircleSize(value);
+    setWilliamCircle(size);
+    const live = buildShareState("");
+    const next = applyWilliamRegisterIfNeeded(applyCircleSize(live, size, williamMutationOptions()), true);
+    applyWilliamMix({ ...next, referenceHz: live.referenceHz }, `Circle ${size}`, recordWilliamDialUndo());
+  };
+
+  const applyWilliamVariation = (value: number) => {
+    const index = clampVariationIndex(value);
+    setWilliamVariation(index);
+    const live = buildShareState("");
+    const next = applyWilliamRegisterIfNeeded(applyVariationOnLiveMix(live, index, williamCircleRef.current, williamMutationOptions()), true);
+    applyWilliamMix(
+      { ...next, referenceHz: live.referenceHz },
+      `Variation ${index}`,
+      recordWilliamDialUndo()
+    );
+  };
+
+  const applyWilliamFlow = (value: number) => {
+    const flow = clampFlow(value);
+    setWilliamFlow(flow);
+    if (flow <= 0) {
+      williamDriftUndoRef.current = false;
+      setWilliamLastAction("Still · manual mixing");
+    } else {
+      setWilliamLastAction(goneWithThemBandHint(flow));
+    }
+  };
+
+  const applyWilliamGoLowHigh = (value: number) => {
+    const amount = clampGoLowHigh(value);
+    const live = buildShareState("");
+    if (williamGoLowHighRef.current === 0 && amount !== 0) {
+      williamRegisterBaselineRef.current = registerOffsetsFromState(live);
+    }
+    if (williamRegisterBaselineRef.current.length !== live.slots.length) {
+      williamRegisterBaselineRef.current = registerOffsetsFromState(live);
+    }
+    setWilliamGoLowHigh(amount);
+    williamGoLowHighRef.current = amount;
+    const next = lockLiveAnchor(applyGoLowHigh(live, amount, williamRegisterBaselineRef.current), live);
+    if (amount === 0) williamRegisterBaselineRef.current = registerOffsetsFromState(next);
+    applyWilliamMix(
+      { ...stampWilliamRegister(next), referenceHz: live.referenceHz },
+      goLowHighHint(amount),
+      recordWilliamDialUndo()
+    );
+  };
+
+  const settleWilliamCoreDials = (live: MixShareState) => {
+    const size = coreCircleSize(live);
+    setWilliamCircle(size);
+    setWilliamVariation(1);
+    setWilliamFlow(0);
+    williamFlowRef.current = 0;
+    williamDriftUndoRef.current = false;
+    setWilliamGoLowHigh(0);
+    williamGoLowHighRef.current = 0;
+    setWilliamVaryInstruments(false);
+    williamVaryInstrumentsRef.current = false;
+    setVariation({ ...VARIATION_DEFAULT });
+    variationRef.current = { ...VARIATION_DEFAULT };
+    setVariationCycleNow(0);
+  };
+
+  const applyBiraMix = (state: MixShareState, label: string, recordUndo = false) => {
+    applyWilliamMix(
+      { ...applyCoordinatedHighCap(state), goLowHigh: state.goLowHigh ?? 0, variation: state.variation ?? VARIATION_DEFAULT },
+      label,
+      recordUndo
+    );
+    setNgomaOn(state.ngoma.on);
+    setNgomaVol(state.ngoma.volume);
+    ngomaRef.current = { ...state.ngoma };
+    hoshoOnRef.current = state.hosho.on;
+    setHoshoOn(state.hosho.on);
+    setHoshoVol(state.hosho.volume);
+    setDemoBpm(state.bpm);
+  };
+
+  const cancelBiraFlow = (restore: boolean) => {
+    biraControllerRef.current.cancel();
+    if (biraGlideRef.current !== null) {
+      window.clearInterval(biraGlideRef.current);
+      biraGlideRef.current = null;
+    }
+    const saved = biraSavedRef.current;
+    const savedMix = biraSavedMixRef.current;
+    const savedKnobs = biraSavedKnobsRef.current;
+    biraActiveRef.current = null;
+    setActiveBiraFlow(null);
+    biraSavedRef.current = null;
+    biraSavedMixRef.current = null;
+    biraSavedKnobsRef.current = null;
+    setBiraFlowLabel(null);
+    if (saved) {
+      setDemoBpm(saved.bpm);
+      if (restore) {
+        const live = buildShareStateRef.current("");
+        const restored = savedMix
+          ? { ...savedMix, bpm: saved.bpm, slots: savedMix.slots.map((slot, index) => ({ ...slot, song: index === 0 ? live.slots[0].song : slot.song, root: live.slots[0].root, tuning: index === 0 ? live.slots[0].tuning : slot.linked ? live.slots[0].tuning : slot.tuning })) }
+          : restoreVoiceSnapshot(live, saved);
+        restored.slots[0].song = live.slots[0].song;
+        restored.slots[0].tuning = live.slots[0].tuning;
+        restored.slots[0].root = live.slots[0].root;
+        restored.bpm = saved.bpm;
+        applyBiraMix({ ...restored, referenceHz: live.referenceHz }, "Bira Flow cancelled", false);
+        if (savedKnobs) {
+          setWilliamCircle(savedKnobs.circle);
+          setWilliamVariation(savedKnobs.variation);
+          setWilliamFlow(savedKnobs.flow);
+          williamFlowRef.current = savedKnobs.flow;
+          setWilliamGoLowHigh(savedKnobs.goLowHigh);
+          williamGoLowHighRef.current = savedKnobs.goLowHigh;
+        }
+      }
+    }
+  };
+  cancelBiraFlowRef.current = cancelBiraFlow;
+
+  const applyWilliamReturnToCore = () => {
+    const savedFlow = biraSavedRef.current;
+    cancelBiraFlow(false);
+    const live = buildShareState("");
+    const saved = savedFlow ?? captureVoiceGains(live);
+    if (savedFlow) live.bpm = savedFlow.bpm;
+    const next = lockLiveAnchor(hardReturnToCoreState(live, saved), live);
+    settleWilliamCoreDials(live);
+    williamRegisterBaselineRef.current = registerOffsetsFromState(next);
+    applyWilliamMix(
+      { ...next, referenceHz: live.referenceHz, goLowHigh: 0, registerBaseline: undefined, variation: { ...VARIATION_DEFAULT } },
+      "Hard Return to Core",
+      true
+    );
+  };
+
+  const rampSongPlaybackRate = (fromBpm: number, toBpm: number, durationMs: number) => {
+    const base = activeSongMetaRef.current.baseBpm || 105;
+    const fromRate = Math.max(0.35, Math.min(2.2, fromBpm / base));
+    const toRate = Math.max(0.35, Math.min(2.2, toBpm / base));
+    const ctx = audioCtxRef.current;
+    const src = webAudioSrcRef.current;
+    if (src && ctx) {
+      try {
+        const now = ctx.currentTime;
+        src.playbackRate.cancelScheduledValues(now);
+        src.playbackRate.setValueAtTime(fromRate, now);
+        src.playbackRate.linearRampToValueAtTime(toRate, now + Math.max(0.05, durationMs / 1000));
+      } catch {
+        // ignore
+      }
+    }
+    const el = songAudioRef.current;
+    if (el && el.readyState >= 2 && !el.paused) {
+      try {
+        el.playbackRate = toRate;
+      } catch {
+        // ignore
+      }
+    }
+  };
+
+  const beginBiraFlow = () => {
+    if (biraFlowToggleAction(biraActiveRef.current, "begin") === "stop") {
+      cancelBiraFlow(true);
+      return;
+    }
+    cancelBiraFlow(true);
+    const live = buildShareState("");
+    const saved = captureVoiceGains(live);
+    const alreadyPlaying = demoPlayingRef.current;
+    biraSavedRef.current = saved;
+    biraSavedMixRef.current = JSON.parse(JSON.stringify(live)) as MixShareState;
+    biraSavedFlowRef.current = williamFlowRef.current;
+    biraSavedKnobsRef.current = {
+      circle: williamCircleRef.current,
+      variation: williamVariationRef.current,
+      flow: williamFlowRef.current,
+      goLowHigh: williamGoLowHighRef.current,
+    };
+    biraActiveRef.current = "begin";
+    setActiveBiraFlow("begin");
+    setBiraFlowLabel(BIRA_FLOW_LABEL.begin);
+    const phrasesPerCycle = 4;
+    const totalPhrases = BEGIN_BIRA_CYCLES * phrasesPerCycle;
+    const steps: Array<{ atMs: number; run: () => void }> = [];
+    let atMs = 0;
+    if (alreadyPlaying) {
+      applyBiraMix({ ...live, referenceHz: live.referenceHz }, "Begin Bira", false);
+      for (let phrase = 1; phrase <= totalPhrases; phrase++) {
+        const phraseMs = biraPhraseMs(live.bpm);
+        atMs += phraseMs;
+        steps.push({
+          atMs,
+          run: () => {
+            if (phrase % phrasesPerCycle !== 0) return;
+            const cycleIndex = phrase / phrasesPerCycle;
+            const current = buildShareStateRef.current("");
+            const savedMix = biraSavedMixRef.current ?? live;
+            const next = beginBiraLiveBlendState(current, savedMix, Math.min(BEGIN_BIRA_CYCLES, cycleIndex));
+            next.bpm = live.bpm;
+            applyBiraMix({ ...next, referenceHz: current.referenceHz }, "Begin Bira", false);
+          },
+        });
+      }
+    } else {
+      settleWilliamCoreDials(live);
+      const opening = beginBiraOpeningState(live, saved);
+      applyBiraMix({ ...opening, referenceHz: live.referenceHz }, "Begin Bira", false);
+      const schedule = beginBiraSchedule(live.bpm);
+      const st: LessonStage = lessonStage === "off" || lessonStage === "chords" ? "both" : lessonStage;
+      startSongWav(st, loudness, opening.slots[0].volume, 0, 0);
+      setLessonStage(st);
+      setDemoPlaying(true);
+      for (let phrase = 1; phrase <= totalPhrases; phrase++) {
+        const fromBpm = beginBiraPhraseBpm(live.bpm, phrase - 1);
+        const toBpm = beginBiraPhraseBpm(live.bpm, phrase);
+        const phraseMs = biraPhraseMs(fromBpm);
+        atMs += phraseMs;
+        steps.push({
+          atMs,
+          run: () => {
+            setDemoBpm(toBpm);
+            demoBpmRef.current = toBpm;
+            rampSongPlaybackRate(fromBpm, toBpm, phraseMs);
+            if (phrase % phrasesPerCycle !== 0) return;
+            const cycleIndex = phrase / phrasesPerCycle;
+            const current = buildShareStateRef.current("");
+            const savedMix = biraSavedMixRef.current ?? live;
+            const next = beginBiraStateAtCycle(current, savedMix, saved, Math.min(BEGIN_BIRA_CYCLES, cycleIndex));
+            next.bpm = toBpm;
+            applyBiraMix({ ...next, referenceHz: current.referenceHz }, "Begin Bira", false);
+            const bloomCycle = Math.min(BEGIN_BIRA_CYCLES, cycleIndex);
+            const variation = beginBiraBloomVariation(biraSavedKnobsRef.current?.variation ?? 1, bloomCycle);
+            const flow = beginBiraBloomFlow(biraSavedFlowRef.current, bloomCycle);
+            setWilliamVariation(variation);
+            williamVariationRef.current = variation;
+            setWilliamFlow(flow);
+            williamFlowRef.current = flow;
+            setWilliamGoLowHigh(next.goLowHigh ?? 0);
+            williamGoLowHighRef.current = next.goLowHigh ?? 0;
+          },
+        });
+      }
+      rampSongPlaybackRate(schedule.startBpm, beginBiraPhraseBpm(live.bpm, 1), biraPhraseMs(schedule.startBpm));
+    }
+    steps.push({
+      atMs: atMs + 40,
+      run: () => {
+        const current = buildShareStateRef.current("");
+        const savedMix = biraSavedMixRef.current ?? live;
+        const restored = {
+          ...savedMix,
+          bpm: live.bpm,
+          referenceHz: current.referenceHz,
+        };
+        restored.slots[0].song = current.slots[0].song;
+        restored.slots[0].tuning = current.slots[0].tuning;
+        restored.slots[0].root = current.slots[0].root;
+        applyBiraMix(restored, "Begin Bira", false);
+        const knobs = biraSavedKnobsRef.current;
+        if (knobs) {
+          setWilliamCircle(knobs.circle);
+          setWilliamVariation(knobs.variation);
+          setWilliamFlow(knobs.flow);
+          williamFlowRef.current = knobs.flow;
+          setWilliamGoLowHigh(knobs.goLowHigh);
+          williamGoLowHighRef.current = knobs.goLowHigh;
+        }
+        setDemoBpm(live.bpm);
+        biraSavedRef.current = null;
+        biraSavedMixRef.current = null;
+        biraSavedKnobsRef.current = null;
+        biraActiveRef.current = null;
+        setActiveBiraFlow(null);
+        setBiraFlowLabel(null);
+      },
+    });
+    biraControllerRef.current.start(steps);
+  };
+
+  const gentlyFadeToCore = () => {
+    if (biraFlowToggleAction(biraActiveRef.current, "fade") === "stop") {
+      cancelBiraFlow(true);
+      return;
+    }
+    cancelBiraFlow(true);
+    const live = buildShareState("");
+    const saved = captureVoiceGains(live);
+    biraSavedRef.current = saved;
+    biraActiveRef.current = "fade";
+    setActiveBiraFlow("fade");
+    setBiraFlowLabel(BIRA_FLOW_LABEL.fade);
+    applyWilliamMix({ ...live, referenceHz: live.referenceHz }, "Gently Fade", true);
+    biraSavedMixRef.current = JSON.parse(JSON.stringify(live)) as MixShareState;
+    biraSavedKnobsRef.current = {
+      circle: williamCircleRef.current,
+      variation: williamVariationRef.current,
+      flow: williamFlowRef.current,
+      goLowHigh: williamGoLowHighRef.current,
+    };
+    const duration = fadeDurationMs(live.bpm);
+    const steps = 8;
+    const scheduled = Array.from({ length: steps }, (_, index) => ({
+      atMs: Math.round(((index + 1) / steps) * duration),
+      run: () => {
+        const current = buildShareStateRef.current("");
+        const progress = (index + 1) / steps;
+        const next = fadeOuterVoices({ ...current, bpm: current.bpm }, saved, progress);
+        applyBiraMix({ ...next, referenceHz: current.referenceHz }, "Gently Fade", false);
+        rampSongPlaybackRate(current.bpm, next.bpm, Math.round(duration / steps));
+      },
+    }));
+    scheduled.push({
+      atMs: duration + 40,
+      run: () => {
+        const current = buildShareStateRef.current("");
+        const next = fadeToCoreComplete(current, saved);
+        settleWilliamCoreDials(current);
+        williamRegisterBaselineRef.current = registerOffsetsFromState(next);
+        applyBiraMix({ ...next, bpm: saved.bpm, referenceHz: current.referenceHz, goLowHigh: 0 }, "Gently Fade", false);
+        biraSavedRef.current = null;
+        biraSavedMixRef.current = null;
+        biraSavedKnobsRef.current = null;
+        biraActiveRef.current = null;
+        setActiveBiraFlow(null);
+        setBiraFlowLabel(null);
+      },
+    });
+    biraControllerRef.current.start(scheduled);
+  };
+
+  const finishBiraSong = () => {
+    if (biraFlowToggleAction(biraActiveRef.current, "finish") === "stop") {
+      cancelBiraFlow(true);
+      return;
+    }
+    cancelBiraFlow(true);
+    const live = buildShareState("");
+    const saved = captureVoiceGains(live);
+    biraSavedRef.current = saved;
+    biraActiveRef.current = "finish";
+    setActiveBiraFlow("finish");
+    setBiraFlowLabel(BIRA_FLOW_LABEL.finish);
+    setWilliamFlow(0);
+    williamFlowRef.current = 0;
+    biraSavedMixRef.current = JSON.parse(JSON.stringify(live)) as MixShareState;
+    biraSavedKnobsRef.current = {
+      circle: williamCircleRef.current,
+      variation: williamVariationRef.current,
+      flow: williamFlowRef.current,
+      goLowHigh: williamGoLowHighRef.current,
+    };
+    const duration = finishDurationMs(live.bpm);
+    const ringMs = finishRingMs(live.bpm);
+    const steps = 8;
+    const scheduled = Array.from({ length: steps }, (_, index) => ({
+      atMs: Math.round(((index + 1) / steps) * duration),
+      run: () => {
+        const current = buildShareStateRef.current("");
+        const next = finishSongDropOuter(current, saved, (index + 1) / steps);
+        applyBiraMix({ ...next, referenceHz: current.referenceHz }, "Finish Song", false);
+        rampSongPlaybackRate(current.bpm, next.bpm, Math.round(duration / steps));
+      },
+    }));
+    scheduled.push({
+      atMs: duration + Math.round(ringMs / 2),
+      run: () => {
+        const current = buildShareStateRef.current("");
+        applyBiraMix({ ...finishSongRingOut(current, saved, 1), referenceHz: current.referenceHz }, "Finish Song", false);
+      },
+    });
+    scheduled.push({
+      atMs: duration + ringMs,
+      run: () => {
+        const current = buildShareStateRef.current("");
+        const restored = finishSongRestoredState(current, saved);
+        biraSavedRef.current = null;
+        biraSavedMixRef.current = null;
+        biraSavedKnobsRef.current = null;
+        biraActiveRef.current = null;
+        setActiveBiraFlow(null);
+        applyBiraMix({ ...restored, referenceHz: current.referenceHz }, "Finish Song", false);
+        cancelBiraFlowRef.current(false);
+        stopSongAudio();
+        setDemoBpm(saved.bpm);
+        setBiraFlowLabel(null);
+      },
+    });
+    biraControllerRef.current.start(scheduled);
+  };
+
+  const applyWilliamVaryInstruments = (on: boolean) => {
+    setWilliamVaryInstruments(on);
+    williamVaryInstrumentsRef.current = on;
+    if (!on) {
+      const live = buildShareState("");
+      applyWilliamMix({ ...lockLiveAnchor(restorePureMbiraVoices(live), live), referenceHz: live.referenceHz }, "Pure Mbira (With Buzzer)");
+    } else {
+      setWilliamLastAction("Vary Instruments on");
+    }
+  };
+
+  useEffect(() => {
+    if (williamFlow <= 0 || holdGroove) return;
+    const highLines =
+      variation.highLines ||
+      spotlightMode === "high-lines" ||
+      callResponseHighLinesActive(spotlightMode, callPhase, callDirection);
+    const interval = goneWithThemIntervalMs(williamFlow, demoBpm, {
+      highLines,
+      bassSpeak: spotlightMode === "bass-speak",
+    });
+    if (interval <= 0) return;
+    const id = window.setInterval(() => {
+      if (williamFlowRef.current <= 0 || holdGrooveRef.current) return;
+      const live = buildShareStateRef.current("");
+      const dwell = goneWithThemIntervalMs(williamFlowRef.current, demoBpm, {
+        highLines: live.variation.highLines,
+        bassSpeak: spotlightModeRef.current === "bass-speak",
+      });
+      const result = applyGoneWithThemStep(
+        live,
+        williamVariationRef.current,
+        williamCircleRef.current,
+        Math.random,
+        {
+          varyInstruments: williamVaryInstrumentsRef.current,
+          hold: holdGrooveRef.current,
+          highLines: live.variation.highLines,
+          bassSpeak: spotlightModeRef.current === "bass-speak",
+          msSinceVariationEnter: Date.now() - variationEnteredAtRef.current,
+          minDwellMs: dwell,
+        },
+        williamFlowRef.current
+      );
+      if (result.action.detail === "Holding") return;
+      const recordUndo = !williamDriftUndoRef.current;
+      williamDriftUndoRef.current = true;
+      if (result.variation !== williamVariationRef.current) {
+        setWilliamVariation(result.variation);
+        variationEnteredAtRef.current = Date.now();
+      }
+      const drifted = applyWilliamRegisterIfNeededRef.current(applyCoordinatedHighCap(result.state), false);
+      applyWilliamMixRef.current({ ...drifted, referenceHz: live.referenceHz }, result.action.detail, recordUndo);
+    }, interval);
+    return () => window.clearInterval(id);
+  }, [williamFlow, demoBpm, holdGroove, variation.highLines, spotlightMode, callPhase, callDirection]);
+
+  useEffect(() => {
+    if (spotlightMode !== "call-response" || holdGroove) return;
+    const id = window.setInterval(() => {
+      if (holdGrooveRef.current || spotlightModeRef.current !== "call-response") return;
+      const saved = spotlightSavedRef.current;
+      if (!saved) return;
+      const nextPhase = nextCallResponsePhase(callPhaseRef.current);
+      setCallPhase(nextPhase);
+      callPhaseRef.current = nextPhase;
+      const live = buildShareStateRef.current("");
+      applyWilliamMixRef.current(
+        { ...applySpotlightMode(live, "call-response", saved, nextPhase, callDirectionRef.current), referenceHz: live.referenceHz },
+        nextPhase === "call" ? "Call" : "Response",
+        false
+      );
+    }, callResponsePhaseMs(demoBpm));
+    return () => window.clearInterval(id);
+  }, [spotlightMode, holdGroove, demoBpm]);
 
   const applyClarity = (value: number) => {
     const next = clampClarity(value);
@@ -5590,6 +6601,7 @@ export default function App({ sharedPayload }: { sharedPayload?: string | null }
       if (n === undefined) return;
       updateExtra(n, { added: true, vol: extrasRef.current[n].vol > 0 ? extrasRef.current[n].vol : EXTRA_DEFAULTS[n].vol });
     }
+    setWilliamCircle((size) => Math.max(size, nextAddSlot ?? size));
     refreshMixIfPlaying();
   };
 
@@ -5598,6 +6610,7 @@ export default function App({ sharedPayload }: { sharedPayload?: string | null }
     if (isExtraSlot(which)) {
       updateExtra(which, { added: false });
       if (focusMbira === which) setFocusMbira(1);
+      setWilliamCircle((size) => (size === which ? Math.max(1, which - 1) : size));
       refreshMixIfPlaying();
       return;
     }
@@ -5610,6 +6623,7 @@ export default function App({ sharedPayload }: { sharedPayload?: string | null }
       setM4Added(false);
       if (focusMbira === 4) setFocusMbira(1);
     }
+    setWilliamCircle((size) => (size === which ? Math.max(1, which - 1) : size));
     refreshMixIfPlaying();
   };
 
@@ -5819,7 +6833,7 @@ export default function App({ sharedPayload }: { sharedPayload?: string | null }
     let lastKutsIdx = -1;
     let lastM3Idx = -1;
     let lastM4Idx = -1;
-    const lastExtraIdx: Record<ExtraSlot, number> = { 5: -1, 6: -1, 7: -1, 8: -1, 9: -1, 10: -1 };
+    const lastExtraIdx = Object.fromEntries(EXTRA_SLOTS.map((n) => [n, -1])) as Record<ExtraSlot, number>;
     const orchLightCache = new Map<number, { key: string; steps: LessonStep[] }>();
     let fallbackSec = 0;
     let lastTickMs = Date.now();
@@ -6776,7 +7790,7 @@ export default function App({ sharedPayload }: { sharedPayload?: string | null }
           { n: 4, label: "M4", sub: "Dongonda", color: "#F43F5E", added: m4Added },
           { n: 5, label: "M5", sub: slotRoleOf(5), color: SLOT_COLORS[5], added: extras[5].added },
           { n: 6, label: "M6", sub: slotRoleOf(6), color: SLOT_COLORS[6], added: extras[6].added },
-          ...([7, 8, 9, 10] as ExtraSlot[]).map((n) => ({ n, label: `M${n}`, sub: slotRoleOf(n), color: SLOT_COLORS[n], added: extras[n].added })),
+          ...([7, 8, 9, 10, 11, 12, 13] as ExtraSlot[]).map((n) => ({ n, label: `M${n}`, sub: slotRoleOf(n), color: SLOT_COLORS[n], added: extras[n].added })),
         ] as Array<{ n: MbiraSlot; label: string; sub: string; color: string; added: boolean }>
       ).map((b) => {
         const active = focusMbira === b.n;
@@ -6822,7 +7836,10 @@ export default function App({ sharedPayload }: { sharedPayload?: string | null }
   useEffect(() => {
     if (!shareOpen) return;
     const onPointer = (event: MouseEvent) => {
-      if (!shareRootRef.current?.contains(event.target as Node)) setShareOpen(false);
+      const target = event.target as Node | null;
+      if (shareRootRef.current?.contains(target)) return;
+      if (target instanceof Element && target.closest('[data-testid="share-mix-qr-fullscreen"]')) return;
+      setShareOpen(false);
     };
     document.addEventListener("mousedown", onPointer);
     return () => document.removeEventListener("mousedown", onPointer);
@@ -6850,6 +7867,9 @@ export default function App({ sharedPayload }: { sharedPayload?: string | null }
     referenceHz,
     variation: { ...variation },
     hosho: { on: hoshoOn, volume: hoshoVol, pattern: hoshoPattern, buzz: hoshoBuzzOn },
+    ngoma: { on: ngomaOn, volume: ngomaVol, voice: ngomaVoice, pattern: ngomaPattern, pocketMs: ngomaPocketMs },
+    goLowHigh: williamGoLowHigh,
+    registerBaseline: williamGoLowHigh === 0 ? undefined : [...williamRegisterBaselineRef.current],
     slots: [
       { enabled: kushauraVol > 0, song: songId, linked: true, tuning: tuningId, root: rootPitch, voice: voice1, volume: kushauraVol, pan: pans[1], part: part1, offset: 0 },
       { enabled: kutsinhiraVol > 0, song: song2Id, linked: linkSong2, tuning: tuning2Id, root: rootPitch2, voice: voice2, volume: kutsinhiraVol, pan: pans[2], part: part2, offset: 0 },
@@ -6879,7 +7899,7 @@ export default function App({ sharedPayload }: { sharedPayload?: string | null }
         part: extras[6].part,
         offset: extras[6].reg,
       },
-      ...([7, 8, 9, 10] as ExtraSlot[]).map((n) => ({
+      ...([7, 8, 9, 10, 11, 12, 13] as ExtraSlot[]).map((n) => ({
         enabled: extras[n].added,
         song: extras[n].song,
         linked: extras[n].linked,
@@ -6893,6 +7913,9 @@ export default function App({ sharedPayload }: { sharedPayload?: string | null }
       })),
     ] as MixShareState["slots"],
   } satisfies MixShareState);
+  buildShareStateRef.current = buildShareState;
+  applyWilliamMixRef.current = applyWilliamMix;
+  applyWilliamRegisterIfNeededRef.current = applyWilliamRegisterIfNeeded;
 
   const renderShareMix = () => (
     <div ref={shareRootRef} style={{ position: "static", display: "inline-flex" }}>
@@ -6921,6 +7944,8 @@ export default function App({ sharedPayload }: { sharedPayload?: string | null }
         onClose={() => setShareOpen(false)}
         buildState={buildShareState}
         onApply={applySharedMix}
+        bpm={demoBpm}
+        playing={demoPlaying}
       />
     </div>
   );
@@ -6992,56 +8017,19 @@ export default function App({ sharedPayload }: { sharedPayload?: string | null }
             >
               {demoPlaying ? "■ Stop" : "▶ Play Song"}
             </button>
-            <div
-              style={{
-                display: "inline-flex",
-                alignItems: "center",
-                gap: 4,
-                padding: "2px 6px",
-                borderRadius: 999,
-                background: "rgba(15, 23, 42, 0.85)",
-                border: "1px solid rgba(255,255,255,0.28)",
-                color: "#FFFFFF",
-                fontSize: 11,
-                fontWeight: 700,
+            <BpmControls
+              bpm={demoBpm}
+              onChange={setDemoBpm}
+              compact
+              showRange={false}
+              testId="bpm-sideways"
+              theme={{
+                text: "#FFFFFF",
+                muted: "rgba(255,255,255,0.75)",
+                surface: "rgba(15, 23, 42, 0.85)",
+                border: "rgba(255,255,255,0.28)",
               }}
-            >
-              <button
-                type="button"
-                aria-label="Slower"
-                onClick={() => setDemoBpm((b) => Math.max(40, b - 10))}
-                style={{
-                  padding: "2px 8px",
-                  borderRadius: 999,
-                  border: "none",
-                  background: "rgba(255,255,255,0.16)",
-                  color: "#FFFFFF",
-                  fontSize: 13,
-                  fontWeight: 800,
-                  cursor: "pointer",
-                }}
-              >
-                −
-              </button>
-              <span style={{ minWidth: 50, textAlign: "center" }}>{demoBpm} BPM</span>
-              <button
-                type="button"
-                aria-label="Faster"
-                onClick={() => setDemoBpm((b) => Math.min(200, b + 10))}
-                style={{
-                  padding: "2px 8px",
-                  borderRadius: 999,
-                  border: "none",
-                  background: "rgba(255,255,255,0.16)",
-                  color: "#FFFFFF",
-                  fontSize: 13,
-                  fontWeight: 800,
-                  cursor: "pointer",
-                }}
-              >
-                +
-              </button>
-            </div>
+            />
             <button
               type="button"
               onClick={cycleLoudness}
@@ -7067,7 +8055,7 @@ export default function App({ sharedPayload }: { sharedPayload?: string | null }
               <>
                 <button
                   type="button"
-                  onClick={() => setHoshoOn((h) => !h)}
+                  onClick={toggleHoshoPreservingVolume}
                   style={{
                     padding: "5px 10px",
                     borderRadius: 999,
@@ -7724,54 +8712,17 @@ export default function App({ sharedPayload }: { sharedPayload?: string | null }
               : `▶ PLAY ${songId.toUpperCase()}`}
           </button>
           {renderMixHistoryButtons(true)}
-          <div
-            style={{
-              display: "inline-flex",
-              alignItems: "center",
-              gap: 6,
-              padding: "5px 8px",
-              borderRadius: 10,
-              background: theme.bg.elevated,
-              border: `1px solid ${theme.border.strong}`,
-              fontSize: 13,
-              fontWeight: 700,
-              color: theme.text.primary,
+          <BpmControls
+            bpm={demoBpm}
+            onChange={setDemoBpm}
+            testId="bpm-readout"
+            theme={{
+              text: theme.text.primary,
+              muted: theme.text.secondary,
+              surface: theme.bg.elevated,
+              border: theme.border.strong,
             }}
-          >
-            <button
-              type="button"
-              onClick={() => setDemoBpm((b) => Math.max(40, b - 10))}
-              style={{
-                padding: "6px 10px",
-                borderRadius: 7,
-                border: `1px solid ${theme.border.strong}`,
-                background: theme.bg.subtle,
-                color: theme.text.primary,
-                fontSize: 13,
-                fontWeight: 800,
-                cursor: "pointer",
-              }}
-            >
-              − Slower
-            </button>
-            <span data-testid="bpm-readout" style={{ minWidth: 56, textAlign: "center" }}>{demoBpm} BPM</span>
-            <button
-              type="button"
-              onClick={() => setDemoBpm((b) => Math.min(200, b + 10))}
-              style={{
-                padding: "6px 10px",
-                borderRadius: 7,
-                border: `1px solid ${theme.border.strong}`,
-                background: theme.bg.subtle,
-                color: theme.text.primary,
-                fontSize: 13,
-                fontWeight: 800,
-                cursor: "pointer",
-              }}
-            >
-              + Faster
-            </button>
-          </div>
+          />
           <button
             type="button"
             onClick={cycleLoudness}
@@ -7883,7 +8834,6 @@ export default function App({ sharedPayload }: { sharedPayload?: string | null }
                   lessonStage === "off" || lessonStage === "chords" ? "both" : lessonStage;
                 setLayout((current) => traditionalLayoutOr22(current));
                 setLessonStage(nextStage);
-                setHoshoOn(hoshoVol > 0);
                 setDemoPlaying(true);
               }
             }}
@@ -7903,2357 +8853,6 @@ export default function App({ sharedPayload }: { sharedPayload?: string | null }
           />
         </div>
 
-        {/* 2-Mbira Interlocking Mixing Station: Mbira 1 (Kushaura) + Mbira 2 (Kutsinhira) + 6/8 Hosho */}
-        <div
-          style={{
-            display: "grid",
-            gridTemplateColumns: "repeat(auto-fit, minmax(175px, 1fr))",
-            gap: 8,
-            marginBottom: 10,
-            padding: "9px 12px",
-            borderRadius: 10,
-            background: theme.bg.elevated,
-            border: `1px solid ${theme.border.subtle}`,
-          }}
-        >
-          <div
-            style={{
-              gridColumn: "1 / -1",
-              display: "flex",
-              flexWrap: "wrap",
-              alignItems: "center",
-              justifyContent: "space-between",
-              gap: 6,
-            }}
-          >
-            <span style={{ fontSize: 12, fontWeight: 800, color: theme.text.primary }}>
-              Mixing Station · {addedCount} Mbiras + Hosho
-            </span>
-            {nextAddSlot !== null ? (
-              <button
-                type="button"
-                onClick={handleAddMbira}
-                style={{
-                  fontSize: 12,
-                  fontWeight: 800,
-                  padding: "5px 12px",
-                  borderRadius: 8,
-                  cursor: "pointer",
-                  border: `1px solid ${SLOT_COLORS[nextAddSlot]}`,
-                  background: SLOT_COLORS_DARK[nextAddSlot],
-                  color: "#FFFFFF",
-                }}
-              >
-                + Add Mbira ({nextAddSlot === 3 ? "M3 · Duriro Mid" : nextAddSlot === 4 ? "M4 · Dongonda Bass" : `M${nextAddSlot} · ${PART_SHORT[EXTRA_DEFAULTS[nextAddSlot as ExtraSlot].part]}`})
-              </button>
-            ) : (
-              <span style={{ fontSize: 11, fontWeight: 700, color: theme.text.secondary }}>
-                Full 10-mbira orchestra: M1–M10
-              </span>
-            )}
-          </div>
-          <div style={{ display: "flex", flexDirection: "column", gap: 4 }}>
-            <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", fontSize: 12, fontWeight: 700, gap: 6 }}>
-              <span style={{ color: "#F59E0B" }}>M1 · Kushaura</span>{roleLabels()[1] && <span data-role-label="1" style={{ marginLeft: 6, fontSize: 9, fontWeight: 800, padding: "1px 5px", borderRadius: 6, border: "1px solid " + theme.border.subtle, color: theme.text.secondary }}>{roleLabels()[1]}</span>}
-              <div style={{ display: "flex", alignItems: "center", gap: 6 }}>
-                <span style={{ fontSize: 11, color: theme.text.secondary, minWidth: 32, textAlign: "right" }}>
-                  {kushauraVol > 0 ? `${kushauraVol}%` : "Off"}
-                </span>
-                <button
-                  type="button"
-                  role="switch"
-                  aria-checked={kushauraVol > 0}
-                  aria-label="Toggle M1 Kushaura"
-                  onClick={() =>
-                    applyMixerUpdate(kushauraVol > 0 ? 0 : 100, kutsinhiraVol, hoshoVol)
-                  }
-                  style={{
-                    position: "relative",
-                    width: 42,
-                    height: 22,
-                    borderRadius: 999,
-                    border: "1px solid #F59E0B",
-                    background: kushauraVol > 0 ? "#D97706" : theme.bg.subtle,
-                    cursor: "pointer",
-                    padding: 0,
-                    transition: "background 0.15s ease",
-                  }}
-                >
-                  <span
-                    style={{
-                      position: "absolute",
-                      top: 2,
-                      left: kushauraVol > 0 ? 22 : 2,
-                      width: 16,
-                      height: 16,
-                      borderRadius: "50%",
-                      background: "#FFFFFF",
-                      boxShadow: "0 1px 3px rgba(0,0,0,0.35)",
-                      transition: "left 0.15s ease",
-                    }}
-                  />
-                </button>
-              </div>
-            </div>
-            <PercentSlider
-              aria-label="M1 Kushaura volume"
-              min={0}
-              max={100}
-              step={5}
-              value={kushauraVol}
-              onChange={(next) => applyMixerUpdate(next, kutsinhiraVol, hoshoVol)}
-              accentColor="#F59E0B"
-            />
-            <div
-              style={{
-                fontSize: 10,
-                fontWeight: 700,
-                color: theme.text.secondary,
-                padding: "3px 6px",
-                borderRadius: 6,
-                background: theme.bg.subtle,
-                border: `1px solid ${theme.border.subtle}`,
-              }}
-            >
-              {rootPitch} {tuning.label.split(" (")[0]} ·{" "}
-              {SONG_LIST.find((x) => x.id === songId)?.label ?? songId} ({SONG_LIST.find((x) => x.id === songId)?.prog ?? ""})
-            </div>
-            <select
-              aria-label="Mbira 1 Part / Role"
-              value={part1}
-              onChange={(e) => {
-                setPart1(e.target.value as OrchestraPart);
-              }}
-              style={{
-                width: "100%",
-                fontSize: 11,
-                padding: "3px 5px",
-                borderRadius: 6,
-                background: theme.bg.subtle,
-                color: theme.text.primary,
-                border: `1px solid ${theme.border.strong}`,
-              }}
-            >
-              {ORCHESTRA_PART_OPTIONS.map((p) => (
-                <option key={p.value} value={p.value}>
-                  {p.label}
-                </option>
-              ))}
-            </select>
-            <select
-              aria-label="Mbira 1 Instrument Sound"
-              value={voice1}
-              onChange={(e) => {
-                const nextV1 = e.target.value as InstrumentVoice;
-                setVoice1(nextV1);
-                setBuzzOn((b) => buzzAfterVoiceChange(nextV1, b));
-                if (demoPlaying) {
-                  startSongWav(lessonStage, loudness, kushauraVol, kutsinhiraVol, hoshoVol, tuning2, rootPitch2, nextV1, voice2);
-                }
-              }}
-              style={{
-                width: "100%",
-                fontSize: 11,
-                padding: "3px 5px",
-                borderRadius: 6,
-                background: theme.bg.subtle,
-                color: theme.text.primary,
-                border: `1px solid ${theme.border.strong}`,
-              }}
-            >
-              {INSTRUMENT_OPTIONS.map((opt) => (
-                <option key={opt.value} value={opt.value}>
-                  Sound: {opt.label}
-                </option>
-              ))}
-            </select>
-          </div>
-
-          <div style={{ display: "flex", flexDirection: "column", gap: 4 }}>
-            <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", fontSize: 12, fontWeight: 700, gap: 6 }}>
-              <span style={{ color: "#A855F7" }}>M2 · Kutsinhira</span>{roleLabels()[2] && <span data-role-label="2" style={{ marginLeft: 6, fontSize: 9, fontWeight: 800, padding: "1px 5px", borderRadius: 6, border: "1px solid " + theme.border.subtle, color: theme.text.secondary }}>{roleLabels()[2]}</span>}
-              <div style={{ display: "flex", alignItems: "center", gap: 6 }}>
-                <span style={{ fontSize: 11, color: theme.text.secondary, minWidth: 32, textAlign: "right" }}>
-                  {kutsinhiraVol > 0 ? `${kutsinhiraVol}%` : "Off"}
-                </span>
-                <button
-                  type="button"
-                  role="switch"
-                  aria-checked={kutsinhiraVol > 0}
-                  aria-label="Toggle M2 Kutsinhira"
-                  onClick={() =>
-                    applyMixerUpdate(kushauraVol, kutsinhiraVol > 0 ? 0 : 85, hoshoVol)
-                  }
-                  style={{
-                    position: "relative",
-                    width: 42,
-                    height: 22,
-                    borderRadius: 999,
-                    border: "1px solid #A855F7",
-                    background: kutsinhiraVol > 0 ? "#7C3AED" : theme.bg.subtle,
-                    cursor: "pointer",
-                    padding: 0,
-                    transition: "background 0.15s ease",
-                  }}
-                >
-                  <span
-                    style={{
-                      position: "absolute",
-                      top: 2,
-                      left: kutsinhiraVol > 0 ? 22 : 2,
-                      width: 16,
-                      height: 16,
-                      borderRadius: "50%",
-                      background: "#FFFFFF",
-                      boxShadow: "0 1px 3px rgba(0,0,0,0.35)",
-                      transition: "left 0.15s ease",
-                    }}
-                  />
-                </button>
-              </div>
-            </div>
-            <PercentSlider
-              aria-label="M2 Kutsinhira volume"
-              min={0}
-              max={100}
-              step={5}
-              value={kutsinhiraVol}
-              onChange={(next) => applyMixerUpdate(kushauraVol, next, hoshoVol)}
-              accentColor="#A855F7"
-            />
-            <div style={{ display: "flex", gap: 4, marginTop: 2 }}>
-              <select
-                aria-label="Mbira 2 Tuning"
-                value={tuning2Id}
-                onChange={(e) => setTuning2Id(e.target.value)}
-                style={{
-                  flex: 1,
-                  minWidth: 0,
-                  fontSize: 11,
-                  padding: "2px 4px",
-                  borderRadius: 6,
-                  background: theme.bg.subtle,
-                  color: theme.text.primary,
-                  border: `1px solid ${theme.border.strong}`,
-                }}
-              >
-                {partnerTuningOptions(tuning, rootPitch).map((t) => (
-                  <option key={t.id} value={t.id}>
-                    {t.label.split(" (")[0]}
-                  </option>
-                ))}
-              </select>
-              <select
-                aria-label="Mbira 2 Root Pitch"
-                value={rootPitch2}
-                onChange={(e) => setRootPitch2(e.target.value)}
-                style={{
-                  width: 56,
-                  fontSize: 11,
-                  padding: "2px 4px",
-                  borderRadius: 6,
-                  background: theme.bg.subtle,
-                  color: theme.text.primary,
-                  border: `1px solid ${theme.border.strong}`,
-                }}
-              >
-                {ROOT_OPTIONS.filter((r) => compatibleRoots(tuning2, tuning, rootPitch).includes(r.value)).map((r) => (
-                  <option key={r.value} value={r.value}>
-                    {r.value}
-                  </option>
-                ))}
-              </select>
-            </div>
-            <select
-              aria-label="Mbira 2 Song (Cross-Tuning Interlock)"
-              value={linkSong2 ? songId : song2Id}
-              onChange={(e) => {
-                const nextS2 = e.target.value as SongId;
-                setLinkSong2(false);
-                setSong2Id(nextS2);
-                if (demoPlaying) {
-                  startSongWav(
-                    lessonStage,
-                    loudness,
-                    kushauraVol,
-                    kutsinhiraVol,
-                    hoshoVol,
-                    tuning2,
-                    rootPitch2,
-                    voice1,
-                    voice2,
-                    nextS2
-                  );
-                }
-              }}
-              style={{
-                width: "100%",
-                fontSize: 11,
-                padding: "3px 5px",
-                borderRadius: 6,
-                background: theme.bg.subtle,
-                color: theme.text.primary,
-                border: `1px solid ${theme.border.strong}`,
-              }}
-            >
-              {compatibleSongsForPartner(songId, tuning, rootPitch, tuning2, rootPitch2).map((s) => (
-                <option key={s.id} value={s.id}>
-                  M2 Song: {s.label} ({s.prog})
-                </option>
-              ))}
-            </select>
-            <select
-              aria-label="Mbira 2 Part / Role"
-              value={part2}
-              onChange={(e) => {
-                setPart2(e.target.value as OrchestraPart);
-              }}
-              style={{
-                width: "100%",
-                fontSize: 11,
-                padding: "3px 5px",
-                borderRadius: 6,
-                background: theme.bg.subtle,
-                color: theme.text.primary,
-                border: `1px solid ${theme.border.strong}`,
-              }}
-            >
-              {ORCHESTRA_PART_OPTIONS.map((p) => (
-                <option key={p.value} value={p.value}>
-                  {p.label}
-                </option>
-              ))}
-            </select>
-            <select
-              aria-label="Mbira 2 Instrument Sound"
-              value={voice2}
-              onChange={(e) => {
-                const nextV2 = e.target.value as InstrumentVoice;
-                setVoice2(nextV2);
-                setBuzzOn((b) => buzzAfterVoiceChange(nextV2, b));
-                if (demoPlaying) {
-                  startSongWav(lessonStage, loudness, kushauraVol, kutsinhiraVol, hoshoVol, tuning2, rootPitch2, voice1, nextV2);
-                }
-              }}
-              style={{
-                width: "100%",
-                fontSize: 11,
-                padding: "3px 5px",
-                borderRadius: 6,
-                background: theme.bg.subtle,
-                color: theme.text.primary,
-                border: `1px solid ${theme.border.strong}`,
-              }}
-            >
-              {INSTRUMENT_OPTIONS.map((opt) => (
-                <option key={opt.value} value={opt.value}>
-                  Sound: {opt.label}
-                </option>
-              ))}
-            </select>
-          </div>
-
-          {m3Added && (
-          <div style={{ display: "flex", flexDirection: "column", gap: 4 }}>
-            <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", fontSize: 12, fontWeight: 700, gap: 6 }}>
-              <span style={{ color: "#0EA5E9" }}>M3 · Duriro (Mid)</span>{roleLabels()[3] && <span data-role-label="3" style={{ marginLeft: 6, fontSize: 9, fontWeight: 800, padding: "1px 5px", borderRadius: 6, border: "1px solid " + theme.border.subtle, color: theme.text.secondary }}>{roleLabels()[3]}</span>}
-              <div style={{ display: "flex", alignItems: "center", gap: 6 }}>
-                <span style={{ fontSize: 11, color: theme.text.secondary, minWidth: 32, textAlign: "right" }}>
-                  {m3Vol > 0 ? `${m3Vol}%` : "Off"}
-                </span>
-                <button
-                  type="button"
-                  role="switch"
-                  aria-checked={m3Vol > 0}
-                  aria-label="Toggle M3 · Duriro (Mid)"
-                  onClick={() => updateOrchVol(3, m3Vol > 0 ? 0 : 80)}
-                  style={{
-                    position: "relative",
-                    width: 42,
-                    height: 22,
-                    borderRadius: 999,
-                    border: "1px solid #0EA5E9",
-                    background: m3Vol > 0 ? "#0284C7" : theme.bg.subtle,
-                    cursor: "pointer",
-                    padding: 0,
-                    transition: "background 0.15s ease",
-                  }}
-                >
-                  <span
-                    style={{
-                      position: "absolute",
-                      top: 2,
-                      left: m3Vol > 0 ? 22 : 2,
-                      width: 16,
-                      height: 16,
-                      borderRadius: "50%",
-                      background: "#FFFFFF",
-                      boxShadow: "0 1px 3px rgba(0,0,0,0.35)",
-                      transition: "left 0.15s ease",
-                    }}
-                  />
-                </button>
-              </div>
-            </div>
-            <PercentSlider
-              aria-label="M3 volume"
-              min={0}
-              max={100}
-              step={5}
-              value={m3Vol}
-              onChange={(next) => updateOrchVol(3, next)}
-              accentColor="#0EA5E9"
-            />
-            <div style={{ display: "flex", gap: 4, marginTop: 2 }}>
-              <select
-                aria-label="Mbira 3 Tuning"
-                value={tuning3Id}
-                onChange={(e) => {
-                  const id = e.target.value;
-                  setTuning3Id(id);
-                  orchRef.current = { ...orchRef.current, t3: findTuning(id) };
-                  refreshMixIfPlaying();
-                }}
-                style={{
-                  flex: 1,
-                  minWidth: 0,
-                  fontSize: 11,
-                  padding: "2px 4px",
-                  borderRadius: 6,
-                  background: theme.bg.subtle,
-                  color: theme.text.primary,
-                  border: `1px solid ${theme.border.strong}`,
-                }}
-              >
-                {partnerTuningOptions(tuning, rootPitch).map((t) => (
-                  <option key={t.id} value={t.id}>
-                    {t.label.split(" (")[0]}
-                  </option>
-                ))}
-              </select>
-              <select
-                aria-label="Mbira 3 Root Pitch"
-                value={rootPitch3}
-                onChange={(e) => {
-                  const r = e.target.value;
-                  setRootPitch3(r);
-                  orchRef.current = { ...orchRef.current, r3: r };
-                  refreshMixIfPlaying();
-                }}
-                style={{
-                  width: 56,
-                  fontSize: 11,
-                  padding: "2px 4px",
-                  borderRadius: 6,
-                  background: theme.bg.subtle,
-                  color: theme.text.primary,
-                  border: `1px solid ${theme.border.strong}`,
-                }}
-              >
-                {ROOT_OPTIONS.filter((r) => compatibleRoots(tuning3, tuning, rootPitch).includes(r.value)).map((r) => (
-                  <option key={r.value} value={r.value}>
-                    {r.value}
-                  </option>
-                ))}
-              </select>
-              <select
-                aria-label="Mbira 3 Register"
-                value={reg3}
-                onChange={(e) => {
-                  const g = Number(e.target.value);
-                  setReg3(g);
-                  orchRef.current = { ...orchRef.current, reg3: g };
-                  refreshMixIfPlaying();
-                }}
-                style={{
-                  width: 92,
-                  fontSize: 11,
-                  padding: "2px 4px",
-                  borderRadius: 6,
-                  background: theme.bg.subtle,
-                  color: theme.text.primary,
-                  border: `1px solid ${theme.border.strong}`,
-                }}
-              >
-                {REGISTER_OPTIONS.map((g) => (
-                  <option key={g.value} value={g.value}>
-                    {g.label}
-                  </option>
-                ))}
-              </select>
-            </div>
-            <div style={{ display: "flex", gap: 4 }}>
-              <select
-                aria-label="Mbira 3 Song"
-                value={linkSong3 ? songId : song3Id}
-                onChange={(e) => {
-                  const s = e.target.value as SongId;
-                  setLinkSong3(false);
-                  setSong3Id(s);
-                  orchRef.current = { ...orchRef.current, link3: false, s3: s };
-                  refreshMixIfPlaying();
-                }}
-                style={{
-                  flex: 1,
-                  minWidth: 0,
-                  fontSize: 11,
-                  padding: "2px 4px",
-                  borderRadius: 6,
-                  background: theme.bg.subtle,
-                  color: theme.text.primary,
-                  border: `1px solid ${theme.border.strong}`,
-                }}
-              >
-                {compatibleSongsForPartner(songId, tuning, rootPitch, tuning3, rootPitch3).map((s) => (
-                  <option key={s.id} value={s.id}>
-                    M3 Song: {s.label} ({s.prog})
-                  </option>
-                ))}
-              </select>
-              <select
-                aria-label="Mbira 3 Part"
-                value={part3}
-                onChange={(e) => {
-                  const p = e.target.value as OrchestraPart;
-                  setPart3(p);
-                  orchRef.current = { ...orchRef.current, p3: p };
-                  refreshMixIfPlaying();
-                }}
-                style={{
-                  flex: 1,
-                  minWidth: 0,
-                  fontSize: 11,
-                  padding: "2px 4px",
-                  borderRadius: 6,
-                  background: theme.bg.subtle,
-                  color: theme.text.primary,
-                  border: `1px solid ${theme.border.strong}`,
-                }}
-              >
-                {ORCHESTRA_PART_OPTIONS.map((p) => (
-                  <option key={p.value} value={p.value}>
-                    {p.label}
-                  </option>
-                ))}
-              </select>
-            </div>
-            <select
-              aria-label="Mbira 3 Instrument Sound"
-              value={voice3}
-              onChange={(e) => {
-                const v = e.target.value as InstrumentVoice;
-                setVoice3(v);
-                setBuzzOn((b) => buzzAfterVoiceChange(v, b));
-                orchRef.current = { ...orchRef.current, v3: v };
-                refreshMixIfPlaying();
-              }}
-              style={{
-                width: "100%",
-                fontSize: 11,
-                padding: "3px 5px",
-                borderRadius: 6,
-                background: theme.bg.subtle,
-                color: theme.text.primary,
-                border: `1px solid ${theme.border.strong}`,
-              }}
-            >
-              {INSTRUMENT_OPTIONS.map((opt) => (
-                <option key={opt.value} value={opt.value}>
-                  Sound: {opt.label}
-                </option>
-              ))}
-            </select>
-            <div style={{ display: "flex", gap: 4 }}>
-              <button
-                type="button"
-                onClick={() => handleFocusMbira(3)}
-                style={{
-                  flex: 1,
-                  fontSize: 11,
-                  fontWeight: 700,
-                  padding: "3px 6px",
-                  borderRadius: 6,
-                  cursor: "pointer",
-                  border: "1px solid #0EA5E9",
-                  background: focusMbira === 3 ? "#0EA5E9" : theme.bg.subtle,
-                  color: focusMbira === 3 ? "#FFFFFF" : "#0EA5E9",
-                }}
-              >
-                {focusMbira === 3 ? "Playing on board" : "Play on board"}
-              </button>
-              <button
-                type="button"
-                aria-label="Remove Mbira 3"
-                onClick={() => handleRemoveMbira(3)}
-                style={{
-                  fontSize: 11,
-                  padding: "3px 8px",
-                  borderRadius: 6,
-                  cursor: "pointer",
-                  border: `1px solid ${theme.border.strong}`,
-                  background: "transparent",
-                  color: theme.text.secondary,
-                }}
-              >
-                Remove
-              </button>
-            </div>
-          </div>
-          )}
-          {m4Added && (
-          <div style={{ display: "flex", flexDirection: "column", gap: 4 }}>
-            <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", fontSize: 12, fontWeight: 700, gap: 6 }}>
-              <span style={{ color: "#F43F5E" }}>M4 · Dongonda (Bass)</span>{roleLabels()[4] && <span data-role-label="4" style={{ marginLeft: 6, fontSize: 9, fontWeight: 800, padding: "1px 5px", borderRadius: 6, border: "1px solid " + theme.border.subtle, color: theme.text.secondary }}>{roleLabels()[4]}</span>}
-              <div style={{ display: "flex", alignItems: "center", gap: 6 }}>
-                <span style={{ fontSize: 11, color: theme.text.secondary, minWidth: 32, textAlign: "right" }}>
-                  {m4Vol > 0 ? `${m4Vol}%` : "Off"}
-                </span>
-                <button
-                  type="button"
-                  role="switch"
-                  aria-checked={m4Vol > 0}
-                  aria-label="Toggle M4 · Dongonda (Bass)"
-                  onClick={() => updateOrchVol(4, m4Vol > 0 ? 0 : 75)}
-                  style={{
-                    position: "relative",
-                    width: 42,
-                    height: 22,
-                    borderRadius: 999,
-                    border: "1px solid #F43F5E",
-                    background: m4Vol > 0 ? "#E11D48" : theme.bg.subtle,
-                    cursor: "pointer",
-                    padding: 0,
-                    transition: "background 0.15s ease",
-                  }}
-                >
-                  <span
-                    style={{
-                      position: "absolute",
-                      top: 2,
-                      left: m4Vol > 0 ? 22 : 2,
-                      width: 16,
-                      height: 16,
-                      borderRadius: "50%",
-                      background: "#FFFFFF",
-                      boxShadow: "0 1px 3px rgba(0,0,0,0.35)",
-                      transition: "left 0.15s ease",
-                    }}
-                  />
-                </button>
-              </div>
-            </div>
-            <PercentSlider
-              aria-label="M4 volume"
-              min={0}
-              max={100}
-              step={5}
-              value={m4Vol}
-              onChange={(next) => updateOrchVol(4, next)}
-              accentColor="#F43F5E"
-            />
-            <div style={{ display: "flex", gap: 4, marginTop: 2 }}>
-              <select
-                aria-label="Mbira 4 Tuning"
-                value={tuning4Id}
-                onChange={(e) => {
-                  const id = e.target.value;
-                  setTuning4Id(id);
-                  orchRef.current = { ...orchRef.current, t4: findTuning(id) };
-                  refreshMixIfPlaying();
-                }}
-                style={{
-                  flex: 1,
-                  minWidth: 0,
-                  fontSize: 11,
-                  padding: "2px 4px",
-                  borderRadius: 6,
-                  background: theme.bg.subtle,
-                  color: theme.text.primary,
-                  border: `1px solid ${theme.border.strong}`,
-                }}
-              >
-                {partnerTuningOptions(tuning, rootPitch).map((t) => (
-                  <option key={t.id} value={t.id}>
-                    {t.label.split(" (")[0]}
-                  </option>
-                ))}
-              </select>
-              <select
-                aria-label="Mbira 4 Root Pitch"
-                value={rootPitch4}
-                onChange={(e) => {
-                  const r = e.target.value;
-                  setRootPitch4(r);
-                  orchRef.current = { ...orchRef.current, r4: r };
-                  refreshMixIfPlaying();
-                }}
-                style={{
-                  width: 56,
-                  fontSize: 11,
-                  padding: "2px 4px",
-                  borderRadius: 6,
-                  background: theme.bg.subtle,
-                  color: theme.text.primary,
-                  border: `1px solid ${theme.border.strong}`,
-                }}
-              >
-                {ROOT_OPTIONS.filter((r) => compatibleRoots(tuning4, tuning, rootPitch).includes(r.value)).map((r) => (
-                  <option key={r.value} value={r.value}>
-                    {r.value}
-                  </option>
-                ))}
-              </select>
-              <select
-                aria-label="Mbira 4 Register"
-                value={reg4}
-                onChange={(e) => {
-                  const g = Number(e.target.value);
-                  setReg4(g);
-                  orchRef.current = { ...orchRef.current, reg4: g };
-                  refreshMixIfPlaying();
-                }}
-                style={{
-                  width: 92,
-                  fontSize: 11,
-                  padding: "2px 4px",
-                  borderRadius: 6,
-                  background: theme.bg.subtle,
-                  color: theme.text.primary,
-                  border: `1px solid ${theme.border.strong}`,
-                }}
-              >
-                {REGISTER_OPTIONS.map((g) => (
-                  <option key={g.value} value={g.value}>
-                    {g.label}
-                  </option>
-                ))}
-              </select>
-            </div>
-            <div style={{ display: "flex", gap: 4 }}>
-              <select
-                aria-label="Mbira 4 Song"
-                value={linkSong4 ? songId : song4Id}
-                onChange={(e) => {
-                  const s = e.target.value as SongId;
-                  setLinkSong4(false);
-                  setSong4Id(s);
-                  orchRef.current = { ...orchRef.current, link4: false, s4: s };
-                  refreshMixIfPlaying();
-                }}
-                style={{
-                  flex: 1,
-                  minWidth: 0,
-                  fontSize: 11,
-                  padding: "2px 4px",
-                  borderRadius: 6,
-                  background: theme.bg.subtle,
-                  color: theme.text.primary,
-                  border: `1px solid ${theme.border.strong}`,
-                }}
-              >
-                {compatibleSongsForPartner(songId, tuning, rootPitch, tuning4, rootPitch4).map((s) => (
-                  <option key={s.id} value={s.id}>
-                    M4 Song: {s.label} ({s.prog})
-                  </option>
-                ))}
-              </select>
-              <select
-                aria-label="Mbira 4 Part"
-                value={part4}
-                onChange={(e) => {
-                  const p = e.target.value as OrchestraPart;
-                  setPart4(p);
-                  orchRef.current = { ...orchRef.current, p4: p };
-                  refreshMixIfPlaying();
-                }}
-                style={{
-                  flex: 1,
-                  minWidth: 0,
-                  fontSize: 11,
-                  padding: "2px 4px",
-                  borderRadius: 6,
-                  background: theme.bg.subtle,
-                  color: theme.text.primary,
-                  border: `1px solid ${theme.border.strong}`,
-                }}
-              >
-                {ORCHESTRA_PART_OPTIONS.map((p) => (
-                  <option key={p.value} value={p.value}>
-                    {p.label}
-                  </option>
-                ))}
-              </select>
-            </div>
-            <select
-              aria-label="Mbira 4 Instrument Sound"
-              value={voice4}
-              onChange={(e) => {
-                const v = e.target.value as InstrumentVoice;
-                setVoice4(v);
-                setBuzzOn((b) => buzzAfterVoiceChange(v, b));
-                orchRef.current = { ...orchRef.current, v4: v };
-                refreshMixIfPlaying();
-              }}
-              style={{
-                width: "100%",
-                fontSize: 11,
-                padding: "3px 5px",
-                borderRadius: 6,
-                background: theme.bg.subtle,
-                color: theme.text.primary,
-                border: `1px solid ${theme.border.strong}`,
-              }}
-            >
-              {INSTRUMENT_OPTIONS.map((opt) => (
-                <option key={opt.value} value={opt.value}>
-                  Sound: {opt.label}
-                </option>
-              ))}
-            </select>
-            <div style={{ display: "flex", gap: 4 }}>
-              <button
-                type="button"
-                onClick={() => handleFocusMbira(4)}
-                style={{
-                  flex: 1,
-                  fontSize: 11,
-                  fontWeight: 700,
-                  padding: "3px 6px",
-                  borderRadius: 6,
-                  cursor: "pointer",
-                  border: "1px solid #F43F5E",
-                  background: focusMbira === 4 ? "#F43F5E" : theme.bg.subtle,
-                  color: focusMbira === 4 ? "#FFFFFF" : "#F43F5E",
-                }}
-              >
-                {focusMbira === 4 ? "Playing on board" : "Play on board"}
-              </button>
-              <button
-                type="button"
-                aria-label="Remove Mbira 4"
-                onClick={() => handleRemoveMbira(4)}
-                style={{
-                  fontSize: 11,
-                  padding: "3px 8px",
-                  borderRadius: 6,
-                  cursor: "pointer",
-                  border: `1px solid ${theme.border.strong}`,
-                  background: "transparent",
-                  color: theme.text.secondary,
-                }}
-              >
-                Remove
-              </button>
-            </div>
-          </div>
-          )}
-          {EXTRA_SLOTS.map((n) => {
-            const c = extras[n];
-            if (!c.added) return null;
-            const col = SLOT_COLORS[n];
-            const tN = TUNINGS.find((x) => x.id === c.tuningId) ?? TUNINGS[0];
-            return (
-              <div key={`mix-${n}`} style={{ display: "flex", flexDirection: "column", gap: 4 }}>
-                <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", fontSize: 12, fontWeight: 700, gap: 6 }}>
-                  <span style={{ color: col }}>M{n} · {PART_SHORT[c.part]}</span>{roleLabels()[n] && <span data-role-label={n} style={{ marginLeft: 6, fontSize: 9, fontWeight: 800, padding: "1px 5px", borderRadius: 6, border: "1px solid " + theme.border.subtle, color: theme.text.secondary }}>{roleLabels()[n]}</span>}
-                  <div style={{ display: "flex", alignItems: "center", gap: 6 }}>
-                    <span style={{ fontSize: 11, color: theme.text.secondary, minWidth: 32, textAlign: "right" }}>
-                      {c.vol > 0 ? `${c.vol}%` : "Off"}
-                    </span>
-                    <button
-                      type="button"
-                      role="switch"
-                      aria-checked={c.vol > 0}
-                      aria-label={`Toggle M${n}`}
-                      onClick={() => toggleSlotOn(n)}
-                      style={{
-                        position: "relative",
-                        width: 42,
-                        height: 22,
-                        borderRadius: 999,
-                        border: `1px solid ${col}`,
-                        background: c.vol > 0 ? SLOT_COLORS_DARK[n] : theme.bg.subtle,
-                        cursor: "pointer",
-                        padding: 0,
-                      }}
-                    >
-                      <span
-                        style={{
-                          position: "absolute",
-                          top: 2,
-                          left: c.vol > 0 ? 22 : 2,
-                          width: 16,
-                          height: 16,
-                          borderRadius: "50%",
-                          background: "#FFFFFF",
-                          boxShadow: "0 1px 3px rgba(0,0,0,0.35)",
-                        }}
-                      />
-                    </button>
-                  </div>
-                </div>
-                <PercentSlider
-                  aria-label={`M${n} volume`}
-                  min={0}
-                  max={100}
-                  step={5}
-                  value={c.vol}
-                  onChange={(next) => {
-                    updateExtra(n, { vol: Math.max(0, Math.min(100, next)) });
-                    refreshMixIfPlaying();
-                  }}
-                  accentColor={col}
-                />
-                <div style={{ display: "flex", gap: 4, marginTop: 2 }}>
-                  <select
-                    aria-label={`Mbira ${n} Tuning`}
-                    value={c.tuningId}
-                    onChange={(e) => {
-                      updateExtra(n, { tuningId: e.target.value });
-                      refreshMixIfPlaying();
-                    }}
-                    style={{ flex: 1, minWidth: 0, fontSize: 11, padding: "2px 4px", borderRadius: 6, background: theme.bg.subtle, color: theme.text.primary, border: `1px solid ${theme.border.strong}` }}
-                  >
-                    {partnerTuningOptions(tuning, rootPitch).map((t) => (
-                      <option key={t.id} value={t.id}>
-                        {t.label.split(" (")[0]}
-                      </option>
-                    ))}
-                  </select>
-                  <select
-                    aria-label={`Mbira ${n} Root Pitch`}
-                    value={c.root}
-                    onChange={(e) => {
-                      updateExtra(n, { root: e.target.value });
-                      refreshMixIfPlaying();
-                    }}
-                    style={{ width: 56, fontSize: 11, padding: "2px 4px", borderRadius: 6, background: theme.bg.subtle, color: theme.text.primary, border: `1px solid ${theme.border.strong}` }}
-                  >
-                    {ROOT_OPTIONS.filter((r) => compatibleRoots(tN, tuning, rootPitch).includes(r.value)).map((r) => (
-                      <option key={r.value} value={r.value}>
-                        {r.value}
-                      </option>
-                    ))}
-                  </select>
-                  <select
-                    aria-label={`Mbira ${n} Register`}
-                    value={c.reg}
-                    onChange={(e) => {
-                      updateExtra(n, { reg: Number(e.target.value) });
-                      refreshMixIfPlaying();
-                    }}
-                    style={{ width: 92, fontSize: 11, padding: "2px 4px", borderRadius: 6, background: theme.bg.subtle, color: theme.text.primary, border: `1px solid ${theme.border.strong}` }}
-                  >
-                    {REGISTER_OPTIONS.map((g) => (
-                      <option key={g.value} value={g.value}>
-                        {g.label}
-                      </option>
-                    ))}
-                  </select>
-                </div>
-                <div style={{ display: "flex", gap: 4 }}>
-                  <select
-                    aria-label={`Mbira ${n} Song`}
-                    value={c.linked ? songId : c.song}
-                    onChange={(e) => {
-                      updateExtra(n, { linked: false, song: e.target.value as SongId });
-                      refreshMixIfPlaying();
-                    }}
-                    style={{ flex: 1, minWidth: 0, fontSize: 11, padding: "3px 5px", borderRadius: 6, background: theme.bg.subtle, color: theme.text.primary, border: `1px solid ${theme.border.strong}` }}
-                  >
-                    {compatibleSongsForPartner(songId, tuning, rootPitch, tN, c.root).map((s) => (
-                      <option key={s.id} value={s.id}>
-                        M{n} Song: {s.label} ({s.prog})
-                      </option>
-                    ))}
-                  </select>
-                  <select
-                    aria-label={`Mbira ${n} Part`}
-                    value={c.part}
-                    onChange={(e) => {
-                      updateExtra(n, { part: e.target.value as OrchestraPart });
-                      refreshMixIfPlaying();
-                    }}
-                    style={{ flex: 1, minWidth: 0, fontSize: 11, padding: "3px 5px", borderRadius: 6, background: theme.bg.subtle, color: theme.text.primary, border: `1px solid ${theme.border.strong}` }}
-                  >
-                    {ORCHESTRA_PART_OPTIONS.map((p) => (
-                      <option key={p.value} value={p.value}>
-                        {p.label}
-                      </option>
-                    ))}
-                  </select>
-                </div>
-                <select
-                  aria-label={`Mbira ${n} Instrument Sound`}
-                  value={c.voice}
-                  onChange={(e) => {
-                    const nextVoice = e.target.value as InstrumentVoice;
-                    updateExtra(n, { voice: nextVoice });
-                    setBuzzOn((b) => buzzAfterVoiceChange(nextVoice, b));
-                    refreshMixIfPlaying();
-                  }}
-                  style={{ width: "100%", fontSize: 11, padding: "3px 5px", borderRadius: 6, background: theme.bg.subtle, color: theme.text.primary, border: `1px solid ${theme.border.strong}` }}
-                >
-                  {INSTRUMENT_OPTIONS.map((opt) => (
-                    <option key={opt.value} value={opt.value}>
-                      Sound: {opt.label}
-                    </option>
-                  ))}
-                </select>
-                <div style={{ display: "flex", gap: 4 }}>
-                  <button
-                    type="button"
-                    onClick={() => handleFocusMbira(n)}
-                    style={{
-                      flex: 1,
-                      fontSize: 11,
-                      fontWeight: 700,
-                      padding: "3px 6px",
-                      borderRadius: 6,
-                      cursor: "pointer",
-                      border: `1px solid ${col}`,
-                      background: focusMbira === n ? col : theme.bg.subtle,
-                      color: focusMbira === n ? "#FFFFFF" : col,
-                    }}
-                  >
-                    {focusMbira === n ? "Playing on board" : "Play on board"}
-                  </button>
-                  <button
-                    type="button"
-                    aria-label={`Remove Mbira ${n}`}
-                    onClick={() => handleRemoveMbira(n)}
-                    style={{
-                      fontSize: 11,
-                      padding: "3px 8px",
-                      borderRadius: 6,
-                      cursor: "pointer",
-                      border: `1px solid ${theme.border.strong}`,
-                      background: "transparent",
-                      color: theme.text.secondary,
-                    }}
-                  >
-                    Remove
-                  </button>
-                </div>
-              </div>
-            );
-          })}
-          {/* Stereo placement for every added mbira (M1–M6) */}
-          <DisclosureTriangle testId="stereo-pan" title="Stereo pan" hint="core and bass stay near centre">
-          <div
-            style={{
-              display: "grid",
-              gridTemplateColumns: "repeat(auto-fit, minmax(150px, 1fr))",
-              gap: 8,
-              padding: "2px 0 0",
-            }}
-          >
-            <span style={{ gridColumn: "1 / -1", fontSize: 11, fontWeight: 800, color: theme.text.primary }}>
-              Stereo Pan · core and bass stay near centre, interlocking parts spread (L ◀ ▶ R)
-            </span>
-            <label
-              style={{
-                gridColumn: "1 / -1",
-                display: "flex",
-                alignItems: "center",
-                gap: 8,
-                minHeight: 28,
-                fontSize: 11,
-                fontWeight: 800,
-                color: theme.text.primary,
-              }}
-            >
-              Clarity · crisp tines &amp; orchestra mix
-              <PercentSlider
-                min={0}
-                max={100}
-                step={1}
-                value={Math.round(clarity)}
-                aria-label="Orchestra clarity and crispness"
-                onChange={applyClarity}
-                accentColor="#0891B2"
-                height={88}
-              />
-              <span style={{ minWidth: 28, textAlign: "right", color: theme.text.secondary }}>{Math.round(clarity)}</span>
-            </label>
-            {ALL_SLOTS.filter((n) => slotAdded(n)).map((n) => (
-              <label key={`pan-${n}`} style={{ display: "flex", alignItems: "center", gap: 6, fontSize: 11, fontWeight: 700, color: SLOT_COLORS[n] }}>
-                M{n}
-                <input
-                  type="range"
-                  min={-100}
-                  max={100}
-                  step={5}
-                  value={Math.round(pans[n] * 100)}
-                  aria-label={`M${n} stereo pan`}
-                  onChange={(e) => setSlotPan(n, Number(e.target.value) / 100)}
-                  style={{ flex: 1, minWidth: 60 }}
-                />
-                <span style={{ minWidth: 30, textAlign: "right", color: theme.text.secondary }}>{panLabel(pans[n])}</span>
-              </label>
-            ))}
-          </div>
-          </DisclosureTriangle>
-          <div style={{ display: "flex", flexDirection: "column", gap: 4, gridColumn: "1 / -1" }}>
-            <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", fontSize: 12, fontWeight: 700, gap: 6 }}>
-              <span style={{ color: "#10B981" }}>Hosho · 6/8 Shaker</span>
-              <div style={{ display: "flex", alignItems: "center", gap: 6 }}>
-                <span style={{ fontSize: 11, color: theme.text.secondary, minWidth: 32, textAlign: "right" }}>
-                  {hoshoVol > 0 ? `${hoshoVol}%` : "Off"}
-                </span>
-                <button
-                  type="button"
-                  role="switch"
-                  aria-checked={hoshoVol > 0}
-                  aria-label="Toggle Hosho Shaker"
-                  onClick={() =>
-                    applyMixerUpdate(kushauraVol, kutsinhiraVol, hoshoVol > 0 ? 0 : 70)
-                  }
-                  style={{
-                    position: "relative",
-                    width: 42,
-                    height: 22,
-                    borderRadius: 999,
-                    border: "1px solid #10B981",
-                    background: hoshoVol > 0 ? "#059669" : theme.bg.subtle,
-                    cursor: "pointer",
-                    padding: 0,
-                    transition: "background 0.15s ease",
-                  }}
-                >
-                  <span
-                    style={{
-                      position: "absolute",
-                      top: 2,
-                      left: hoshoVol > 0 ? 22 : 2,
-                      width: 16,
-                      height: 16,
-                      borderRadius: "50%",
-                      background: "#FFFFFF",
-                      boxShadow: "0 1px 3px rgba(0,0,0,0.35)",
-                      transition: "left 0.15s ease",
-                    }}
-                  />
-                </button>
-              </div>
-            </div>
-            <PercentSlider
-              aria-label="Hosho volume"
-              min={0}
-              max={100}
-              step={5}
-              value={hoshoVol}
-              onChange={(next) => applyMixerUpdate(kushauraVol, kutsinhiraVol, next)}
-              accentColor="#10B981"
-            />
-            <DisclosureTriangle
-              testId="hosho-patterns"
-              title="Hosho patterns"
-              badge={hoshoPatternDisclosureBadge(hoshoPatternById(hoshoPattern).label, hoshoPattern)}
-              activeDot={hoshoPattern !== DEFAULT_HOSHO_PATTERN}
-            >
-              <HoshoPatternSelector value={hoshoPattern} onChange={selectHoshoPattern} />
-            </DisclosureTriangle>
-            <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", fontSize: 12, fontWeight: 700, gap: 6, marginTop: 4 }}>
-              <span style={{ color: "#F59E0B" }}>Shaker Buzz</span>
-              <button
-                type="button"
-                role="switch"
-                aria-checked={hoshoBuzzOn}
-                aria-label="Toggle Shaker Buzzer"
-                onClick={toggleHoshoBuzz}
-                style={{
-                  position: "relative",
-                  width: 42,
-                  height: 22,
-                  borderRadius: 999,
-                  border: "1px solid #F59E0B",
-                  background: hoshoBuzzOn ? "#B45309" : theme.bg.subtle,
-                  cursor: "pointer",
-                  padding: 0,
-                  transition: "background 0.15s ease",
-                }}
-              >
-                <span
-                  style={{
-                    position: "absolute",
-                    top: 2,
-                    left: hoshoBuzzOn ? 22 : 2,
-                    width: 16,
-                    height: 16,
-                    borderRadius: "50%",
-                    background: "#FFFFFF",
-                    boxShadow: "0 1px 3px rgba(0,0,0,0.35)",
-                    transition: "left 0.15s ease",
-                  }}
-                />
-              </button>
-            </div>
-          </div>
-          {/* Chimurenga guitars (v5.3 candidate): original parts for Karigamombe, off by default */}
-          <DisclosureTriangle
-            testId="guitars"
-            title="Guitars"
-            badge={guitarDisclosureNow.badge}
-            activeDot={guitarDisclosureNow.active}
-            hint="Sungura / electric lead and acoustic"
-          >
-          <div
-            data-guitar-station="true"
-            data-guitar-locked={guitarAvailabilityNow.available ? "0" : "1"}
-            style={{
-              display: "grid",
-              gridTemplateColumns: "repeat(auto-fit, minmax(175px, 1fr))",
-              gap: 8,
-            }}
-          >
-            <div style={{ gridColumn: "1 / -1", fontSize: 11, fontWeight: 800, color: theme.text.primary }}>
-              Chimurenga electric and Tuku-style acoustic (Karigamombe)
-            </div>
-            {!guitarAvailabilityNow.available && (
-              <div data-guitar-unavailable="true" data-guitar-lock-label="true" style={{ gridColumn: "1 / -1", fontSize: 11, fontWeight: 800, color: theme.text.secondary }}>
-                {guitarAvailabilityNow.reason || GUITAR_LOCK_LABEL}
-              </div>
-            )}
-          <div
-            data-guitar-part="electric"
-            data-guitar-available={guitarAvailabilityNow.available ? "1" : "0"}
-            style={{ display: "flex", flexDirection: "column", gap: 4, opacity: guitarAvailabilityNow.available ? 1 : 0.62 }}
-          >
-            <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", fontSize: 12, fontWeight: 700, gap: 6 }}>
-              <span style={{ color: "#F472B6" }}>Electric Guitar · chimurenga</span>
-              <div style={{ display: "flex", alignItems: "center", gap: 6 }}>
-                <span style={{ fontSize: 11, color: theme.text.secondary, minWidth: 32, textAlign: "right" }}>
-                  {!guitarAvailabilityNow.available ? "Locked" : guitarElectricOn && guitarElectricVol > 0 ? guitarElectricVol + "%" : "Off"}
-                </span>
-                <button
-                  type="button"
-                  role="switch"
-                  aria-checked={guitarElectricOn && guitarAvailabilityNow.available}
-                  aria-label="Toggle Electric Guitar · chimurenga"
-                  disabled={!guitarAvailabilityNow.available}
-                  onClick={() => updateGuitars({ electricOn: !guitarElectricOn, ...(!guitarElectricOn && guitarElectricVol === 0 ? { electricVol: GUITAR_DEFAULT_VOLUME } : {}) })}
-                  style={{
-                    position: "relative",
-                    width: 42,
-                    height: 22,
-                    borderRadius: 999,
-                    border: "1px solid #F472B6",
-                    background: guitarElectricOn && guitarAvailabilityNow.available ? "#BE185D" : theme.bg.subtle,
-                    cursor: guitarAvailabilityNow.available ? "pointer" : "not-allowed",
-                    padding: 0,
-                    transition: "background 0.15s ease",
-                  }}
-                >
-                  <span
-                    style={{
-                      position: "absolute",
-                      top: 2,
-                      left: guitarElectricOn && guitarAvailabilityNow.available ? 22 : 2,
-                      width: 16,
-                      height: 16,
-                      borderRadius: "50%",
-                      background: "#FFFFFF",
-                      boxShadow: "0 1px 3px rgba(0,0,0,0.35)",
-                      transition: "left 0.15s ease",
-                    }}
-                  />
-                </button>
-              </div>
-            </div>
-            <PercentSlider
-              aria-label="Electric Guitar · chimurenga volume"
-              min={0}
-              max={100}
-              step={5}
-              value={guitarElectricVol}
-              disabled={!guitarAvailabilityNow.available}
-              onChange={(next) => updateGuitars({ electricVol: next })}
-              accentColor="#F472B6"
-            />
-          </div>
-          <div
-            data-guitar-part="acoustic"
-            data-guitar-available={guitarAvailabilityNow.available ? "1" : "0"}
-            style={{ display: "flex", flexDirection: "column", gap: 4, opacity: guitarAvailabilityNow.available ? 1 : 0.62 }}
-          >
-            <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", fontSize: 12, fontWeight: 700, gap: 6 }}>
-              <span style={{ color: "#FBBF24" }}>Acoustic Guitar · Tuku style</span>
-              <div style={{ display: "flex", alignItems: "center", gap: 6 }}>
-                <span style={{ fontSize: 11, color: theme.text.secondary, minWidth: 32, textAlign: "right" }}>
-                  {!guitarAvailabilityNow.available ? "Locked" : guitarAcousticOn && guitarAcousticVol > 0 ? guitarAcousticVol + "%" : "Off"}
-                </span>
-                <button
-                  type="button"
-                  role="switch"
-                  aria-checked={guitarAcousticOn && guitarAvailabilityNow.available}
-                  aria-label="Toggle Acoustic Guitar · Tuku style"
-                  disabled={!guitarAvailabilityNow.available}
-                  onClick={() => updateGuitars({ acousticOn: !guitarAcousticOn, ...(!guitarAcousticOn && guitarAcousticVol === 0 ? { acousticVol: GUITAR_DEFAULT_VOLUME } : {}) })}
-                  style={{
-                    position: "relative",
-                    width: 42,
-                    height: 22,
-                    borderRadius: 999,
-                    border: "1px solid #FBBF24",
-                    background: guitarAcousticOn && guitarAvailabilityNow.available ? "#B45309" : theme.bg.subtle,
-                    cursor: guitarAvailabilityNow.available ? "pointer" : "not-allowed",
-                    padding: 0,
-                    transition: "background 0.15s ease",
-                  }}
-                >
-                  <span
-                    style={{
-                      position: "absolute",
-                      top: 2,
-                      left: guitarAcousticOn && guitarAvailabilityNow.available ? 22 : 2,
-                      width: 16,
-                      height: 16,
-                      borderRadius: "50%",
-                      background: "#FFFFFF",
-                      boxShadow: "0 1px 3px rgba(0,0,0,0.35)",
-                      transition: "left 0.15s ease",
-                    }}
-                  />
-                </button>
-              </div>
-            </div>
-            <PercentSlider
-              aria-label="Acoustic Guitar · Tuku style volume"
-              min={0}
-              max={100}
-              step={5}
-              value={guitarAcousticVol}
-              disabled={!guitarAvailabilityNow.available}
-              onChange={(next) => updateGuitars({ acousticVol: next })}
-              accentColor="#FBBF24"
-            />
-          </div>
-            {guitarLoadError && (
-              <div style={{ gridColumn: "1 / -1", fontSize: 11, color: theme.text.secondary }}>
-                Guitar sounds could not be loaded. The mbira plays without them.
-              </div>
-            )}
-            <div style={{ gridColumn: "1 / -1", fontSize: 10, color: theme.text.secondary }}>
-              Chimurenga electric: two original guitars (right palm-muted ostinato, left answering line), written for Karigamombe. Acoustic: Tuku style. Guitar sounds: FreePats (CC0).
-            </div>
-          </div>
-          </DisclosureTriangle>
-          {/* Variations tab: flavors of the selected song, locked to its 48-pulse chord core */}
-          <div
-            role="tabpanel"
-            aria-label="Variations"
-            style={{
-              gridColumn: "1 / -1",
-              display: "flex",
-              flexWrap: "wrap",
-              alignItems: "flex-start",
-              gap: 8,
-            }}
-          >
-            <DisclosureTriangle
-              testId="variations"
-              title="Variations"
-              badge={
-                variationIsNeutral(variation)
-                  ? "Core"
-                  : variation.highLines
-                    ? "High Lines"
-                    : VARIATION_STYLE_OPTIONS.find((o) => o.value === variation.style)?.label ?? ""
-              }
-              activeDot={!variationIsNeutral(variation) || variation.highLines}
-              open={variationOpen}
-              onOpenChange={setVariationOpen}
-              style={{ flex: "1 1 240px" }}
-            >
-              <div style={{ display: "flex", flexDirection: "column", gap: 8 }}>
-              <span
-                style={{
-                  fontSize: 12,
-                  fontWeight: 700,
-                  color: theme.text.secondary,
-                  maxWidth: "100%",
-                  whiteSpace: "nowrap",
-                  overflow: "hidden",
-                  textOverflow: "ellipsis",
-                  fontVariantNumeric: "tabular-nums",
-                }}
-              >
-                {(() => {
-                  const labels = variationIsNeutral(variation)
-                    ? ["Core (Standard)"]
-                    : variationPlan(variation).map((p) => p.label);
-                  const c = demoPlaying ? ((variationCycleNow % labels.length) + labels.length) % labels.length : 0;
-                  const extra: string[] = [];
-                  if (variation.bass > 0) extra.push("Bass " + variation.bass + "%");
-                  if (variation.high > 0) extra.push("High-Line " + variation.high + "%");
-                  if (variation.density !== 50) extra.push("Density " + variation.density + "%");
-                  return "Cycle " + (c + 1) + " · " + labels[c] + (extra.length > 0 ? " + " + extra.join(" + ") : "");
-                })()}
-              </span>
-                <div style={{ fontSize: 11, color: theme.text.secondary }}>
-                  Every variation stays on {SONG_LIST.find((x) => x.id === songId)?.label ?? "the song"}&apos;s 48-pulse chord core: substitutions only use notes the song plays on the same pulse or tones of the chord sounding there. High Lines latches the song&apos;s upper-register / singing line across the active boards.
-                </div>
-                <div style={{ display: "flex", flexWrap: "wrap", gap: 6 }}>
-                  {VARIATION_STYLE_OPTIONS.map((o) => {
-                    const active = variation.style === o.value;
-                    return (
-                      <button
-                        key={o.value}
-                        type="button"
-                        onClick={() => {
-                          setVariationCycleNow(0);
-                          setVariation((v) => ({ ...v, style: o.value }));
-                        }}
-                        style={{
-                          padding: "5px 10px",
-                          borderRadius: 999,
-                          border: `1px solid ${active ? "#0891B2" : theme.border.strong}`,
-                          background: active ? "#0891B2" : theme.bg.elevated,
-                          color: active ? "#FFFFFF" : theme.text.primary,
-                          fontSize: 12,
-                          fontWeight: 700,
-                          cursor: "pointer",
-                        }}
-                      >
-                        {o.label}
-                      </button>
-                    );
-                  })}
-                </div>
-                <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(170px, 1fr))", gap: 8 }}>
-                  {(
-                    [
-                      { key: "bass", label: "Bass variation", value: variation.bass },
-                      { key: "high", label: "High-line variation", value: variation.high },
-                      { key: "density", label: "Interlock density", value: variation.density },
-                    ] as Array<{ key: "bass" | "high" | "density"; label: string; value: number }>
-                  ).map((sl) => (
-                    <label key={sl.key} style={{ display: "flex", flexDirection: "column", gap: 2, fontSize: 12, fontWeight: 700, color: theme.text.primary }}>
-                      <span style={{ display: "flex", justifyContent: "space-between" }}>
-                        <span>{sl.label}</span>
-                        <span>{sl.value}%{sl.key === "density" ? (sl.value === 50 ? " (as written)" : sl.value < 50 ? " (sparser)" : " (denser)") : ""}</span>
-                      </span>
-                      <PercentSlider
-                        min={0}
-                        max={100}
-                        step={5}
-                        value={sl.value}
-                        aria-label={sl.label}
-                        onChange={(val) => {
-                          setVariation((v) => ({ ...v, [sl.key]: val }));
-                        }}
-                        accentColor="#0891B2"
-                        height={96}
-                      />
-                    </label>
-                  ))}
-                </div>
-                <div data-high-players="true" style={{ display: "flex", flexWrap: "wrap", alignItems: "center", gap: 8, minHeight: 44 }}>
-                  <span style={{ fontSize: 12, fontWeight: 700, color: theme.text.primary }}>High line players</span>
-                  {(() => {
-                    const order: HighLineSetting[] = ["auto", 1, 2, 3, 4];
-                    const cur: HighLineSetting = variation.highPlayers ?? "auto";
-                    const idx = Math.max(0, order.indexOf(cur));
-                    const set = (next: HighLineSetting) => setVariation((v) => ({ ...v, highPlayers: next }));
-                    const list = audibleMbiras();
-                    const plan = planRoles(list, cur, variation.bass > 0 || variation.style === "bass", variation.highLines);
-                    const shown = cur === "auto" ? "Auto" : String(cur);
-                    const eff = plan.capped ? shown + " (" + plan.high + " playing)" : shown;
-                    const btn = { width: 44, height: 44, borderRadius: 8, border: "1px solid " + theme.border.strong, background: theme.bg.elevated, color: theme.text.primary, fontSize: 20, fontWeight: 800, cursor: "pointer" } as const;
-                    return (
-                      <>
-                        <button type="button" aria-label="Fewer high line players" disabled={idx === 0} onClick={() => set(order[Math.max(0, idx - 1)])} style={{ ...btn, opacity: idx === 0 ? 0.45 : 1 }}>−</button>
-                        <span aria-live="polite" aria-label={"High line players: " + eff} style={{ minWidth: 92, textAlign: "center", fontSize: 13, fontWeight: 800, fontVariantNumeric: "tabular-nums", color: theme.text.primary }}>{eff}</span>
-                        <button type="button" aria-label="More high line players" disabled={idx === order.length - 1} onClick={() => set(order[Math.min(order.length - 1, idx + 1)])} style={{ ...btn, opacity: idx === order.length - 1 ? 0.45 : 1 }}>+</button>
-                      </>
-                    );
-                  })()}
-                </div>
-                <div style={{ display: "flex", flexWrap: "wrap", alignItems: "center", gap: 10 }}>
-                  <Toggle
-                    label="Cycle evolution (vary each pass)"
-                    value={variation.evolve}
-                    onChange={(val: boolean) => {
-                      setVariationCycleNow(0);
-                      setVariation((v) => ({ ...v, evolve: val }));
-                    }}
-                  />
-                  <label style={{ display: "inline-flex", alignItems: "center", gap: 6, fontSize: 12, fontWeight: 700, color: theme.text.primary }}>
-                    Change every
-                    <select
-                      value={String(variation.every)}
-                      aria-label="Cycles per variation"
-                      onChange={(e: { target: { value: string } }) => {
-                        const n = Number(e.target.value);
-                        setVariationCycleNow(0);
-                        setVariation((v) => ({ ...v, every: n === 1 ? 1 : n === 4 ? 4 : 2 }));
-                      }}
-                      style={{ padding: "4px 6px", borderRadius: 6, border: `1px solid ${theme.border.strong}`, background: theme.bg.elevated, color: theme.text.primary }}
-                    >
-                      <option value="1">1 cycle</option>
-                      <option value="2">2 cycles</option>
-                      <option value="4">4 cycles</option>
-                    </select>
-                  </label>
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setVariationCycleNow(0);
-                      setVariation(VARIATION_DEFAULT);
-                    }}
-                    style={{
-                      padding: "5px 10px",
-                      borderRadius: 8,
-                      border: `1px solid ${theme.border.strong}`,
-                      background: theme.bg.elevated,
-                      color: theme.text.primary,
-                      fontSize: 12,
-                      fontWeight: 700,
-                      cursor: "pointer",
-                    }}
-                  >
-                    Back to Core
-                  </button>
-                </div>
-              </div>
-            </DisclosureTriangle>
-              <button
-                type="button"
-                onClick={toggleHighLines}
-                aria-pressed={variation.highLines}
-                aria-label={variation.highLines ? "High Lines on. Tap to turn High Lines off" : "Activate High Lines"}
-                style={{
-                  flex: "0 0 160px",
-                  width: 160,
-                  minHeight: 44,
-                  minWidth: 160,
-                  maxWidth: 160,
-                  padding: "10px 16px",
-                  boxSizing: "border-box",
-                  borderRadius: 10,
-                  border: variation.highLines ? "2px solid #F59E0B" : `1px solid ${theme.border.strong}`,
-                  background: variation.highLines ? "#B45309" : theme.bg.elevated,
-                  color: variation.highLines ? "#FFFFFF" : theme.text.primary,
-                  fontSize: 15,
-                  fontWeight: 800,
-                  letterSpacing: "0.01em",
-                  cursor: "pointer",
-                  boxShadow: variation.highLines ? "0 2px 8px rgba(180, 83, 9, 0.35)" : "none",
-                }}
-              >
-                High Lines
-              </button>
-          </div>
-          {/* Tuning Mix: per-tuning counts on M1–M10, with pairing presets tucked underneath */}
-          <DisclosureTriangle
-            testId="cross-tuning"
-            title="Tuning Mix"
-            badge={tuningMixDisclosureBadge(
-              tuningMixTotal(readTuningMixSlots()),
-              tuningMixTuningCount(readTuningMixSlots()),
-              songsHarmonicallyMatch(
-                songId,
-                tuning,
-                rootPitch,
-                linkSong2 ? songId : song2Id,
-                tuning2,
-                rootPitch2
-              )
-            )}
-            hint="how many of each tuning"
-          >
-          <div
-            style={{
-              display: "flex",
-              flexDirection: "column",
-              gap: 8,
-            }}
-          >
-            <div
-              style={{
-                display: "flex",
-                flexWrap: "wrap",
-                alignItems: "center",
-                justifyContent: "space-between",
-                gap: 6,
-              }}
-            >
-              <span style={{ fontSize: 12, fontWeight: 800, color: theme.text.primary }}>
-                Tuning Mix · {tuningMixTotal(readTuningMixSlots())} / 10 mbiras
-              </span>
-              <span
-                style={{
-                  fontSize: 10,
-                  fontWeight: 700,
-                  padding: "2px 7px",
-                  borderRadius: 999,
-                  background: songsHarmonicallyMatch(
-                    songId,
-                    tuning,
-                    rootPitch,
-                    linkSong2 ? songId : song2Id,
-                    tuning2,
-                    rootPitch2
-                  )
-                    ? "rgba(34,197,94,0.16)"
-                    : "rgba(245,158,11,0.16)",
-                  color: songsHarmonicallyMatch(
-                    songId,
-                    tuning,
-                    rootPitch,
-                    linkSong2 ? songId : song2Id,
-                    tuning2,
-                    rootPitch2
-                  )
-                    ? "#16A34A"
-                    : "#D97706",
-                  border: "1px solid currentColor",
-                }}
-              >
-                {songsHarmonicallyMatch(
-                  songId,
-                  tuning,
-                  rootPitch,
-                  linkSong2 ? songId : song2Id,
-                  tuning2,
-                  rootPitch2
-                )
-                  ? "✓ 12-chord harmonic lock · Shared 7-note scale"
-                  : "Auto-aligned pitches"}
-              </span>
-            </div>
-
-            <div data-tuning-mix="true" style={{ display: "flex", flexDirection: "column", gap: 4 }}>
-              {TUNING_MIX_IDS.map((id) => {
-                const mixSlots = readTuningMixSlots();
-                const count = tuningMixCounts(mixSlots)[id] ?? 0;
-                const def = TUNINGS.find((item) => item.id === id);
-                const label = id === "magaya" ? "Magaya Standard Nyamaropa (Bb)" : (def?.label.split(" (")[0] ?? id);
-                const aligned = def ? alignedRootFor(def, tuning, rootPitch) : null;
-                const plusDisabled = !aligned || !canAddTuning(mixSlots);
-                const minusDisabled = !canRemoveTuning(mixSlots, id);
-                return (
-                  <div
-                    key={id}
-                    data-tuning-mix-row={id}
-                    data-tuning-count={count}
-                    style={{
-                      display: "grid",
-                      gridTemplateColumns: "minmax(0, 1fr) auto",
-                      alignItems: "center",
-                      gap: 8,
-                      padding: "4px 6px",
-                      borderRadius: 8,
-                      border: `1px solid ${count > 0 ? "#F59E0B" : theme.border.subtle}`,
-                      background: count > 0 ? "rgba(245, 158, 11, 0.12)" : theme.bg.elevated,
-                      opacity: count > 0 ? 1 : 0.62,
-                    }}
-                  >
-                    <span style={{ fontSize: 12, fontWeight: 700, color: theme.text.primary, minWidth: 0 }}>
-                      {label}
-                      {aligned ? <span style={{ marginLeft: 6, fontWeight: 600, color: theme.text.secondary }}>{aligned}</span> : null}
-                    </span>
-                    <span style={{ display: "inline-flex", alignItems: "center", gap: 4 }}>
-                      <button
-                        type="button"
-                        aria-label={`Remove one ${label} mbira`}
-                        disabled={minusDisabled}
-                        onClick={() => changeTuningMixCount(id, -1)}
-                        style={{
-                          width: 28,
-                          height: 28,
-                          borderRadius: 6,
-                          border: `1px solid ${theme.border.strong}`,
-                          background: theme.bg.subtle,
-                          color: theme.text.primary,
-                          fontWeight: 800,
-                          cursor: minusDisabled ? "default" : "pointer",
-                          opacity: minusDisabled ? 0.45 : 1,
-                        }}
-                      >
-                        −
-                      </button>
-                      <span data-tuning-mix-count={id} style={{ minWidth: 16, textAlign: "center", fontSize: 13, fontWeight: 800 }}>
-                        {count}
-                      </span>
-                      <button
-                        type="button"
-                        aria-label={`Add one ${label} mbira`}
-                        disabled={plusDisabled}
-                        onClick={() => changeTuningMixCount(id, 1)}
-                        style={{
-                          width: 28,
-                          height: 28,
-                          borderRadius: 6,
-                          border: `1px solid ${theme.border.strong}`,
-                          background: theme.bg.subtle,
-                          color: theme.text.primary,
-                          fontWeight: 800,
-                          cursor: plusDisabled ? "default" : "pointer",
-                          opacity: plusDisabled ? 0.45 : 1,
-                        }}
-                      >
-                        +
-                      </button>
-                    </span>
-                  </div>
-                );
-              })}
-            </div>
-
-            {/* Live M1–M10 Ensemble Strip: clearly displays each mbira's own tuning, root, AND song */}
-            <div style={{ display: "flex", flexWrap: "wrap", gap: 6 }}>
-              {(
-                [
-                  {
-                    slot: "M1",
-                    color: "#F59E0B",
-                    role: "Lead",
-                    t: tuning,
-                    r: rootPitch,
-                    sid: songId,
-                    reg: 0,
-                  },
-                  ...(kutsinhiraVol > 0
-                    ? [
-                        {
-                          slot: "M2",
-                          color: "#A855F7",
-                          role: "Kutsinhira",
-                          t: tuning2,
-                          r: rootPitch2,
-                          sid: linkSong2 ? songId : song2Id,
-                          reg: 0,
-                        },
-                      ]
-                    : []),
-                  ...(m3Added
-                    ? [
-                        {
-                          slot: "M3",
-                          color: "#0EA5E9",
-                          role: part3 === "duriro" ? "Duriro" : part3,
-                          t: tuning3,
-                          r: rootPitch3,
-                          sid: linkSong3 ? songId : song3Id,
-                          reg: reg3,
-                        },
-                      ]
-                    : []),
-                  ...(m4Added
-                    ? [
-                        {
-                          slot: "M4",
-                          color: "#F43F5E",
-                          role: part4 === "dongonda" ? "Bass" : part4,
-                          t: tuning4,
-                          r: rootPitch4,
-                          sid: linkSong4 ? songId : song4Id,
-                          reg: reg4,
-                        },
-                      ]
-                    : []),
-                  ...EXTRA_SLOTS
-                    .filter((n) => extras[n].added)
-                    .map((n) => ({
-                      slot: `M${n}`,
-                      color: SLOT_COLORS[n],
-                      role: PART_SHORT[extras[n].part],
-                      t: TUNINGS.find((x) => x.id === extras[n].tuningId) ?? TUNINGS[0],
-                      r: extras[n].root,
-                      sid: extras[n].linked ? songId : extras[n].song,
-                      reg: extras[n].reg,
-                    })),
-                ] as Array<{
-                  slot: string;
-                  color: string;
-                  role: string;
-                  t: TuningDef;
-                  r: string;
-                  sid: SongId;
-                  reg: number;
-                }>
-              ).map((ch) => {
-                const sMeta = SONG_LIST.find((x) => x.id === ch.sid);
-                const regTag = ch.reg === -1 ? " −1oct" : ch.reg === 1 ? " +1oct" : "";
-                return (
-                  <div
-                    key={ch.slot}
-                    style={{
-                      fontSize: 11,
-                      padding: "3px 8px",
-                      borderRadius: 6,
-                      background: theme.bg.elevated,
-                      border: `1px solid ${ch.color}`,
-                      color: theme.text.primary,
-                      fontWeight: 600,
-                    }}
-                  >
-                    <span style={{ color: ch.color, fontWeight: 800 }}>{ch.slot}</span>{" "}
-                    ({ch.role}): {ch.r} {ch.t.label.split(" (")[0]}
-                    {regTag} ·{" "}
-                    <strong>
-                      {sMeta?.label ?? ch.sid} ({sMeta?.prog ?? ""})
-                    </strong>
-                  </div>
-                );
-              })}
-            </div>
-
-            <details data-quick-pairing-presets="true" style={{ border: `1px solid ${theme.border.subtle}`, borderRadius: 8, padding: "4px 8px" }}>
-              <summary style={{ cursor: "pointer", fontSize: 12, fontWeight: 800, color: theme.text.primary }}>
-                Quick pairing presets
-              </summary>
-            {/* Grouped Cross-Tuning Song Pairing Presets */}
-            {(
-              [
-                {
-                  group: "Garikayi Tirikoti Cross-Tuning Pairings",
-                  presets: [
-                    {
-                      label: "★ Nhemamusasa (Nyamaropa) + Karigamombe (Mahororo)",
-                      note: "P4 on Nyamaropa = P1 on Mahororo (exact 12-chord lock)",
-                      m2: "mahororo",
-                      s1: "nhemamusasa" as SongId,
-                      s2: "karigamombe" as SongId,
-                      hide34: true,
-                    },
-                    {
-                      label: "★ Nhemamusasa (Nyamaropa) + Mahororo (High Mahororo)",
-                      note: "Tirikoti documented lesson pairing A (P4 + P1)",
-                      m2: "mahororo",
-                      s1: "nhemamusasa" as SongId,
-                      s2: "mahororo" as SongId,
-                      hide34: true,
-                    },
-                    {
-                      label: "★ Nhemamusasa (Nyamaropa) + Marenje / Nemakonde (Mavembe)",
-                      note: "Tirikoti documented lesson pairing B (P4 + P6)",
-                      m2: "gandanga",
-                      s1: "nhemamusasa" as SongId,
-                      s2: "marenje" as SongId,
-                      hide34: true,
-                    },
-                    {
-                      label: "★ Nhemamusasa Exact + Bukatiende Exact (Mavembe)",
-                      note: "Dual exact 48-pulse transcription interlock (P4 + P6)",
-                      m2: "gandanga",
-                      s1: "nhemamusasa" as SongId,
-                      s2: "bukatiende" as SongId,
-                      hide34: true,
-                    },
-                    {
-                      label: "Tirikoti Trio: Nhemamusasa + Marenje (Mavembe) + Nyabango Bass",
-                      note: "3-mbira Tirikoti Big Deze lineup (P4 + P6 + P5)",
-                      m2: "gandanga",
-                      m3: "nyabango",
-                      s1: "nhemamusasa" as SongId,
-                      s2: "marenje" as SongId,
-                      s3: "nyamamusango" as SongId,
-                      p3: "dongonda" as OrchestraPart,
-                      reg3: -1,
-                      hide4: true,
-                    },
-                    {
-                      label: "Tirikoti 4-Mbira Orchestra: Mahororo + Mavembe + Nyabango",
-                      note: "4-mbira Seven Mbira Orchestra core (P4 + P1 + P6 + P5)",
-                      m2: "mahororo",
-                      m3: "gandanga",
-                      m4: "nyabango",
-                      s1: "nhemamusasa" as SongId,
-                      s2: "mahororo" as SongId,
-                      s3: "marenje" as SongId,
-                      s4: "nyamamusango" as SongId,
-                      p3: "duriro" as OrchestraPart,
-                      p4: "dongonda" as OrchestraPart,
-                      reg3: 0,
-                      reg4: -1,
-                    },
-                  ],
-                },
-                {
-                  group: "Bangiza & Traditional Cross-Tuning Pairings",
-                  presets: [
-                    {
-                      label: "Bangiza (Nyamaropa) + Mbavarira (Mavembe)",
-                      note: "Progression-matched: P7 on Nyamaropa = P2 on Mavembe",
-                      m2: "gandanga",
-                      s1: "bangiza" as SongId,
-                      s2: "mbavarira" as SongId,
-                      hide34: true,
-                    },
-                    {
-                      label: "Bangiza (Nyamaropa) + Nhemamusasa (Dambatsoko)",
-                      note: "Progression-matched: P7 on Nyamaropa = P4 on Mujuru Dambatsoko",
-                      m2: "dambatsoko",
-                      s1: "bangiza" as SongId,
-                      s2: "nhemamusasa" as SongId,
-                      hide34: true,
-                    },
-                    {
-                      label: "Nyamaropa + Karigamombe + Mahororo (Matiure 2013 Trio)",
-                      note: "Documented 3-mbira Progression-1 combination",
-                      m2: "same",
-                      m3: "dongonda",
-                      s1: "nyamaropa" as SongId,
-                      s2: "karigamombe" as SongId,
-                      s3: "mahororo" as SongId,
-                      p3: "duriro" as OrchestraPart,
-                      reg3: 0,
-                      hide4: true,
-                    },
-                    {
-                      label: "Katsanzaira + Mazingizi (Octave Pair)",
-                      note: "mbira.org documented Dorian octave pair",
-                      m1: "katsanzaira",
-                      m2: "mazingizi",
-                      s1: "nyamaropa" as SongId,
-                      s2: "nyamaropa" as SongId,
-                      hide34: true,
-                    },
-                  ],
-                },
-                {
-                  group: "Mbira dzeNharira / Mawungira eNharira (4-Mbira Orchestra) & Twin",
-                  presets: [
-                    {
-                      label: "Mbira dzeNharira 4-Mbira (Nheketo · Duriro · Dongonda · Nhovapasi)",
-                      note: "Gahamadze 4-register orchestra (same tonal order across registers)",
-                      m2: "same",
-                      m3: "dongonda",
-                      m4: "same",
-                      s1: "nyamaropa" as SongId,
-                      s2: "karigamombe" as SongId,
-                      s3: "mahororo" as SongId,
-                      s4: "nyamaropa" as SongId,
-                      p3: "duriro" as OrchestraPart,
-                      p4: "dongonda" as OrchestraPart,
-                      reg3: 0,
-                      reg4: -1,
-                    },
-                    {
-                      label: "Kakomo Keruninga Style (Nharira / Mawungira 4-Mbira Cross-Tune)",
-                      note: "Reconstructed from documented 4-mbira Nharira/Mawungira lineup (Nheketo · Duriro · Dongonda · Nhovapasi bass)",
-                      m2: "mahororo",
-                      m3: "nemakonde",
-                      m4: "nyabango",
-                      s1: "nhemamusasa" as SongId,
-                      s2: "karigamombe" as SongId,
-                      s3: "marenje" as SongId,
-                      s4: "nyamamusango" as SongId,
-                      p3: "duriro" as OrchestraPart,
-                      p4: "dongonda" as OrchestraPart,
-                      reg3: 0,
-                      reg4: -1,
-                    },
-                    {
-                      label: "Twin Nyamaropa (Same Song · Kushaura + Kutsinhira)",
-                      note: "Traditional 2-mbira ceremony pairing",
-                      m2: "same",
-                      hide34: true,
-                    },
-                  ],
-                },
-              ] as Array<{
-                group: string;
-                presets: Array<{
-                  label: string;
-                  note: string;
-                  m1?: string;
-                  m2: string;
-                  m3?: string;
-                  m4?: string;
-                  s1?: SongId;
-                  s2?: SongId;
-                  s3?: SongId;
-                  s4?: SongId;
-                  p3?: OrchestraPart;
-                  p4?: OrchestraPart;
-                  reg3?: number;
-                  reg4?: number;
-                  hide34?: boolean;
-                  hide4?: boolean;
-                }>;
-              }>
-            ).map((grp) => (
-              <div key={grp.group} style={{ display: "flex", flexWrap: "wrap", alignItems: "center", gap: 5 }}>
-                <span style={{ fontSize: 10, fontWeight: 700, color: theme.text.secondary, marginRight: 2 }}>
-                  {grp.group}:
-                </span>
-                {grp.presets.map((preset) => {
-                  const baseT =
-                    preset.m1 !== undefined
-                      ? TUNINGS.find((t) => t.id === preset.m1) ?? tuning
-                      : tuning;
-                  const baseR = preset.m1 !== undefined ? baseT.defaultRoot : rootPitch;
-                  const resolve = (id: string | undefined): { t: string; r: string } | null => {
-                    if (!id) return null;
-                    const tid = id === "same" ? baseT.id : id;
-                    const t = TUNINGS.find((x) => x.id === tid) ?? baseT;
-                    return { t: t.id, r: alignedRootFor(t, baseT, baseR) ?? baseR };
-                  };
-                  const p2 = resolve(preset.m2)!;
-                  const p3 = resolve(preset.m3);
-                  const p4 = resolve(preset.m4);
-                  const active =
-                    tuningId === baseT.id &&
-                    rootPitch === baseR &&
-                    tuning2Id === p2.t &&
-                    rootPitch2 === p2.r &&
-                    (preset.s1 === undefined || songId === preset.s1) &&
-                    (preset.s2 === undefined || (linkSong2 ? songId : song2Id) === preset.s2) &&
-                    (!p3 ? !preset.hide34 || !m3Added : m3Added && tuning3Id === p3.t && rootPitch3 === p3.r) &&
-                    (!p4 ? (!preset.hide34 && !preset.hide4) || !m4Added : m4Added && tuning4Id === p4.t && rootPitch4 === p4.r);
-                  return (
-                    <button
-                      key={preset.label}
-                      type="button"
-                      title={preset.note}
-                      data-cross-tuning-preset={preset.label}
-                      onClick={() => {
-                        if (!demoPlayingRef.current) stopSongAudio();
-                        setTuningId(baseT.id);
-                        setRootPitch(baseR);
-                        setTuning2Id(p2.t);
-                        setRootPitch2(p2.r);
-                        const nextS1 = preset.s1 ?? songId;
-                        if (preset.s1 !== undefined) setSongId(preset.s1);
-                        if (preset.s2 !== undefined) {
-                          setSong2Id(preset.s2);
-                          setLinkSong2(preset.s2 === nextS1 && p2.t === baseT.id);
-                        } else {
-                          setSong2Id(nextS1);
-                          setLinkSong2(true);
-                        }
-                        let nextOrch = { ...orchRef.current };
-                        if (p3) {
-                          const s3Val = preset.s3 ?? nextS1;
-                          const p3Part = preset.p3 ?? "duriro";
-                          const r3Reg = preset.reg3 ?? 0;
-                          setM3Added(true);
-                          setTuning3Id(p3.t);
-                          setRootPitch3(p3.r);
-                          setSong3Id(s3Val);
-                          setLinkSong3(false);
-                          setPart3(p3Part);
-                          setReg3(r3Reg);
-                          nextOrch = {
-                            ...nextOrch,
-                            m3Added: true,
-                            t3: TUNINGS.find((x) => x.id === p3.t) ?? nextOrch.t3,
-                            r3: p3.r,
-                            s3: s3Val,
-                            link3: false,
-                            p3: p3Part,
-                            reg3: r3Reg,
-                          };
-                        } else if (preset.hide34) {
-                          setM3Added(false);
-                          nextOrch = { ...nextOrch, m3Added: false };
-                        }
-                        if (p4) {
-                          const s4Val = preset.s4 ?? nextS1;
-                          const p4Part = preset.p4 ?? "dongonda";
-                          const r4Reg = preset.reg4 ?? -1;
-                          setM4Added(true);
-                          setTuning4Id(p4.t);
-                          setRootPitch4(p4.r);
-                          setSong4Id(s4Val);
-                          setLinkSong4(false);
-                          setPart4(p4Part);
-                          setReg4(r4Reg);
-                          nextOrch = {
-                            ...nextOrch,
-                            m4Added: true,
-                            t4: TUNINGS.find((x) => x.id === p4.t) ?? nextOrch.t4,
-                            r4: p4.r,
-                            s4: s4Val,
-                            link4: false,
-                            p4: p4Part,
-                            reg4: r4Reg,
-                          };
-                        } else if (preset.hide34 || preset.hide4) {
-                          setM4Added(false);
-                          nextOrch = { ...nextOrch, m4Added: false };
-                        }
-                        orchRef.current = nextOrch;
-                      }}
-                      style={{
-                        padding: "3px 8px",
-                        borderRadius: 6,
-                        border: active ? "1px solid #A855F7" : `1px solid ${theme.border.strong}`,
-                        background: active ? "#7C3AED" : theme.bg.elevated,
-                        color: active ? "#FFFFFF" : theme.text.primary,
-                        fontSize: 11,
-                        fontWeight: 600,
-                        cursor: "pointer",
-                      }}
-                    >
-                      {preset.label}
-                    </button>
-                  );
-                })}
-              </div>
-            ))}
-
-            <span style={{ fontSize: 10, color: theme.text.secondary }}>
-              When cross-tuned, M2–M6 automatically switch to their real native companion song on that
-              tuning (e.g. Nhemamusasa on Nyamaropa + Karigamombe/Mahororo on Mahororo, or + Marenje on
-              Mavembe; Bangiza on Nyamaropa + Mbavarira on Mavembe) so every mbira plays its own song
-              in true 12-chord harmonic lock.
-            </span>
-            </details>
-          </div>
-          </DisclosureTriangle>
-        </div>
-
-        <div
-          style={{
-            display: "flex",
-            flexWrap: "wrap",
-            alignItems: "center",
-            justifyContent: "space-between",
-            gap: 8,
-            marginBottom: 10,
-            padding: "8px 12px",
-            borderRadius: 10,
-            background: theme.bg.elevated,
-            border: `1px solid ${theme.border.subtle}`,
-          }}
-        >
-          <div style={{ display: "flex", flexWrap: "wrap", alignItems: "center", gap: 6 }}>
-            {SONG_LIST.map((s) => (
-              <button
-                key={s.id}
-                type="button"
-                data-song-id={s.id}
-                aria-pressed={songId === s.id}
-                onClick={() => handleSongChange(s.id)}
-                style={{
-                  padding: "5px 9px",
-                  borderRadius: 8,
-                  border:
-                    songId === s.id
-                      ? "1px solid #F59E0B"
-                      : `1px solid ${theme.border.strong}`,
-                  background: songId === s.id ? "#B45309" : theme.bg.subtle,
-                  color: songId === s.id ? "#FFFFFF" : theme.text.primary,
-                  fontSize: 12,
-                  fontWeight: 700,
-                  cursor: "pointer",
-                }}
-              >
-                {s.label} ({s.prog})
-              </button>
-            ))}
-            <button
-              type="button"
-              onClick={() => {
-                setPartMode((m) => (m === "kushaura" ? "kutsinhira" : "kushaura"));
-                setLessonStepIdx(0);
-              }}
-              style={{
-                padding: "5px 9px",
-                borderRadius: 8,
-                border: "1px solid #8B5CF6",
-                background: partMode === "kutsinhira" ? "#7C3AED" : theme.bg.subtle,
-                color: partMode === "kutsinhira" ? "#FFFFFF" : theme.text.primary,
-                fontSize: 12,
-                fontWeight: 600,
-                cursor: "pointer",
-              }}
-            >
-              {partMode === "kushaura" ? "Part: Kushaura" : "Part: Kutsinhira"}
-            </button>
-            {(
-              [
-                { id: "off", label: "Free Play" },
-                { id: "chords", label: "1. Chords" },
-                { id: "left", label: "2. Left Hand" },
-                { id: "right", label: "3. Right Hand" },
-                { id: "both", label: "4. Both Hands" },
-              ] as Array<{ id: LessonStage; label: string }>
-            ).map((btn) => (
-              <button
-                key={btn.id}
-                type="button"
-                onClick={() => handleStageChange(btn.id)}
-                style={{
-                  padding: "5px 10px",
-                  borderRadius: 8,
-                  border:
-                    lessonStage === btn.id
-                      ? "1px solid #06B6D4"
-                      : `1px solid ${theme.border.strong}`,
-                  background:
-                    lessonStage === btn.id ? "#0891B2" : theme.bg.subtle,
-                  color: lessonStage === btn.id ? "#FFFFFF" : theme.text.primary,
-                  fontSize: 12,
-                  fontWeight: 600,
-                  cursor: "pointer",
-                }}
-              >
-                {btn.label}
-              </button>
-            ))}
-            <button
-              type="button"
-              onClick={cycleLoudness}
-              style={{
-                padding: "5px 10px",
-                borderRadius: 8,
-                border: "1px solid #F59E0B",
-                background:
-                  loudness === "max"
-                    ? "#D97706"
-                    : loudness === "loud"
-                      ? "#B45309"
-                      : theme.bg.subtle,
-                color: loudness === "normal" ? theme.text.primary : "#FFFFFF",
-                fontSize: 12,
-                fontWeight: 700,
-                cursor: "pointer",
-              }}
-            >
-              {loudness === "max"
-                ? "Vol: MAX Boost"
-                : loudness === "loud"
-                  ? "Vol: Loud"
-                  : "Vol: Normal"}
-            </button>
-            <button
-              type="button"
-              data-testid="hosho-toggle"
-              onClick={() => setHoshoOn((h) => !h)}
-              style={{
-                padding: "5px 10px",
-                borderRadius: 8,
-                border: "1px solid #10B981",
-                background: hoshoOn ? "#059669" : theme.bg.subtle,
-                color: hoshoOn ? "#FFFFFF" : theme.text.primary,
-                fontSize: 12,
-                fontWeight: 600,
-                cursor: "pointer",
-              }}
-            >
-              {hoshoOn ? "Hosho 6/8 On" : "Hosho 6/8"}
-            </button>
-            <DisclosureTriangle
-              testId="hosho-patterns-songbar"
-              title="Hosho patterns"
-              badge={hoshoPatternDisclosureBadge(hoshoPatternById(hoshoPattern).label, hoshoPattern)}
-              activeDot={hoshoPattern !== DEFAULT_HOSHO_PATTERN}
-              style={{ flex: "1 1 180px", minWidth: 160 }}
-            >
-              <HoshoPatternSelector
-                value={hoshoPattern}
-                onChange={selectHoshoPattern}
-                compact
-              />
-            </DisclosureTriangle>
-            <button
-              type="button"
-              role="switch"
-              aria-checked={hoshoBuzzOn}
-              aria-label={hoshoBuzzOn ? "Turn shaker buzzer off" : "Turn shaker buzzer on"}
-              onClick={toggleHoshoBuzz}
-              style={{
-                padding: "5px 10px",
-                borderRadius: 8,
-                border: "1px solid #F59E0B",
-                background: hoshoBuzzOn ? "#B45309" : theme.bg.subtle,
-                color: hoshoBuzzOn ? "#FFFFFF" : theme.text.primary,
-                fontSize: 12,
-                fontWeight: 600,
-                cursor: "pointer",
-              }}
-            >
-              {hoshoBuzzOn ? "Shaker Buzz: On" : "Shaker Buzz: Off"}
-            </button>
-            <div
-              style={{
-                display: "inline-flex",
-                alignItems: "center",
-                gap: 6,
-                padding: "4px 8px",
-                borderRadius: 8,
-                background: theme.bg.subtle,
-                border: `1px solid ${theme.border.strong}`,
-                fontSize: 12,
-                fontWeight: 700,
-                color: theme.text.primary,
-              }}
-            >
-              <button
-                type="button"
-                onClick={() => setDemoBpm((b) => Math.max(40, b - 10))}
-                style={{
-                  padding: "2px 8px",
-                  borderRadius: 6,
-                  border: `1px solid ${theme.border.strong}`,
-                  background: theme.bg.elevated,
-                  color: theme.text.primary,
-                  fontSize: 12,
-                  fontWeight: 700,
-                  cursor: "pointer",
-                }}
-              >
-                − Slower
-              </button>
-              <span style={{ minWidth: 54, textAlign: "center" }}>{demoBpm} BPM</span>
-              <input
-                type="range"
-                min={40}
-                max={200}
-                step={5}
-                value={demoBpm}
-                onChange={(e) => setDemoBpm(Number(e.target.value))}
-                style={{ width: 72 }}
-              />
-              <button
-                type="button"
-                onClick={() => setDemoBpm((b) => Math.min(200, b + 10))}
-                style={{
-                  padding: "2px 8px",
-                  borderRadius: 6,
-                  border: `1px solid ${theme.border.strong}`,
-                  background: theme.bg.elevated,
-                  color: theme.text.primary,
-                  fontSize: 12,
-                  fontWeight: 700,
-                  cursor: "pointer",
-                }}
-              >
-                + Faster
-              </button>
-            </div>
-          </div>
-          {SONG_STUDY_NOTES[songId] && (
-            <DisclosureTriangle
-              testId="study-notes"
-              title="Credits & Study Notes"
-              hint={SONG_LIST.find((x) => x.id === songId)?.label ?? songId}
-              style={{ flex: "1 1 100%" }}
-            >
-          {SONG_STUDY_NOTES[songId] && (
-            <div
-              style={{
-                fontSize: 11,
-                color: theme.text.secondary,
-                margin: "0 0 8px 2px",
-                lineHeight: 1.4,
-              }}
-            >
-              Study reference (personal): {SONG_LIST.find((x) => x.id === songId)?.label ?? songId} ·{" "}
-              {SONG_LIST.find((x) => x.id === songId)?.prog ?? ""} · lesson tuning{" "}
-              {SONG_STUDY_NOTES[songId]?.tuning} · masters: {SONG_STUDY_NOTES[songId]?.masters}
-              {SONG_STUDY_NOTES[songId]?.note ? " · " + SONG_STUDY_NOTES[songId]?.note : ""}
-            </div>
-          )}
-          <SongStudySourceLinks songId={songId} />
-            </DisclosureTriangle>
-          )}
           <div style={{ display: "inline-flex", alignItems: "center", gap: 6 }}>
             <button
               type="button"
@@ -10288,7 +8887,6 @@ export default function App({ sharedPayload }: { sharedPayload?: string | null }
               Play Sideways (Full Screen)
             </button>
           </div>
-        </div>
         {currentStep && (
           <div
             style={{
@@ -10500,6 +9098,2913 @@ export default function App({ sharedPayload }: { sharedPayload?: string | null }
           )}
         </div>
         )}
+        {appMode === "teacher" && (
+          <DisclosureTriangle
+            testId="mixing-station"
+            title="Mixing Station & Variations"
+            badge={mixingStationDisclosureBadge(
+              goneWithThemBandLabel(williamFlow),
+              williamCircle,
+              formatMixBpm(demoBpm),
+              variation.highLines,
+              holdGroove
+            )}
+            hint="Auto Mixer"
+          >
+          {/* 2-Mbira Interlocking Mixing Station: Mbira 1 (Kushaura) + Mbira 2 (Kutsinhira) + 6/8 Hosho */}
+            <div
+              style={{
+                display: "grid",
+                gridTemplateColumns: "repeat(auto-fit, minmax(175px, 1fr))",
+                gap: 8,
+                marginBottom: 10,
+                padding: "9px 12px",
+                borderRadius: 10,
+                background: theme.bg.elevated,
+                border: `1px solid ${theme.border.subtle}`,
+              }}
+            >
+              <div
+                style={{
+                  gridColumn: "1 / -1",
+                  display: "flex",
+                  flexWrap: "wrap",
+                  alignItems: "center",
+                  justifyContent: "space-between",
+                  gap: 6,
+                }}
+              >
+                <span style={{ fontSize: 12, fontWeight: 800, color: theme.text.primary }}>
+                  Mixing Station · {addedCount} Mbiras + Hosho
+                </span>
+                {nextAddSlot !== null ? (
+                  <button
+                    type="button"
+                    onClick={handleAddMbira}
+                    style={{
+                      fontSize: 12,
+                      fontWeight: 800,
+                      padding: "5px 12px",
+                      borderRadius: 8,
+                      cursor: "pointer",
+                      border: `1px solid ${SLOT_COLORS[nextAddSlot]}`,
+                      background: SLOT_COLORS_DARK[nextAddSlot],
+                      color: "#FFFFFF",
+                    }}
+                  >
+                    + Add Mbira ({nextAddSlot === 3 ? "M3 · Duriro Mid" : nextAddSlot === 4 ? "M4 · Dongonda Bass" : `M${nextAddSlot} · ${PART_SHORT[EXTRA_DEFAULTS[nextAddSlot as ExtraSlot].part]}`})
+                  </button>
+                ) : (
+                  <span style={{ fontSize: 11, fontWeight: 700, color: theme.text.secondary }}>
+                    Full 13-mbira orchestra: M1–M13
+                  </span>
+                )}
+              </div>
+              <div
+                data-testid="william-auto-mixer"
+                style={{
+                  gridColumn: "1 / -1",
+                  display: "flex",
+                  flexDirection: "column",
+                  gap: 10,
+                  padding: "10px 12px",
+                  borderRadius: 12,
+                  background: theme.bg.subtle,
+                  border: `1px solid ${williamFlow > 0 ? "#F59E0B" : theme.border.subtle}`,
+                }}
+              >
+                <div style={{ display: "flex", flexWrap: "wrap", alignItems: "center", justifyContent: "space-between", gap: 8 }}>
+                  <span style={{ fontSize: 12, fontWeight: 800, color: theme.text.primary }}>Auto Mixer · one harmonious move at a time</span>
+                  <div data-testid="bira-flow" style={{ display: "flex", flexDirection: "column", alignItems: "flex-end", gap: 6 }}>
+                    <div style={{ display: "inline-flex", flexWrap: "wrap", alignItems: "center", justifyContent: "flex-end", gap: 6 }}>
+                      <button
+                        type="button"
+                        data-testid="begin-bira"
+                        aria-pressed={activeBiraFlow === "begin"}
+                        aria-label="Begin Bira. Opens on M1 near 81 percent of the saved tempo, then M2, hosho, and the saved ensemble, easing to the saved BPM across full cycles. If playback is already running, it keeps the live groove. Click again to turn Begin Bira off."
+                        title={activeBiraFlow === "begin" ? "Begin Bira is on. Click again to turn it off and restore the previous mix." : "Open like a bira: M1 solo near 85 BPM for a 105 BPM target, then M2, hosho, and the saved ensemble, with a smooth cycle-based climb to the saved BPM. If playback is already running, the live groove stays. Root stays locked."}
+                        onClick={beginBiraFlow}
+                        style={{
+                          fontSize: 12,
+                          fontWeight: 800,
+                          padding: "7px 11px",
+                          borderRadius: 999,
+                          cursor: "pointer",
+                          border: `1px solid ${activeBiraFlow === "begin" ? "#D9F99D" : "#8FA37A"}`,
+                          background: activeBiraFlow === "begin" ? "#4D7C3A" : "#3F5A3A",
+                          color: "#F3F0E4",
+                          boxShadow: activeBiraFlow === "begin" ? "0 0 0 2px rgba(217, 249, 157, 0.45)" : "none",
+                        }}
+                      >
+                        Begin Bira
+                      </button>
+                      <button
+                        type="button"
+                        data-testid="gently-fade"
+                        aria-pressed={activeBiraFlow === "fade"}
+                        aria-label="Gently Fade to Core. Playback keeps going and the root stays locked. Click again to turn Gently Fade off."
+                        title={activeBiraFlow === "fade" ? "Gently Fade is on. Click again to turn it off and restore the previous mix." : "Fade M3–M13 back to the M1/M2 core, settle the Auto Mixer, and ease BPM back to the saved tempo."}
+                        onClick={gentlyFadeToCore}
+                        style={{
+                          fontSize: 12,
+                          fontWeight: 800,
+                          padding: "7px 11px",
+                          borderRadius: 999,
+                          cursor: "pointer",
+                          border: `1px solid ${activeBiraFlow === "fade" ? "#F6E8D4" : "#C4A574"}`,
+                          background: activeBiraFlow === "fade" ? "#A8743A" : "#8A6232",
+                          color: "#F6E8D4",
+                          boxShadow: activeBiraFlow === "fade" ? "0 0 0 2px rgba(246, 232, 212, 0.35)" : "none",
+                        }}
+                      >
+                        Gently Fade
+                      </button>
+                      <button
+                        type="button"
+                        data-testid="hard-return-to-core"
+                        aria-label="Hard Return to Core. Keeps the current song, tuning, root, and BPM."
+                        title="Immediately restore M1/M2 core, cancel any Bira Flow transition, and keep song, tuning, root, and saved BPM."
+                        onClick={applyWilliamReturnToCore}
+                        style={{
+                          fontSize: 12,
+                          fontWeight: 800,
+                          padding: "7px 11px",
+                          borderRadius: 999,
+                          cursor: "pointer",
+                          border: "1px solid #C4A574",
+                          background: "#6B4F2A",
+                          color: "#F6E8D4",
+                        }}
+                      >
+                        Hard Return to Core
+                      </button>
+                      <button
+                        type="button"
+                        data-testid="finish-song"
+                        aria-pressed={activeBiraFlow === "finish"}
+                        aria-label="Finish Song. Slows and fades the cycle, then restores saved tempo and gains. Click again to turn Finish Song off."
+                        title={activeBiraFlow === "finish" ? "Finish Song is on. Click again to turn it off and restore the previous mix." : "Peel back outer voices, ease the tempo down, let M1 ring out, then stop and restore saved BPM and gains."}
+                        onClick={finishBiraSong}
+                        style={{
+                          fontSize: 12,
+                          fontWeight: 800,
+                          padding: "7px 11px",
+                          borderRadius: 999,
+                          cursor: "pointer",
+                          border: `1px solid ${activeBiraFlow === "finish" ? "#D9F99D" : "#A3B18A"}`,
+                          background: activeBiraFlow === "finish" ? "#5F7A4E" : "#4F6344",
+                          color: "#F3F0E4",
+                          boxShadow: activeBiraFlow === "finish" ? "0 0 0 2px rgba(217, 249, 157, 0.35)" : "none",
+                        }}
+                      >
+                        Finish Song
+                      </button>
+                      <button
+                        type="button"
+                        data-testid="one-button-at-a-time"
+                        onClick={applyWilliamRandomStep}
+                        style={{
+                          fontSize: 12,
+                          fontWeight: 800,
+                          padding: "7px 12px",
+                          borderRadius: 999,
+                          cursor: "pointer",
+                          border: "1px solid #F59E0B",
+                          background: "#B45309",
+                          color: "#FFFFFF",
+                        }}
+                      >
+                        One Button at a Time
+                      </button>
+                    </div>
+                    {biraFlowLabel ? (
+                      <span data-testid="bira-flow-label" style={{ fontSize: 11, fontWeight: 700, color: theme.text.secondary }}>
+                        {biraFlowLabel}
+                      </span>
+                    ) : null}
+                  </div>
+                </div>
+                <label
+                  style={{
+                    display: "inline-flex",
+                    alignItems: "center",
+                    gap: 8,
+                    fontSize: 12,
+                    fontWeight: 800,
+                    color: theme.text.primary,
+                    cursor: "pointer",
+                  }}
+                >
+                  <input
+                    type="checkbox"
+                    data-testid="vary-instruments"
+                    checked={williamVaryInstruments}
+                    onChange={(event) => applyWilliamVaryInstruments(event.target.checked)}
+                  />
+                  Vary Instruments
+                  <span style={{ fontWeight: 600, color: theme.text.secondary }}>
+                    {williamVaryInstruments ? "secondary voices may change sound" : "pure Mbira (With Buzzer)"}
+                  </span>
+                </label>
+                <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(132px, 1fr))", gap: 10 }}>
+                  <RotaryKnob
+                    id="circle-size"
+                    label="Circle Size"
+                    hint={`${williamCircle} mbira${williamCircle === 1 ? "" : "s"}`}
+                    min={1}
+                    max={13}
+                    value={williamCircle}
+                    accent="#F59E0B"
+                    valueText={`${williamCircle} mbira${williamCircle === 1 ? "" : "s"}`}
+                    onChange={applyWilliamCircle}
+                    surface={theme.bg.elevated}
+                    track={theme.bg.subtle}
+                    text={theme.text.primary}
+                    muted={theme.text.secondary}
+                    border={theme.border.subtle}
+                  />
+                  <RotaryKnob
+                    id="variation-dial"
+                    label="Variation"
+                    hint={`${williamVariation} · ${variationBandLabel(williamVariation)}`}
+                    min={1}
+                    max={100}
+                    value={williamVariation}
+                    accent="#A855F7"
+                    valueText={`Variation ${williamVariation}, ${variationBandLabel(williamVariation)}`}
+                    onChange={applyWilliamVariation}
+                    surface={theme.bg.elevated}
+                    track={theme.bg.subtle}
+                    text={theme.text.primary}
+                    muted={theme.text.secondary}
+                    border={theme.border.subtle}
+                  />
+                  <RotaryKnob
+                    id="go-low-high"
+                    label="Go Low · Go High"
+                    hint={goLowHighHint(williamGoLowHigh)}
+                    min={-100}
+                    max={100}
+                    value={williamGoLowHigh}
+                    accent="#38BDF8"
+                    resetValue={0}
+                    valueText={goLowHighHint(williamGoLowHigh)}
+                    onChange={applyWilliamGoLowHigh}
+                    surface={theme.bg.elevated}
+                    track={theme.bg.subtle}
+                    text={theme.text.primary}
+                    muted={theme.text.secondary}
+                    border={theme.border.subtle}
+                  />
+                  <RotaryKnob
+                    id="gone-with-them"
+                    label="Gone With Them"
+                    hint={goneWithThemBandHint(williamFlow)}
+                    min={0}
+                    max={100}
+                    value={williamFlow}
+                    accent="#14B8A6"
+                    resetValue={0}
+                    valueText={`${williamFlow}, ${goneWithThemBandLabel(williamFlow)}`}
+                    onChange={applyWilliamFlow}
+                    surface={theme.bg.elevated}
+                    track={theme.bg.subtle}
+                    text={theme.text.primary}
+                    muted={theme.text.secondary}
+                    border={theme.border.subtle}
+                  />
+                </div>
+                <BpmControls
+                  bpm={demoBpm}
+                  onChange={setDemoBpm}
+                  compact
+                  testId="bpm-auto-mixer"
+                  theme={{
+                    text: theme.text.primary,
+                    muted: theme.text.secondary,
+                    surface: theme.bg.elevated,
+                    border: theme.border.strong,
+                  }}
+                />
+                {williamLastAction ? (
+                  <span data-testid="william-last-action" style={{ fontSize: 11, color: theme.text.secondary }}>
+                    Last move · {williamLastAction}
+                  </span>
+                ) : null}
+                <div
+                  data-testid="combined-variations"
+                  style={{
+                    display: "flex",
+                    flexDirection: "column",
+                    gap: 8,
+                    paddingTop: 4,
+                    borderTop: `1px solid ${theme.border.subtle}`,
+                  }}
+                >
+                  <div style={{ display: "flex", flexWrap: "wrap", alignItems: "center", gap: 8 }}>
+                    <div data-testid="spotlight-focus" style={{ display: "inline-flex", flexWrap: "wrap", alignItems: "center", gap: 4 }}>
+                      {SPOTLIGHT_PILLS.map((pill) => {
+                        const active = spotlightMode === pill.id;
+                        const callTitle =
+                          callDirection === "high-first"
+                            ? "High calls, then Low answers. Hold freezes the current phase."
+                            : "Low calls, then High answers. Hold freezes the current phase.";
+                        return (
+                          <span key={pill.id} style={{ display: "inline-flex", alignItems: "center", gap: 4 }}>
+                            <button
+                              type="button"
+                              data-testid={pill.id === "high-lines" ? "high-lines" : `spotlight-${pill.id}`}
+                              aria-pressed={active}
+                              aria-label={
+                                pill.id === "balanced"
+                                  ? "Balanced. Normal mix following the four knobs."
+                                  : active
+                                    ? `${pill.label} is on. Click again to return to Balanced and restore the mix.`
+                                    : pill.id === "call-response"
+                                      ? `${pill.label}. ${callTitle}`
+                                      : pill.label
+                              }
+                              title={
+                                pill.id === "balanced"
+                                  ? "Normal mix following the four knobs."
+                                  : active
+                                    ? `${pill.label} is on. Click again to return to Balanced and restore the mix.`
+                                    : pill.id === "high-lines"
+                                      ? "Singing high-line emphasis, capped at 2–3 high voices when 6+ are active."
+                                      : pill.id === "bass-speak"
+                                        ? "Ease high shimmer back and let a capped bass pair or trio carry the room."
+                                        : callTitle
+                              }
+                              onClick={() => applySpotlightPill(pill.id)}
+                              style={{
+                                padding: "5px 9px",
+                                borderRadius: 999,
+                                border: `1px solid ${active ? "#C4A574" : theme.border.strong}`,
+                                background: active ? "#6B4F2A" : theme.bg.elevated,
+                                color: active ? "#F6E8D4" : theme.text.primary,
+                                fontSize: 11,
+                                fontWeight: 800,
+                                cursor: "pointer",
+                              }}
+                            >
+                              {pill.label}
+                            </button>
+                            {pill.id === "call-response" ? (
+                              <button
+                                type="button"
+                                data-testid="call-response-direction"
+                                aria-pressed={callDirection === "high-first"}
+                                aria-label={
+                                  callDirection === "high-first"
+                                    ? "Call and Response direction: High to Low. Click to swap so Low calls and High answers."
+                                    : "Call and Response direction: Low to High. Click to swap so High calls and Low answers."
+                                }
+                                title={
+                                  callDirection === "high-first"
+                                    ? "High calls, Low answers. Click to swap Call & Response order."
+                                    : "Low calls, High answers. Click to swap Call & Response order."
+                                }
+                                onClick={toggleCallResponseDirection}
+                                style={{
+                                  display: "inline-flex",
+                                  alignItems: "center",
+                                  gap: 5,
+                                  minHeight: 35,
+                                  padding: "5px 9px",
+                                  borderRadius: 999,
+                                  border: `1px solid ${callDirection === "high-first" ? "#C4A574" : theme.border.strong}`,
+                                  background: callDirection === "high-first" ? "#6B4F2A" : theme.bg.elevated,
+                                  color: callDirection === "high-first" ? "#F6E8D4" : theme.text.primary,
+                                  fontSize: 11,
+                                  fontWeight: 800,
+                                  cursor: "pointer",
+                                }}
+                              >
+                                <svg
+                                  aria-hidden="true"
+                                  width="15"
+                                  height="15"
+                                  viewBox="0 0 16 16"
+                                  style={{
+                                    transform: callDirection === "high-first" ? "rotate(180deg)" : "rotate(0deg)",
+                                    transition: "transform 0.2s ease",
+                                  }}
+                                >
+                                  <path
+                                    d="M3.2 6.1A5 5 0 0 1 12.4 4.4"
+                                    fill="none"
+                                    stroke="currentColor"
+                                    strokeWidth="1.6"
+                                    strokeLinecap="round"
+                                  />
+                                  <path d="M12.7 2.6v2.5H10.2" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" />
+                                  <path
+                                    d="M12.8 9.9A5 5 0 0 1 3.6 11.6"
+                                    fill="none"
+                                    stroke="currentColor"
+                                    strokeWidth="1.6"
+                                    strokeLinecap="round"
+                                  />
+                                  <path d="M3.3 13.4v-2.5H5.8" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" />
+                                </svg>
+                                {callDirection === "high-first" ? "High → Low" : "Low → High"}
+                              </button>
+                            ) : null}
+                          </span>
+                        );
+                      })}
+                    </div>
+                    <button
+                      type="button"
+                      data-testid="hold-groove"
+                      aria-pressed={holdGroove}
+                      aria-label={holdGroove ? "Hold Groove on. Tap to resume automatic hopping." : "Hold Groove. Pause automatic Gone With Them hopping."}
+                      title="Pause automatic Gone With Them hopping and Call & Response alternation. Playback and the root stay put."
+                      onClick={() => {
+                        setHoldGroove((on) => {
+                          holdGrooveRef.current = !on;
+                          return !on;
+                        });
+                      }}
+                      style={{
+                        minHeight: 36,
+                        padding: "6px 10px",
+                        borderRadius: 999,
+                        border: holdGroove ? "2px solid #8FA37A" : `1px solid ${theme.border.strong}`,
+                        background: holdGroove ? "#3F5A3A" : theme.bg.elevated,
+                        color: holdGroove ? "#F3F0E4" : theme.text.primary,
+                        fontSize: 12,
+                        fontWeight: 800,
+                        cursor: "pointer",
+                      }}
+                    >
+                      {holdGroove ? "Holding" : "Hold Groove"}
+                    </button>
+                    <div data-high-players="true" style={{ display: "flex", flexWrap: "wrap", alignItems: "center", gap: 6 }}>
+                      <span style={{ fontSize: 12, fontWeight: 700, color: theme.text.primary }}>High line players</span>
+                      {(() => {
+                        const order: HighLineSetting[] = ["auto", 1, 2, 3, 4];
+                        const cur: HighLineSetting = variation.highPlayers ?? "auto";
+                        const idx = Math.max(0, order.indexOf(cur));
+                        const set = (next: HighLineSetting) => setVariation((v) => ({ ...v, highPlayers: next }));
+                        const list = audibleMbiras();
+                        const plan = planRoles(list, cur, variation.bass > 0 || variation.style === "bass", variation.highLines);
+                        const shown = cur === "auto" ? "Auto" : String(cur);
+                        const eff = plan.capped ? shown + " (" + plan.high + " playing)" : shown;
+                        const btn = { width: 36, height: 36, borderRadius: 8, border: "1px solid " + theme.border.strong, background: theme.bg.elevated, color: theme.text.primary, fontSize: 18, fontWeight: 800, cursor: "pointer" } as const;
+                        return (
+                          <>
+                            <button type="button" aria-label="Fewer high line players" disabled={idx === 0} onClick={() => set(order[Math.max(0, idx - 1)])} style={{ ...btn, opacity: idx === 0 ? 0.45 : 1 }}>−</button>
+                            <span aria-live="polite" aria-label={"High line players: " + eff} style={{ minWidth: 72, textAlign: "center", fontSize: 12, fontWeight: 800, fontVariantNumeric: "tabular-nums", color: theme.text.primary }}>{eff}</span>
+                            <button type="button" aria-label="More high line players" disabled={idx === order.length - 1} onClick={() => set(order[Math.min(order.length - 1, idx + 1)])} style={{ ...btn, opacity: idx === order.length - 1 ? 0.45 : 1 }}>+</button>
+                          </>
+                        );
+                      })()}
+                    </div>
+                    <button
+                      type="button"
+                      data-testid="set-beat-core"
+                      onClick={setBeatCore}
+                      title="Restore the song's written 48-pulse set beat. Tempo stays on the BPM controls."
+                      style={{
+                        minHeight: 36,
+                        padding: "6px 10px",
+                        borderRadius: 8,
+                        border: `1px solid ${theme.border.strong}`,
+                        background: theme.bg.elevated,
+                        color: theme.text.primary,
+                        fontSize: 12,
+                        fontWeight: 700,
+                        cursor: "pointer",
+                      }}
+                    >
+                      Set Beat · Core
+                    </button>
+                  </div>
+                  <span style={{ fontSize: 11, color: theme.text.secondary }}>
+                    {(() => {
+                      const labels = variationIsNeutral(variation)
+                        ? ["Core (Standard)"]
+                        : variationPlan(variation).map((p) => p.label);
+                      const c = demoPlaying ? ((variationCycleNow % labels.length) + labels.length) % labels.length : 0;
+                      return `Set beat stays on ${SONG_LIST.find((x) => x.id === songId)?.label ?? "the song"} · Cycle ${c + 1} · ${labels[c]}`;
+                    })()}
+                  </span>
+                  <div style={{ display: "flex", flexWrap: "wrap", gap: 6 }}>
+                    {VARIATION_STYLE_OPTIONS.map((o) => {
+                      const active = variation.style === o.value;
+                      return (
+                        <button
+                          key={o.value}
+                          type="button"
+                          onClick={() => {
+                            setVariationCycleNow(0);
+                            setVariation((v) => ({ ...v, style: o.value }));
+                          }}
+                          style={{
+                            padding: "5px 10px",
+                            borderRadius: 999,
+                            border: `1px solid ${active ? "#0891B2" : theme.border.strong}`,
+                            background: active ? "#0891B2" : theme.bg.elevated,
+                            color: active ? "#FFFFFF" : theme.text.primary,
+                            fontSize: 12,
+                            fontWeight: 700,
+                            cursor: "pointer",
+                          }}
+                        >
+                          {o.label}
+                        </button>
+                      );
+                    })}
+                  </div>
+                  <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(150px, 1fr))", gap: 8 }}>
+                    {(
+                      [
+                        { key: "bass", label: "Bass variation", value: variation.bass },
+                        { key: "high", label: "High-line variation", value: variation.high },
+                        { key: "density", label: "Interlock density", value: variation.density },
+                      ] as Array<{ key: "bass" | "high" | "density"; label: string; value: number }>
+                    ).map((sl) => (
+                      <label key={sl.key} style={{ display: "flex", flexDirection: "column", gap: 2, fontSize: 12, fontWeight: 700, color: theme.text.primary }}>
+                        <span style={{ display: "flex", justifyContent: "space-between" }}>
+                          <span>{sl.label}</span>
+                          <span>{sl.value}%</span>
+                        </span>
+                        <PercentSlider
+                          min={0}
+                          max={100}
+                          step={5}
+                          value={sl.value}
+                          aria-label={sl.label}
+                          onChange={(val) => {
+                            setVariation((v) => ({ ...v, [sl.key]: val }));
+                          }}
+                          accentColor="#0891B2"
+                          height={88}
+                        />
+                      </label>
+                    ))}
+                  </div>
+                  <div style={{ display: "flex", flexWrap: "wrap", alignItems: "center", gap: 10 }}>
+                    <Toggle
+                      label="Cycle evolution (vary each pass)"
+                      value={variation.evolve}
+                      onChange={(val: boolean) => {
+                        setVariationCycleNow(0);
+                        setVariation((v) => ({ ...v, evolve: val }));
+                      }}
+                    />
+                    <label style={{ display: "inline-flex", alignItems: "center", gap: 6, fontSize: 12, fontWeight: 700, color: theme.text.primary }}>
+                      Change every
+                      <select
+                        value={String(variation.every)}
+                        aria-label="Cycles per variation"
+                        onChange={(e: { target: { value: string } }) => {
+                          const n = Number(e.target.value);
+                          setVariationCycleNow(0);
+                          setVariation((v) => ({ ...v, every: n === 1 ? 1 : n === 4 ? 4 : 2 }));
+                        }}
+                        style={{ padding: "4px 6px", borderRadius: 6, border: `1px solid ${theme.border.strong}`, background: theme.bg.elevated, color: theme.text.primary }}
+                      >
+                        <option value="1">1 cycle</option>
+                        <option value="2">2 cycles</option>
+                        <option value="4">4 cycles</option>
+                      </select>
+                    </label>
+                  </div>
+                  <div style={{ display: "flex", flexWrap: "wrap", gap: 6 }}>
+                    {TARGETED_ACTIONS.filter((action) => williamVaryInstruments || action.id !== "vary-instrument").map((action) => (
+                      <button
+                        key={action.id}
+                        type="button"
+                        data-testid={`william-action-${action.id}`}
+                        onClick={() => applyWilliamTargeted(action.id)}
+                        title={action.detail}
+                        style={{
+                          fontSize: 11,
+                          fontWeight: 700,
+                          padding: "5px 8px",
+                          borderRadius: 8,
+                          cursor: "pointer",
+                          border: `1px solid ${theme.border.strong}`,
+                          background: theme.bg.elevated,
+                          color: theme.text.primary,
+                        }}
+                      >
+                        {action.label}
+                      </button>
+                    ))}
+                  </div>
+                  <div style={{ display: "flex", flexWrap: "wrap", gap: 6 }}>
+                    {WILLIAM_PRESETS.map((preset) => (
+                      <button
+                        key={preset.id}
+                        type="button"
+                        data-testid={`william-preset-${preset.id}`}
+                        onClick={() => applyWilliamPreset(preset.id)}
+                        title={preset.summary}
+                        style={{
+                          fontSize: 11,
+                          fontWeight: 700,
+                          padding: "5px 8px",
+                          borderRadius: 8,
+                          cursor: "pointer",
+                          border: `1px solid ${theme.border.subtle}`,
+                          background: "transparent",
+                          color: theme.text.secondary,
+                        }}
+                      >
+                        {preset.capturedAt} · {preset.title}
+                      </button>
+                    ))}
+                  </div>
+                  <div style={{ display: "flex", flexWrap: "wrap", gap: 6 }}>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        const live = buildShareState("");
+                        setWilliamSnapshots(saveWilliamSnapshot(williamLastAction || "Live snapshot", live));
+                      }}
+                      style={{
+                        fontSize: 11,
+                        fontWeight: 700,
+                        padding: "5px 8px",
+                        borderRadius: 8,
+                        cursor: "pointer",
+                        border: `1px solid ${theme.border.strong}`,
+                        background: theme.bg.elevated,
+                        color: theme.text.primary,
+                      }}
+                    >
+                      Save live snapshot
+                    </button>
+                    {williamSnapshots.map((snap) => (
+                      <span key={snap.id} style={{ display: "inline-flex", gap: 4 }}>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            const live = buildShareState("");
+                            applyWilliamMix({ ...rebaseMixOntoLiveAnchor(snapshotState(snap), live), referenceHz: live.referenceHz }, snap.title);
+                          }}
+                          style={{
+                            fontSize: 11,
+                            padding: "5px 8px",
+                            borderRadius: 8,
+                            cursor: "pointer",
+                            border: `1px solid ${theme.border.subtle}`,
+                            background: theme.bg.elevated,
+                            color: theme.text.primary,
+                          }}
+                        >
+                          {snap.title}
+                        </button>
+                        <button
+                          type="button"
+                          aria-label={`Delete ${snap.title}`}
+                          onClick={() => setWilliamSnapshots(deleteWilliamSnapshot(snap.id))}
+                          style={{
+                            fontSize: 11,
+                            padding: "5px 7px",
+                            borderRadius: 8,
+                            cursor: "pointer",
+                            border: `1px solid ${theme.border.subtle}`,
+                            background: "transparent",
+                            color: theme.text.secondary,
+                          }}
+                        >
+                          ×
+                        </button>
+                      </span>
+                    ))}
+                  </div>
+                </div>
+              </div>
+              <div style={{ display: "flex", flexDirection: "column", gap: 4 }}>
+                <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", fontSize: 12, fontWeight: 700, gap: 6 }}>
+                  <span style={{ color: "#F59E0B" }}>M1 · Kushaura</span>{roleLabels()[1] && <span data-role-label="1" style={{ marginLeft: 6, fontSize: 9, fontWeight: 800, padding: "1px 5px", borderRadius: 6, border: "1px solid " + theme.border.subtle, color: theme.text.secondary, whiteSpace: "nowrap" }}>{roleLabels()[1]}</span>}
+                  <div style={{ display: "flex", alignItems: "center", gap: 6 }}>
+                    <span style={{ fontSize: 11, color: theme.text.secondary, minWidth: 32, textAlign: "right" }}>
+                      {kushauraVol > 0 ? `${kushauraVol}%` : "Off"}
+                    </span>
+                    <button
+                      type="button"
+                      role="switch"
+                      aria-checked={kushauraVol > 0}
+                      aria-label="Toggle M1 Kushaura"
+                      onClick={() =>
+                        applyMixerUpdate(kushauraVol > 0 ? 0 : 100, kutsinhiraVol, hoshoVol)
+                      }
+                      style={{
+                        position: "relative",
+                        width: 42,
+                        height: 22,
+                        borderRadius: 999,
+                        border: "1px solid #F59E0B",
+                        background: kushauraVol > 0 ? "#D97706" : theme.bg.subtle,
+                        cursor: "pointer",
+                        padding: 0,
+                        transition: "background 0.15s ease",
+                      }}
+                    >
+                      <span
+                        style={{
+                          position: "absolute",
+                          top: 2,
+                          left: kushauraVol > 0 ? 22 : 2,
+                          width: 16,
+                          height: 16,
+                          borderRadius: "50%",
+                          background: "#FFFFFF",
+                          boxShadow: "0 1px 3px rgba(0,0,0,0.35)",
+                          transition: "left 0.15s ease",
+                        }}
+                      />
+                    </button>
+                  </div>
+                </div>
+                <PercentSlider
+                  aria-label="M1 Kushaura volume"
+                  min={0}
+                  max={100}
+                  step={5}
+                  value={kushauraVol}
+                  onChange={(next) => applyMixerUpdate(next, kutsinhiraVol, hoshoVol)}
+                  accentColor="#F59E0B"
+                />
+                <div
+                  style={{
+                    fontSize: 10,
+                    fontWeight: 700,
+                    color: theme.text.secondary,
+                    padding: "3px 6px",
+                    borderRadius: 6,
+                    background: theme.bg.subtle,
+                    border: `1px solid ${theme.border.subtle}`,
+                  }}
+                >
+                  {rootPitch} {tuning.label.split(" (")[0]} ·{" "}
+                  {SONG_LIST.find((x) => x.id === songId)?.label ?? songId} ({SONG_LIST.find((x) => x.id === songId)?.prog ?? ""})
+                </div>
+                <select
+                  aria-label="Mbira 1 Part / Role"
+                  value={part1}
+                  onChange={(e) => {
+                    setPart1(e.target.value as OrchestraPart);
+                  }}
+                  style={{
+                    width: "100%",
+                    fontSize: 11,
+                    padding: "3px 5px",
+                    borderRadius: 6,
+                    background: theme.bg.subtle,
+                    color: theme.text.primary,
+                    border: `1px solid ${theme.border.strong}`,
+                  }}
+                >
+                  {ORCHESTRA_PART_OPTIONS.map((p) => (
+                    <option key={p.value} value={p.value}>
+                      {p.label}
+                    </option>
+                  ))}
+                </select>
+                <select
+                  aria-label="Mbira 1 Instrument Sound"
+                  value={voice1}
+                  onChange={(e) => {
+                    const nextV1 = e.target.value as InstrumentVoice;
+                    setVoice1(nextV1);
+                    setBuzzOn((b) => buzzAfterVoiceChange(nextV1, b));
+                    if (demoPlaying) {
+                      startSongWav(lessonStage, loudness, kushauraVol, kutsinhiraVol, hoshoVol, tuning2, rootPitch2, nextV1, voice2);
+                    }
+                  }}
+                  style={{
+                    width: "100%",
+                    fontSize: 11,
+                    padding: "3px 5px",
+                    borderRadius: 6,
+                    background: theme.bg.subtle,
+                    color: theme.text.primary,
+                    border: `1px solid ${theme.border.strong}`,
+                  }}
+                >
+                  {INSTRUMENT_OPTIONS.map((opt) => (
+                    <option key={opt.value} value={opt.value}>
+                      Sound: {opt.label}
+                    </option>
+                  ))}
+                </select>
+              </div>
+
+              <div style={{ display: "flex", flexDirection: "column", gap: 4 }}>
+                <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", fontSize: 12, fontWeight: 700, gap: 6 }}>
+                  <span style={{ color: "#A855F7" }}>M2 · Kutsinhira</span>{roleLabels()[2] && <span data-role-label="2" style={{ marginLeft: 6, fontSize: 9, fontWeight: 800, padding: "1px 5px", borderRadius: 6, border: "1px solid " + theme.border.subtle, color: theme.text.secondary, whiteSpace: "nowrap" }}>{roleLabels()[2]}</span>}
+                  <div style={{ display: "flex", alignItems: "center", gap: 6 }}>
+                    <span style={{ fontSize: 11, color: theme.text.secondary, minWidth: 32, textAlign: "right" }}>
+                      {kutsinhiraVol > 0 ? `${kutsinhiraVol}%` : "Off"}
+                    </span>
+                    <button
+                      type="button"
+                      role="switch"
+                      aria-checked={kutsinhiraVol > 0}
+                      aria-label="Toggle M2 Kutsinhira"
+                      onClick={() =>
+                        applyMixerUpdate(kushauraVol, kutsinhiraVol > 0 ? 0 : 85, hoshoVol)
+                      }
+                      style={{
+                        position: "relative",
+                        width: 42,
+                        height: 22,
+                        borderRadius: 999,
+                        border: "1px solid #A855F7",
+                        background: kutsinhiraVol > 0 ? "#7C3AED" : theme.bg.subtle,
+                        cursor: "pointer",
+                        padding: 0,
+                        transition: "background 0.15s ease",
+                      }}
+                    >
+                      <span
+                        style={{
+                          position: "absolute",
+                          top: 2,
+                          left: kutsinhiraVol > 0 ? 22 : 2,
+                          width: 16,
+                          height: 16,
+                          borderRadius: "50%",
+                          background: "#FFFFFF",
+                          boxShadow: "0 1px 3px rgba(0,0,0,0.35)",
+                          transition: "left 0.15s ease",
+                        }}
+                      />
+                    </button>
+                  </div>
+                </div>
+                <PercentSlider
+                  aria-label="M2 Kutsinhira volume"
+                  min={0}
+                  max={100}
+                  step={5}
+                  value={kutsinhiraVol}
+                  onChange={(next) => applyMixerUpdate(kushauraVol, next, hoshoVol)}
+                  accentColor="#A855F7"
+                />
+                <div style={{ display: "flex", gap: 4, marginTop: 2 }}>
+                  <select
+                    aria-label="Mbira 2 Tuning"
+                    value={tuning2Id}
+                    onChange={(e) => setTuning2Id(e.target.value)}
+                    style={{
+                      flex: 1,
+                      minWidth: 0,
+                      fontSize: 11,
+                      padding: "2px 4px",
+                      borderRadius: 6,
+                      background: theme.bg.subtle,
+                      color: theme.text.primary,
+                      border: `1px solid ${theme.border.strong}`,
+                    }}
+                  >
+                    {partnerTuningOptions(tuning, rootPitch).map((t) => (
+                      <option key={t.id} value={t.id}>
+                        {t.label.split(" (")[0]}
+                      </option>
+                    ))}
+                  </select>
+                  <select
+                    aria-label="Mbira 2 Root Pitch"
+                    value={rootPitch2}
+                    onChange={(e) => setRootPitch2(e.target.value)}
+                    style={{
+                      width: 56,
+                      fontSize: 11,
+                      padding: "2px 4px",
+                      borderRadius: 6,
+                      background: theme.bg.subtle,
+                      color: theme.text.primary,
+                      border: `1px solid ${theme.border.strong}`,
+                    }}
+                  >
+                    {ROOT_OPTIONS.filter((r) => compatibleRoots(tuning2, tuning, rootPitch).includes(r.value)).map((r) => (
+                      <option key={r.value} value={r.value}>
+                        {r.value}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+                <select
+                  aria-label="Mbira 2 Song (Cross-Tuning Interlock)"
+                  value={linkSong2 ? songId : song2Id}
+                  onChange={(e) => {
+                    const nextS2 = e.target.value as SongId;
+                    setLinkSong2(false);
+                    setSong2Id(nextS2);
+                    if (demoPlaying) {
+                      startSongWav(
+                        lessonStage,
+                        loudness,
+                        kushauraVol,
+                        kutsinhiraVol,
+                        hoshoVol,
+                        tuning2,
+                        rootPitch2,
+                        voice1,
+                        voice2,
+                        nextS2
+                      );
+                    }
+                  }}
+                  style={{
+                    width: "100%",
+                    fontSize: 11,
+                    padding: "3px 5px",
+                    borderRadius: 6,
+                    background: theme.bg.subtle,
+                    color: theme.text.primary,
+                    border: `1px solid ${theme.border.strong}`,
+                  }}
+                >
+                  {compatibleSongsForPartner(songId, tuning, rootPitch, tuning2, rootPitch2).map((s) => (
+                    <option key={s.id} value={s.id}>
+                      M2 Song: {s.label} ({s.prog})
+                    </option>
+                  ))}
+                </select>
+                <select
+                  aria-label="Mbira 2 Part / Role"
+                  value={part2}
+                  onChange={(e) => {
+                    setPart2(e.target.value as OrchestraPart);
+                  }}
+                  style={{
+                    width: "100%",
+                    fontSize: 11,
+                    padding: "3px 5px",
+                    borderRadius: 6,
+                    background: theme.bg.subtle,
+                    color: theme.text.primary,
+                    border: `1px solid ${theme.border.strong}`,
+                  }}
+                >
+                  {ORCHESTRA_PART_OPTIONS.map((p) => (
+                    <option key={p.value} value={p.value}>
+                      {p.label}
+                    </option>
+                  ))}
+                </select>
+                <select
+                  aria-label="Mbira 2 Instrument Sound"
+                  value={voice2}
+                  onChange={(e) => {
+                    const nextV2 = e.target.value as InstrumentVoice;
+                    setVoice2(nextV2);
+                    setBuzzOn((b) => buzzAfterVoiceChange(nextV2, b));
+                    if (demoPlaying) {
+                      startSongWav(lessonStage, loudness, kushauraVol, kutsinhiraVol, hoshoVol, tuning2, rootPitch2, voice1, nextV2);
+                    }
+                  }}
+                  style={{
+                    width: "100%",
+                    fontSize: 11,
+                    padding: "3px 5px",
+                    borderRadius: 6,
+                    background: theme.bg.subtle,
+                    color: theme.text.primary,
+                    border: `1px solid ${theme.border.strong}`,
+                  }}
+                >
+                  {INSTRUMENT_OPTIONS.map((opt) => (
+                    <option key={opt.value} value={opt.value}>
+                      Sound: {opt.label}
+                    </option>
+                  ))}
+                </select>
+              </div>
+
+              {m3Added && (
+              <div style={{ display: "flex", flexDirection: "column", gap: 4 }}>
+                <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", fontSize: 12, fontWeight: 700, gap: 6 }}>
+                  <span style={{ color: "#0EA5E9" }}>M3 · Duriro (Mid)</span>{roleLabels()[3] && <span data-role-label="3" style={{ marginLeft: 6, fontSize: 9, fontWeight: 800, padding: "1px 5px", borderRadius: 6, border: "1px solid " + theme.border.subtle, color: theme.text.secondary, whiteSpace: "nowrap" }}>{roleLabels()[3]}</span>}
+                  <div style={{ display: "flex", alignItems: "center", gap: 6 }}>
+                    <span style={{ fontSize: 11, color: theme.text.secondary, minWidth: 32, textAlign: "right" }}>
+                      {m3Vol > 0 ? `${m3Vol}%` : "Off"}
+                    </span>
+                    <button
+                      type="button"
+                      role="switch"
+                      aria-checked={m3Vol > 0}
+                      aria-label="Toggle M3 · Duriro (Mid)"
+                      onClick={() => updateOrchVol(3, m3Vol > 0 ? 0 : 80)}
+                      style={{
+                        position: "relative",
+                        width: 42,
+                        height: 22,
+                        borderRadius: 999,
+                        border: "1px solid #0EA5E9",
+                        background: m3Vol > 0 ? "#0284C7" : theme.bg.subtle,
+                        cursor: "pointer",
+                        padding: 0,
+                        transition: "background 0.15s ease",
+                      }}
+                    >
+                      <span
+                        style={{
+                          position: "absolute",
+                          top: 2,
+                          left: m3Vol > 0 ? 22 : 2,
+                          width: 16,
+                          height: 16,
+                          borderRadius: "50%",
+                          background: "#FFFFFF",
+                          boxShadow: "0 1px 3px rgba(0,0,0,0.35)",
+                          transition: "left 0.15s ease",
+                        }}
+                      />
+                    </button>
+                  </div>
+                </div>
+                <PercentSlider
+                  aria-label="M3 volume"
+                  min={0}
+                  max={100}
+                  step={5}
+                  value={m3Vol}
+                  onChange={(next) => updateOrchVol(3, next)}
+                  accentColor="#0EA5E9"
+                />
+                <div style={{ display: "flex", gap: 4, marginTop: 2 }}>
+                  <select
+                    aria-label="Mbira 3 Tuning"
+                    value={tuning3Id}
+                    onChange={(e) => {
+                      const id = e.target.value;
+                      setTuning3Id(id);
+                      orchRef.current = { ...orchRef.current, t3: findTuning(id) };
+                      refreshMixIfPlaying();
+                    }}
+                    style={{
+                      flex: 1,
+                      minWidth: 0,
+                      fontSize: 11,
+                      padding: "2px 4px",
+                      borderRadius: 6,
+                      background: theme.bg.subtle,
+                      color: theme.text.primary,
+                      border: `1px solid ${theme.border.strong}`,
+                    }}
+                  >
+                    {partnerTuningOptions(tuning, rootPitch).map((t) => (
+                      <option key={t.id} value={t.id}>
+                        {t.label.split(" (")[0]}
+                      </option>
+                    ))}
+                  </select>
+                  <select
+                    aria-label="Mbira 3 Root Pitch"
+                    value={rootPitch3}
+                    onChange={(e) => {
+                      const r = e.target.value;
+                      setRootPitch3(r);
+                      orchRef.current = { ...orchRef.current, r3: r };
+                      refreshMixIfPlaying();
+                    }}
+                    style={{
+                      width: 56,
+                      fontSize: 11,
+                      padding: "2px 4px",
+                      borderRadius: 6,
+                      background: theme.bg.subtle,
+                      color: theme.text.primary,
+                      border: `1px solid ${theme.border.strong}`,
+                    }}
+                  >
+                    {ROOT_OPTIONS.filter((r) => compatibleRoots(tuning3, tuning, rootPitch).includes(r.value)).map((r) => (
+                      <option key={r.value} value={r.value}>
+                        {r.value}
+                      </option>
+                    ))}
+                  </select>
+                  <select
+                    aria-label="Mbira 3 Register"
+                    value={reg3}
+                    onChange={(e) => {
+                      const g = Number(e.target.value);
+                      setReg3(g);
+                      orchRef.current = { ...orchRef.current, reg3: g };
+                      refreshMixIfPlaying();
+                    }}
+                    style={{
+                      width: 92,
+                      fontSize: 11,
+                      padding: "2px 4px",
+                      borderRadius: 6,
+                      background: theme.bg.subtle,
+                      color: theme.text.primary,
+                      border: `1px solid ${theme.border.strong}`,
+                    }}
+                  >
+                    {REGISTER_OPTIONS.map((g) => (
+                      <option key={g.value} value={g.value}>
+                        {g.label}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+                <div style={{ display: "flex", gap: 4 }}>
+                  <select
+                    aria-label="Mbira 3 Song"
+                    value={linkSong3 ? songId : song3Id}
+                    onChange={(e) => {
+                      const s = e.target.value as SongId;
+                      setLinkSong3(false);
+                      setSong3Id(s);
+                      orchRef.current = { ...orchRef.current, link3: false, s3: s };
+                      refreshMixIfPlaying();
+                    }}
+                    style={{
+                      flex: 1,
+                      minWidth: 0,
+                      fontSize: 11,
+                      padding: "2px 4px",
+                      borderRadius: 6,
+                      background: theme.bg.subtle,
+                      color: theme.text.primary,
+                      border: `1px solid ${theme.border.strong}`,
+                    }}
+                  >
+                    {compatibleSongsForPartner(songId, tuning, rootPitch, tuning3, rootPitch3).map((s) => (
+                      <option key={s.id} value={s.id}>
+                        M3 Song: {s.label} ({s.prog})
+                      </option>
+                    ))}
+                  </select>
+                  <select
+                    aria-label="Mbira 3 Part"
+                    value={part3}
+                    onChange={(e) => {
+                      const p = e.target.value as OrchestraPart;
+                      setPart3(p);
+                      orchRef.current = { ...orchRef.current, p3: p };
+                      refreshMixIfPlaying();
+                    }}
+                    style={{
+                      flex: 1,
+                      minWidth: 0,
+                      fontSize: 11,
+                      padding: "2px 4px",
+                      borderRadius: 6,
+                      background: theme.bg.subtle,
+                      color: theme.text.primary,
+                      border: `1px solid ${theme.border.strong}`,
+                    }}
+                  >
+                    {ORCHESTRA_PART_OPTIONS.map((p) => (
+                      <option key={p.value} value={p.value}>
+                        {p.label}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+                <select
+                  aria-label="Mbira 3 Instrument Sound"
+                  value={voice3}
+                  onChange={(e) => {
+                    const v = e.target.value as InstrumentVoice;
+                    setVoice3(v);
+                    setBuzzOn((b) => buzzAfterVoiceChange(v, b));
+                    orchRef.current = { ...orchRef.current, v3: v };
+                    refreshMixIfPlaying();
+                  }}
+                  style={{
+                    width: "100%",
+                    fontSize: 11,
+                    padding: "3px 5px",
+                    borderRadius: 6,
+                    background: theme.bg.subtle,
+                    color: theme.text.primary,
+                    border: `1px solid ${theme.border.strong}`,
+                  }}
+                >
+                  {INSTRUMENT_OPTIONS.map((opt) => (
+                    <option key={opt.value} value={opt.value}>
+                      Sound: {opt.label}
+                    </option>
+                  ))}
+                </select>
+                <div style={{ display: "flex", gap: 4 }}>
+                  <button
+                    type="button"
+                    onClick={() => handleFocusMbira(3)}
+                    style={{
+                      flex: 1,
+                      fontSize: 11,
+                      fontWeight: 700,
+                      padding: "3px 6px",
+                      borderRadius: 6,
+                      cursor: "pointer",
+                      border: "1px solid #0EA5E9",
+                      background: focusMbira === 3 ? "#0EA5E9" : theme.bg.subtle,
+                      color: focusMbira === 3 ? "#FFFFFF" : "#0EA5E9",
+                    }}
+                  >
+                    {focusMbira === 3 ? "Playing on board" : "Play on board"}
+                  </button>
+                  <button
+                    type="button"
+                    aria-label="Remove Mbira 3"
+                    onClick={() => handleRemoveMbira(3)}
+                    style={{
+                      fontSize: 11,
+                      padding: "3px 8px",
+                      borderRadius: 6,
+                      cursor: "pointer",
+                      border: `1px solid ${theme.border.strong}`,
+                      background: "transparent",
+                      color: theme.text.secondary,
+                    }}
+                  >
+                    Remove
+                  </button>
+                </div>
+              </div>
+              )}
+              {m4Added && (
+              <div style={{ display: "flex", flexDirection: "column", gap: 4 }}>
+                <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", fontSize: 12, fontWeight: 700, gap: 6 }}>
+                  <span style={{ color: "#F43F5E" }}>M4 · Dongonda (Bass)</span>{roleLabels()[4] && <span data-role-label="4" style={{ marginLeft: 6, fontSize: 9, fontWeight: 800, padding: "1px 5px", borderRadius: 6, border: "1px solid " + theme.border.subtle, color: theme.text.secondary, whiteSpace: "nowrap" }}>{roleLabels()[4]}</span>}
+                  <div style={{ display: "flex", alignItems: "center", gap: 6 }}>
+                    <span style={{ fontSize: 11, color: theme.text.secondary, minWidth: 32, textAlign: "right" }}>
+                      {m4Vol > 0 ? `${m4Vol}%` : "Off"}
+                    </span>
+                    <button
+                      type="button"
+                      role="switch"
+                      aria-checked={m4Vol > 0}
+                      aria-label="Toggle M4 · Dongonda (Bass)"
+                      onClick={() => updateOrchVol(4, m4Vol > 0 ? 0 : 75)}
+                      style={{
+                        position: "relative",
+                        width: 42,
+                        height: 22,
+                        borderRadius: 999,
+                        border: "1px solid #F43F5E",
+                        background: m4Vol > 0 ? "#E11D48" : theme.bg.subtle,
+                        cursor: "pointer",
+                        padding: 0,
+                        transition: "background 0.15s ease",
+                      }}
+                    >
+                      <span
+                        style={{
+                          position: "absolute",
+                          top: 2,
+                          left: m4Vol > 0 ? 22 : 2,
+                          width: 16,
+                          height: 16,
+                          borderRadius: "50%",
+                          background: "#FFFFFF",
+                          boxShadow: "0 1px 3px rgba(0,0,0,0.35)",
+                          transition: "left 0.15s ease",
+                        }}
+                      />
+                    </button>
+                  </div>
+                </div>
+                <PercentSlider
+                  aria-label="M4 volume"
+                  min={0}
+                  max={100}
+                  step={5}
+                  value={m4Vol}
+                  onChange={(next) => updateOrchVol(4, next)}
+                  accentColor="#F43F5E"
+                />
+                <div style={{ display: "flex", gap: 4, marginTop: 2 }}>
+                  <select
+                    aria-label="Mbira 4 Tuning"
+                    value={tuning4Id}
+                    onChange={(e) => {
+                      const id = e.target.value;
+                      setTuning4Id(id);
+                      orchRef.current = { ...orchRef.current, t4: findTuning(id) };
+                      refreshMixIfPlaying();
+                    }}
+                    style={{
+                      flex: 1,
+                      minWidth: 0,
+                      fontSize: 11,
+                      padding: "2px 4px",
+                      borderRadius: 6,
+                      background: theme.bg.subtle,
+                      color: theme.text.primary,
+                      border: `1px solid ${theme.border.strong}`,
+                    }}
+                  >
+                    {partnerTuningOptions(tuning, rootPitch).map((t) => (
+                      <option key={t.id} value={t.id}>
+                        {t.label.split(" (")[0]}
+                      </option>
+                    ))}
+                  </select>
+                  <select
+                    aria-label="Mbira 4 Root Pitch"
+                    value={rootPitch4}
+                    onChange={(e) => {
+                      const r = e.target.value;
+                      setRootPitch4(r);
+                      orchRef.current = { ...orchRef.current, r4: r };
+                      refreshMixIfPlaying();
+                    }}
+                    style={{
+                      width: 56,
+                      fontSize: 11,
+                      padding: "2px 4px",
+                      borderRadius: 6,
+                      background: theme.bg.subtle,
+                      color: theme.text.primary,
+                      border: `1px solid ${theme.border.strong}`,
+                    }}
+                  >
+                    {ROOT_OPTIONS.filter((r) => compatibleRoots(tuning4, tuning, rootPitch).includes(r.value)).map((r) => (
+                      <option key={r.value} value={r.value}>
+                        {r.value}
+                      </option>
+                    ))}
+                  </select>
+                  <select
+                    aria-label="Mbira 4 Register"
+                    value={reg4}
+                    onChange={(e) => {
+                      const g = Number(e.target.value);
+                      setReg4(g);
+                      orchRef.current = { ...orchRef.current, reg4: g };
+                      refreshMixIfPlaying();
+                    }}
+                    style={{
+                      width: 92,
+                      fontSize: 11,
+                      padding: "2px 4px",
+                      borderRadius: 6,
+                      background: theme.bg.subtle,
+                      color: theme.text.primary,
+                      border: `1px solid ${theme.border.strong}`,
+                    }}
+                  >
+                    {REGISTER_OPTIONS.map((g) => (
+                      <option key={g.value} value={g.value}>
+                        {g.label}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+                <div style={{ display: "flex", gap: 4 }}>
+                  <select
+                    aria-label="Mbira 4 Song"
+                    value={linkSong4 ? songId : song4Id}
+                    onChange={(e) => {
+                      const s = e.target.value as SongId;
+                      setLinkSong4(false);
+                      setSong4Id(s);
+                      orchRef.current = { ...orchRef.current, link4: false, s4: s };
+                      refreshMixIfPlaying();
+                    }}
+                    style={{
+                      flex: 1,
+                      minWidth: 0,
+                      fontSize: 11,
+                      padding: "2px 4px",
+                      borderRadius: 6,
+                      background: theme.bg.subtle,
+                      color: theme.text.primary,
+                      border: `1px solid ${theme.border.strong}`,
+                    }}
+                  >
+                    {compatibleSongsForPartner(songId, tuning, rootPitch, tuning4, rootPitch4).map((s) => (
+                      <option key={s.id} value={s.id}>
+                        M4 Song: {s.label} ({s.prog})
+                      </option>
+                    ))}
+                  </select>
+                  <select
+                    aria-label="Mbira 4 Part"
+                    value={part4}
+                    onChange={(e) => {
+                      const p = e.target.value as OrchestraPart;
+                      setPart4(p);
+                      orchRef.current = { ...orchRef.current, p4: p };
+                      refreshMixIfPlaying();
+                    }}
+                    style={{
+                      flex: 1,
+                      minWidth: 0,
+                      fontSize: 11,
+                      padding: "2px 4px",
+                      borderRadius: 6,
+                      background: theme.bg.subtle,
+                      color: theme.text.primary,
+                      border: `1px solid ${theme.border.strong}`,
+                    }}
+                  >
+                    {ORCHESTRA_PART_OPTIONS.map((p) => (
+                      <option key={p.value} value={p.value}>
+                        {p.label}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+                <select
+                  aria-label="Mbira 4 Instrument Sound"
+                  value={voice4}
+                  onChange={(e) => {
+                    const v = e.target.value as InstrumentVoice;
+                    setVoice4(v);
+                    setBuzzOn((b) => buzzAfterVoiceChange(v, b));
+                    orchRef.current = { ...orchRef.current, v4: v };
+                    refreshMixIfPlaying();
+                  }}
+                  style={{
+                    width: "100%",
+                    fontSize: 11,
+                    padding: "3px 5px",
+                    borderRadius: 6,
+                    background: theme.bg.subtle,
+                    color: theme.text.primary,
+                    border: `1px solid ${theme.border.strong}`,
+                  }}
+                >
+                  {INSTRUMENT_OPTIONS.map((opt) => (
+                    <option key={opt.value} value={opt.value}>
+                      Sound: {opt.label}
+                    </option>
+                  ))}
+                </select>
+                <div style={{ display: "flex", gap: 4 }}>
+                  <button
+                    type="button"
+                    onClick={() => handleFocusMbira(4)}
+                    style={{
+                      flex: 1,
+                      fontSize: 11,
+                      fontWeight: 700,
+                      padding: "3px 6px",
+                      borderRadius: 6,
+                      cursor: "pointer",
+                      border: "1px solid #F43F5E",
+                      background: focusMbira === 4 ? "#F43F5E" : theme.bg.subtle,
+                      color: focusMbira === 4 ? "#FFFFFF" : "#F43F5E",
+                    }}
+                  >
+                    {focusMbira === 4 ? "Playing on board" : "Play on board"}
+                  </button>
+                  <button
+                    type="button"
+                    aria-label="Remove Mbira 4"
+                    onClick={() => handleRemoveMbira(4)}
+                    style={{
+                      fontSize: 11,
+                      padding: "3px 8px",
+                      borderRadius: 6,
+                      cursor: "pointer",
+                      border: `1px solid ${theme.border.strong}`,
+                      background: "transparent",
+                      color: theme.text.secondary,
+                    }}
+                  >
+                    Remove
+                  </button>
+                </div>
+              </div>
+              )}
+              {EXTRA_SLOTS.map((n) => {
+                const c = extras[n];
+                if (!c.added) return null;
+                const col = SLOT_COLORS[n];
+                const tN = TUNINGS.find((x) => x.id === c.tuningId) ?? TUNINGS[0];
+                return (
+                  <div key={`mix-${n}`} style={{ display: "flex", flexDirection: "column", gap: 4 }}>
+                    <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", fontSize: 12, fontWeight: 700, gap: 6 }}>
+                      <span style={{ color: col }}>M{n} · {PART_SHORT[c.part]}</span>{roleLabels()[n] && <span data-role-label={n} style={{ marginLeft: 6, fontSize: 9, fontWeight: 800, padding: "1px 5px", borderRadius: 6, border: "1px solid " + theme.border.subtle, color: theme.text.secondary, whiteSpace: "nowrap" }}>{roleLabels()[n]}</span>}
+                      <div style={{ display: "flex", alignItems: "center", gap: 6 }}>
+                        <span style={{ fontSize: 11, color: theme.text.secondary, minWidth: 32, textAlign: "right" }}>
+                          {c.vol > 0 ? `${c.vol}%` : "Off"}
+                        </span>
+                        <button
+                          type="button"
+                          role="switch"
+                          aria-checked={c.vol > 0}
+                          aria-label={`Toggle M${n}`}
+                          onClick={() => toggleSlotOn(n)}
+                          style={{
+                            position: "relative",
+                            width: 42,
+                            height: 22,
+                            borderRadius: 999,
+                            border: `1px solid ${col}`,
+                            background: c.vol > 0 ? SLOT_COLORS_DARK[n] : theme.bg.subtle,
+                            cursor: "pointer",
+                            padding: 0,
+                          }}
+                        >
+                          <span
+                            style={{
+                              position: "absolute",
+                              top: 2,
+                              left: c.vol > 0 ? 22 : 2,
+                              width: 16,
+                              height: 16,
+                              borderRadius: "50%",
+                              background: "#FFFFFF",
+                              boxShadow: "0 1px 3px rgba(0,0,0,0.35)",
+                            }}
+                          />
+                        </button>
+                      </div>
+                    </div>
+                    <PercentSlider
+                      aria-label={`M${n} volume`}
+                      min={0}
+                      max={100}
+                      step={5}
+                      value={c.vol}
+                      onChange={(next) => {
+                        updateExtra(n, { vol: Math.max(0, Math.min(100, next)) });
+                        refreshMixIfPlaying();
+                      }}
+                      accentColor={col}
+                    />
+                    <div style={{ display: "flex", gap: 4, marginTop: 2 }}>
+                      <select
+                        aria-label={`Mbira ${n} Tuning`}
+                        value={c.tuningId}
+                        onChange={(e) => {
+                          updateExtra(n, { tuningId: e.target.value });
+                          refreshMixIfPlaying();
+                        }}
+                        style={{ flex: 1, minWidth: 0, fontSize: 11, padding: "2px 4px", borderRadius: 6, background: theme.bg.subtle, color: theme.text.primary, border: `1px solid ${theme.border.strong}` }}
+                      >
+                        {partnerTuningOptions(tuning, rootPitch).map((t) => (
+                          <option key={t.id} value={t.id}>
+                            {t.label.split(" (")[0]}
+                          </option>
+                        ))}
+                      </select>
+                      <select
+                        aria-label={`Mbira ${n} Root Pitch`}
+                        value={c.root}
+                        onChange={(e) => {
+                          updateExtra(n, { root: e.target.value });
+                          refreshMixIfPlaying();
+                        }}
+                        style={{ width: 56, fontSize: 11, padding: "2px 4px", borderRadius: 6, background: theme.bg.subtle, color: theme.text.primary, border: `1px solid ${theme.border.strong}` }}
+                      >
+                        {ROOT_OPTIONS.filter((r) => compatibleRoots(tN, tuning, rootPitch).includes(r.value)).map((r) => (
+                          <option key={r.value} value={r.value}>
+                            {r.value}
+                          </option>
+                        ))}
+                      </select>
+                      <select
+                        aria-label={`Mbira ${n} Register`}
+                        value={c.reg}
+                        onChange={(e) => {
+                          updateExtra(n, { reg: Number(e.target.value) });
+                          refreshMixIfPlaying();
+                        }}
+                        style={{ width: 92, fontSize: 11, padding: "2px 4px", borderRadius: 6, background: theme.bg.subtle, color: theme.text.primary, border: `1px solid ${theme.border.strong}` }}
+                      >
+                        {REGISTER_OPTIONS.map((g) => (
+                          <option key={g.value} value={g.value}>
+                            {g.label}
+                          </option>
+                        ))}
+                      </select>
+                    </div>
+                    <div style={{ display: "flex", gap: 4 }}>
+                      <select
+                        aria-label={`Mbira ${n} Song`}
+                        value={c.linked ? songId : c.song}
+                        onChange={(e) => {
+                          updateExtra(n, { linked: false, song: e.target.value as SongId });
+                          refreshMixIfPlaying();
+                        }}
+                        style={{ flex: 1, minWidth: 0, fontSize: 11, padding: "3px 5px", borderRadius: 6, background: theme.bg.subtle, color: theme.text.primary, border: `1px solid ${theme.border.strong}` }}
+                      >
+                        {compatibleSongsForPartner(songId, tuning, rootPitch, tN, c.root).map((s) => (
+                          <option key={s.id} value={s.id}>
+                            M{n} Song: {s.label} ({s.prog})
+                          </option>
+                        ))}
+                      </select>
+                      <select
+                        aria-label={`Mbira ${n} Part`}
+                        value={c.part}
+                        onChange={(e) => {
+                          updateExtra(n, { part: e.target.value as OrchestraPart });
+                          refreshMixIfPlaying();
+                        }}
+                        style={{ flex: 1, minWidth: 0, fontSize: 11, padding: "3px 5px", borderRadius: 6, background: theme.bg.subtle, color: theme.text.primary, border: `1px solid ${theme.border.strong}` }}
+                      >
+                        {ORCHESTRA_PART_OPTIONS.map((p) => (
+                          <option key={p.value} value={p.value}>
+                            {p.label}
+                          </option>
+                        ))}
+                      </select>
+                    </div>
+                    <select
+                      aria-label={`Mbira ${n} Instrument Sound`}
+                      value={c.voice}
+                      onChange={(e) => {
+                        const nextVoice = e.target.value as InstrumentVoice;
+                        updateExtra(n, { voice: nextVoice });
+                        setBuzzOn((b) => buzzAfterVoiceChange(nextVoice, b));
+                        refreshMixIfPlaying();
+                      }}
+                      style={{ width: "100%", fontSize: 11, padding: "3px 5px", borderRadius: 6, background: theme.bg.subtle, color: theme.text.primary, border: `1px solid ${theme.border.strong}` }}
+                    >
+                      {INSTRUMENT_OPTIONS.map((opt) => (
+                        <option key={opt.value} value={opt.value}>
+                          Sound: {opt.label}
+                        </option>
+                      ))}
+                    </select>
+                    <div style={{ display: "flex", gap: 4 }}>
+                      <button
+                        type="button"
+                        onClick={() => handleFocusMbira(n)}
+                        style={{
+                          flex: 1,
+                          fontSize: 11,
+                          fontWeight: 700,
+                          padding: "3px 6px",
+                          borderRadius: 6,
+                          cursor: "pointer",
+                          border: `1px solid ${col}`,
+                          background: focusMbira === n ? col : theme.bg.subtle,
+                          color: focusMbira === n ? "#FFFFFF" : col,
+                        }}
+                      >
+                        {focusMbira === n ? "Playing on board" : "Play on board"}
+                      </button>
+                      <button
+                        type="button"
+                        aria-label={`Remove Mbira ${n}`}
+                        onClick={() => handleRemoveMbira(n)}
+                        style={{
+                          fontSize: 11,
+                          padding: "3px 8px",
+                          borderRadius: 6,
+                          cursor: "pointer",
+                          border: `1px solid ${theme.border.strong}`,
+                          background: "transparent",
+                          color: theme.text.secondary,
+                        }}
+                      >
+                        Remove
+                      </button>
+                    </div>
+                  </div>
+                );
+              })}
+              {/* Stereo placement for every added mbira (M1–M13) */}
+              <DisclosureTriangle testId="stereo-pan" title="Stereo pan" hint="core and bass stay near centre">
+              <div
+                style={{
+                  display: "grid",
+                  gridTemplateColumns: "repeat(auto-fit, minmax(150px, 1fr))",
+                  gap: 8,
+                  padding: "2px 0 0",
+                }}
+              >
+                <span style={{ gridColumn: "1 / -1", fontSize: 11, fontWeight: 800, color: theme.text.primary }}>
+                  Stereo Pan · core and bass stay near centre, interlocking parts spread (L ◀ ▶ R)
+                </span>
+                <label
+                  style={{
+                    gridColumn: "1 / -1",
+                    display: "flex",
+                    alignItems: "center",
+                    gap: 8,
+                    minHeight: 28,
+                    fontSize: 11,
+                    fontWeight: 800,
+                    color: theme.text.primary,
+                  }}
+                >
+                  Clarity · crisp tines &amp; orchestra mix
+                  <PercentSlider
+                    min={0}
+                    max={100}
+                    step={1}
+                    value={Math.round(clarity)}
+                    aria-label="Orchestra clarity and crispness"
+                    onChange={applyClarity}
+                    accentColor="#0891B2"
+                    height={88}
+                  />
+                  <span style={{ minWidth: 28, textAlign: "right", color: theme.text.secondary }}>{Math.round(clarity)}</span>
+                </label>
+                {ALL_SLOTS.filter((n) => slotAdded(n)).map((n) => (
+                  <label key={`pan-${n}`} style={{ display: "flex", alignItems: "center", gap: 6, fontSize: 11, fontWeight: 700, color: SLOT_COLORS[n] }}>
+                    M{n}
+                    <input
+                      type="range"
+                      min={-100}
+                      max={100}
+                      step={5}
+                      value={Math.round(pans[n] * 100)}
+                      aria-label={`M${n} stereo pan`}
+                      onChange={(e) => setSlotPan(n, Number(e.target.value) / 100)}
+                      style={{ flex: 1, minWidth: 60 }}
+                    />
+                    <span style={{ minWidth: 30, textAlign: "right", color: theme.text.secondary }}>{panLabel(pans[n])}</span>
+                  </label>
+                ))}
+              </div>
+              </DisclosureTriangle>
+              <DisclosureTriangle
+                testId="hosho-patterns"
+                title="Hosho patterns"
+                badge={hoshoPatternDisclosureBadge(hoshoPatternById(hoshoPattern).label, hoshoPattern, hoshoOn, hoshoVol)}
+                activeDot={hoshoOn || hoshoPattern !== DEFAULT_HOSHO_PATTERN}
+              >
+                <div style={{ display: "flex", flexDirection: "column", gap: 8 }}>
+                  <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", fontSize: 12, fontWeight: 700, gap: 6 }}>
+                    <span style={{ color: "#10B981" }}>Hosho · 6/8 Shaker</span>
+                    <div style={{ display: "flex", alignItems: "center", gap: 6 }}>
+                      <span style={{ fontSize: 11, color: theme.text.secondary, minWidth: 32, textAlign: "right" }}>
+                        {hoshoOn ? `${hoshoVol}%` : "Off"}
+                      </span>
+                      <button
+                        type="button"
+                        role="switch"
+                        aria-checked={hoshoOn}
+                        aria-label="Toggle Hosho Shaker"
+                        onClick={toggleHoshoPreservingVolume}
+                        style={{
+                          position: "relative",
+                          width: 42,
+                          height: 22,
+                          borderRadius: 999,
+                          border: "1px solid #10B981",
+                          background: hoshoOn ? "#059669" : theme.bg.subtle,
+                          cursor: "pointer",
+                          padding: 0,
+                          transition: "background 0.15s ease",
+                        }}
+                      >
+                        <span
+                          style={{
+                            position: "absolute",
+                            top: 2,
+                            left: hoshoOn ? 22 : 2,
+                            width: 16,
+                            height: 16,
+                            borderRadius: "50%",
+                            background: "#FFFFFF",
+                            boxShadow: "0 1px 3px rgba(0,0,0,0.35)",
+                            transition: "left 0.15s ease",
+                          }}
+                        />
+                      </button>
+                    </div>
+                  </div>
+                  <PercentSlider
+                    aria-label="Hosho volume"
+                    min={0}
+                    max={100}
+                    step={5}
+                    value={hoshoVol}
+                    onChange={(next) => applyMixerUpdate(kushauraVol, kutsinhiraVol, next)}
+                    accentColor="#10B981"
+                  />
+                  <HoshoPatternSelector value={hoshoPattern} onChange={selectHoshoPattern} />
+                  <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", fontSize: 12, fontWeight: 700, gap: 6 }}>
+                    <span style={{ color: "#F59E0B" }}>Shaker Buzz</span>
+                    <button
+                      type="button"
+                      role="switch"
+                      aria-checked={hoshoBuzzOn}
+                      aria-label="Toggle Shaker Buzzer"
+                      onClick={toggleHoshoBuzz}
+                      style={{
+                        position: "relative",
+                        width: 42,
+                        height: 22,
+                        borderRadius: 999,
+                        border: "1px solid #F59E0B",
+                        background: hoshoBuzzOn ? "#B45309" : theme.bg.subtle,
+                        cursor: "pointer",
+                        padding: 0,
+                        transition: "background 0.15s ease",
+                      }}
+                    >
+                      <span
+                        style={{
+                          position: "absolute",
+                          top: 2,
+                          left: hoshoBuzzOn ? 22 : 2,
+                          width: 16,
+                          height: 16,
+                          borderRadius: "50%",
+                          background: "#FFFFFF",
+                          boxShadow: "0 1px 3px rgba(0,0,0,0.35)",
+                          transition: "left 0.15s ease",
+                        }}
+                      />
+                    </button>
+                  </div>
+                </div>
+              </DisclosureTriangle>
+              <DisclosureTriangle
+                testId="ngoma"
+                title="Ngoma"
+                badge={ngomaDisclosureBadge({ on: ngomaOn, volume: ngomaVol, voice: ngomaVoice, pattern: ngomaPattern, pocketMs: ngomaPocketMs }).badge}
+                activeDot={ngomaDisclosureBadge({ on: ngomaOn, volume: ngomaVol, voice: ngomaVoice, pattern: ngomaPattern, pocketMs: ngomaPocketMs }).active}
+                hint="Synthesized drum · placeholder pulse"
+              >
+                <div
+                  data-ngoma-station="true"
+                  style={{
+                    display: "flex",
+                    flexDirection: "column",
+                    gap: 8,
+                    maxWidth: "100%",
+                    overflowX: "hidden",
+                  }}
+                >
+                  <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", fontSize: 12, fontWeight: 700, gap: 6 }}>
+                    <span style={{ color: "#D97706" }}>Ngoma drum</span>
+                    <div style={{ display: "flex", alignItems: "center", gap: 6 }}>
+                      <span style={{ fontSize: 11, color: theme.text.secondary, minWidth: 32, textAlign: "right" }}>
+                        {ngomaOn && ngomaVol > 0 ? `${Math.round(ngomaVol * 100)}%` : "Off"}
+                      </span>
+                      <button
+                        type="button"
+                        role="switch"
+                        aria-checked={ngomaOn}
+                        aria-label="Ngoma drum"
+                        onClick={() =>
+                          updateNgoma({
+                            on: !ngomaOn,
+                            ...(!ngomaOn && ngomaVol <= 0 ? { volume: NGOMA_FACTORY.volume } : {}),
+                          })
+                        }
+                        style={{
+                          position: "relative",
+                          width: 42,
+                          height: 22,
+                          borderRadius: 999,
+                          border: "1px solid #D97706",
+                          background: ngomaOn ? "#B45309" : theme.bg.subtle,
+                          cursor: "pointer",
+                          padding: 0,
+                          transition: "background 0.15s ease",
+                        }}
+                      >
+                        <span
+                          style={{
+                            position: "absolute",
+                            top: 2,
+                            left: ngomaOn ? 22 : 2,
+                            width: 16,
+                            height: 16,
+                            borderRadius: "50%",
+                            background: "#FFFFFF",
+                            boxShadow: "0 1px 3px rgba(0,0,0,0.35)",
+                            transition: "left 0.15s ease",
+                          }}
+                        />
+                      </button>
+                    </div>
+                  </div>
+                  <label style={{ display: "flex", flexDirection: "column", gap: 4, fontSize: 11, fontWeight: 700, color: theme.text.secondary }}>
+                    Level
+                    <PercentSlider
+                      aria-label="Ngoma level"
+                      min={0}
+                      max={100}
+                      step={5}
+                      value={Math.round(ngomaVol * 100)}
+                      onChange={(next) => updateNgoma({ volume: next / 100 })}
+                      accentColor="#D97706"
+                    />
+                  </label>
+                  <div
+                    role="radiogroup"
+                    aria-label="Ngoma voice"
+                    data-ngoma-voice={ngomaVoice}
+                    style={{ display: "flex", flexWrap: "wrap", gap: 4, maxWidth: "100%" }}
+                  >
+                    {(["low", "mid", "low_high"] as const).map((voice) => {
+                      const active = ngomaVoice === voice;
+                      return (
+                        <button
+                          key={voice}
+                          type="button"
+                          role="radio"
+                          aria-checked={active}
+                          aria-label={NGOMA_VOICE_LABELS[voice]}
+                          title={NGOMA_VOICE_LABELS[voice]}
+                          data-ngoma-voice-option={voice}
+                          onClick={() => updateNgoma({ voice })}
+                          style={{
+                            padding: "5px 8px",
+                            minHeight: 30,
+                            borderRadius: 8,
+                            border: active ? "1px solid #D97706" : "1px solid rgba(217,119,6,0.55)",
+                            background: active ? "#B45309" : "rgba(120, 53, 15, 0.35)",
+                            color: "#FFFBEB",
+                            fontSize: 11,
+                            fontWeight: 700,
+                            cursor: "pointer",
+                            lineHeight: 1.15,
+                            whiteSpace: "normal",
+                            maxWidth: "100%",
+                          }}
+                        >
+                          {NGOMA_VOICE_LABELS[voice]}
+                        </button>
+                      );
+                    })}
+                  </div>
+                  <label style={{ display: "flex", flexDirection: "column", gap: 4, fontSize: 11, fontWeight: 700, color: theme.text.secondary }}>
+                    Pattern
+                    <select
+                      aria-label="Ngoma pattern"
+                      data-ngoma-pattern="soft_pulse"
+                      value={ngomaPattern}
+                      onChange={() => undefined}
+                      title="Placeholder guide pulse — not a transcription from a master drummer"
+                      style={{
+                        width: "100%",
+                        maxWidth: "100%",
+                        minHeight: 32,
+                        borderRadius: 8,
+                        border: `1px solid ${theme.border.strong}`,
+                        background: theme.bg.elevated,
+                        color: theme.text.primary,
+                        fontSize: 12,
+                        padding: "4px 8px",
+                      }}
+                    >
+                      <option value="soft_pulse">{NGOMA_PATTERN_LABEL}</option>
+                    </select>
+                  </label>
+                  <label style={{ display: "flex", flexDirection: "column", gap: 4, fontSize: 11, fontWeight: 700, color: theme.text.secondary }}>
+                    Pocket {ngomaPocketMs > 0 ? `+${ngomaPocketMs}` : ngomaPocketMs} ms
+                    <input
+                      type="range"
+                      min={-15}
+                      max={25}
+                      step={1}
+                      value={ngomaPocketMs}
+                      aria-label="Ngoma pocket"
+                      onChange={(e) => updateNgoma({ pocketMs: Number(e.target.value) })}
+                      style={{ width: "100%", maxWidth: "100%" }}
+                    />
+                  </label>
+                  <div
+                    data-ngoma-honest-note="true"
+                    title="Placeholder guide pulse — not a transcription from a master drummer"
+                    style={{ fontSize: 10, lineHeight: 1.4, color: theme.text.secondary, overflowWrap: "anywhere" }}
+                  >
+                    {NGOMA_HONEST_NOTE}
+                  </div>
+                </div>
+              </DisclosureTriangle>
+              {/* Chimurenga guitars (v5.3 candidate): original parts for Karigamombe, off by default */}
+              <DisclosureTriangle
+                testId="guitars"
+                title="Guitars"
+                badge={guitarDisclosureNow.badge}
+                activeDot={guitarDisclosureNow.active}
+                hint="Sungura / electric lead and acoustic"
+              >
+              <div
+                data-guitar-station="true"
+                data-guitar-locked={guitarAvailabilityNow.available ? "0" : "1"}
+                title={!guitarAvailabilityNow.available ? guitarAvailabilityNow.reason || GUITAR_LOCK_LABEL : undefined}
+                style={{
+                  display: "grid",
+                  gridTemplateColumns: "repeat(auto-fit, minmax(175px, 1fr))",
+                  gap: 8,
+                }}
+              >
+                <div style={{ gridColumn: "1 / -1", fontSize: 11, fontWeight: 800, color: theme.text.primary }}>
+                  Chimurenga electric and Tuku-style acoustic (Karigamombe)
+                </div>
+                {!guitarAvailabilityNow.available && (
+                  <div data-guitar-unavailable="true" data-guitar-lock-label="true" style={{ gridColumn: "1 / -1", fontSize: 11, fontWeight: 800, color: theme.text.secondary }}>
+                    {guitarAvailabilityNow.reason || GUITAR_LOCK_LABEL}
+                  </div>
+                )}
+              <div
+                data-guitar-part="electric"
+                data-guitar-available={guitarAvailabilityNow.available ? "1" : "0"}
+                style={{ display: "flex", flexDirection: "column", gap: 4, opacity: guitarAvailabilityNow.available ? 1 : 0.62 }}
+              >
+                <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", fontSize: 12, fontWeight: 700, gap: 6 }}>
+                  <span style={{ color: "#F472B6" }}>Electric Guitar · chimurenga</span>
+                  <div style={{ display: "flex", alignItems: "center", gap: 6 }}>
+                    <span style={{ fontSize: 11, color: theme.text.secondary, minWidth: 32, textAlign: "right" }}>
+                      {!guitarAvailabilityNow.available ? "Locked" : guitarElectricOn && guitarElectricVol > 0 ? guitarElectricVol + "%" : "Off"}
+                    </span>
+                    <button
+                      type="button"
+                      role="switch"
+                      aria-checked={guitarElectricOn && guitarAvailabilityNow.available}
+                      aria-label="Toggle Electric Guitar · chimurenga"
+                      disabled={!guitarAvailabilityNow.available}
+                      title={!guitarAvailabilityNow.available ? guitarAvailabilityNow.reason || GUITAR_LOCK_LABEL : undefined}
+                      onClick={() => updateGuitars({ electricOn: !guitarElectricOn, ...(!guitarElectricOn && guitarElectricVol === 0 ? { electricVol: GUITAR_DEFAULT_VOLUME } : {}) })}
+                      style={{
+                        position: "relative",
+                        width: 42,
+                        height: 22,
+                        borderRadius: 999,
+                        border: "1px solid #F472B6",
+                        background: guitarElectricOn && guitarAvailabilityNow.available ? "#BE185D" : theme.bg.subtle,
+                        cursor: guitarAvailabilityNow.available ? "pointer" : "not-allowed",
+                        padding: 0,
+                        transition: "background 0.15s ease",
+                      }}
+                    >
+                      <span
+                        style={{
+                          position: "absolute",
+                          top: 2,
+                          left: guitarElectricOn && guitarAvailabilityNow.available ? 22 : 2,
+                          width: 16,
+                          height: 16,
+                          borderRadius: "50%",
+                          background: "#FFFFFF",
+                          boxShadow: "0 1px 3px rgba(0,0,0,0.35)",
+                          transition: "left 0.15s ease",
+                        }}
+                      />
+                    </button>
+                  </div>
+                </div>
+                <PercentSlider
+                  aria-label="Electric Guitar · chimurenga volume"
+                  min={0}
+                  max={100}
+                  step={5}
+                  value={guitarElectricVol}
+                  disabled={!guitarAvailabilityNow.available}
+                  onChange={(next) => updateGuitars({ electricVol: next })}
+                  accentColor="#F472B6"
+                />
+              </div>
+              <div
+                data-guitar-part="acoustic"
+                data-guitar-available={guitarAvailabilityNow.available ? "1" : "0"}
+                style={{ display: "flex", flexDirection: "column", gap: 4, opacity: guitarAvailabilityNow.available ? 1 : 0.62 }}
+              >
+                <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", fontSize: 12, fontWeight: 700, gap: 6 }}>
+                  <span style={{ color: "#FBBF24" }}>Acoustic Guitar · Tuku style</span>
+                  <div style={{ display: "flex", alignItems: "center", gap: 6 }}>
+                    <span style={{ fontSize: 11, color: theme.text.secondary, minWidth: 32, textAlign: "right" }}>
+                      {!guitarAvailabilityNow.available ? "Locked" : guitarAcousticOn && guitarAcousticVol > 0 ? guitarAcousticVol + "%" : "Off"}
+                    </span>
+                    <button
+                      type="button"
+                      role="switch"
+                      aria-checked={guitarAcousticOn && guitarAvailabilityNow.available}
+                      aria-label="Toggle Acoustic Guitar · Tuku style"
+                      disabled={!guitarAvailabilityNow.available}
+                      title={!guitarAvailabilityNow.available ? guitarAvailabilityNow.reason || GUITAR_LOCK_LABEL : undefined}
+                      onClick={() => updateGuitars({ acousticOn: !guitarAcousticOn, ...(!guitarAcousticOn && guitarAcousticVol === 0 ? { acousticVol: GUITAR_DEFAULT_VOLUME } : {}) })}
+                      style={{
+                        position: "relative",
+                        width: 42,
+                        height: 22,
+                        borderRadius: 999,
+                        border: "1px solid #FBBF24",
+                        background: guitarAcousticOn && guitarAvailabilityNow.available ? "#B45309" : theme.bg.subtle,
+                        cursor: guitarAvailabilityNow.available ? "pointer" : "not-allowed",
+                        padding: 0,
+                        transition: "background 0.15s ease",
+                      }}
+                    >
+                      <span
+                        style={{
+                          position: "absolute",
+                          top: 2,
+                          left: guitarAcousticOn && guitarAvailabilityNow.available ? 22 : 2,
+                          width: 16,
+                          height: 16,
+                          borderRadius: "50%",
+                          background: "#FFFFFF",
+                          boxShadow: "0 1px 3px rgba(0,0,0,0.35)",
+                          transition: "left 0.15s ease",
+                        }}
+                      />
+                    </button>
+                  </div>
+                </div>
+                <PercentSlider
+                  aria-label="Acoustic Guitar · Tuku style volume"
+                  min={0}
+                  max={100}
+                  step={5}
+                  value={guitarAcousticVol}
+                  disabled={!guitarAvailabilityNow.available}
+                  onChange={(next) => updateGuitars({ acousticVol: next })}
+                  accentColor="#FBBF24"
+                />
+              </div>
+                {guitarLoadError && (
+                  <div style={{ gridColumn: "1 / -1", fontSize: 11, color: theme.text.secondary }}>
+                    Guitar sounds could not be loaded. The mbira plays without them.
+                  </div>
+                )}
+                <div style={{ gridColumn: "1 / -1", fontSize: 10, color: theme.text.secondary }}>
+                  Chimurenga electric: two original guitars (right palm-muted ostinato, left answering line), written for Karigamombe. Acoustic: Tuku style. Guitar sounds: FreePats (CC0).
+                </div>
+              </div>
+              </DisclosureTriangle>
+              {/* Tuning Mix: per-tuning counts on M1–M13, with pairing presets tucked underneath */}
+              <DisclosureTriangle
+                testId="cross-tuning"
+                title="Tuning Mix"
+                badge={tuningMixDisclosureBadge(
+                  tuningMixTotal(readTuningMixSlots()),
+                  tuningMixTuningCount(readTuningMixSlots()),
+                  songsHarmonicallyMatch(
+                    songId,
+                    tuning,
+                    rootPitch,
+                    linkSong2 ? songId : song2Id,
+                    tuning2,
+                    rootPitch2
+                  )
+                )}
+                hint="how many of each tuning"
+              >
+              <div
+                style={{
+                  display: "flex",
+                  flexDirection: "column",
+                  gap: 8,
+                }}
+              >
+                <div
+                  style={{
+                    display: "flex",
+                    flexWrap: "wrap",
+                    alignItems: "center",
+                    justifyContent: "space-between",
+                    gap: 6,
+                  }}
+                >
+                  <span style={{ fontSize: 12, fontWeight: 800, color: theme.text.primary }}>
+                    Tuning Mix · {tuningMixTotal(readTuningMixSlots())} / 13 mbiras
+                  </span>
+                  <span
+                    style={{
+                      fontSize: 10,
+                      fontWeight: 700,
+                      padding: "2px 7px",
+                      borderRadius: 999,
+                      background: songsHarmonicallyMatch(
+                        songId,
+                        tuning,
+                        rootPitch,
+                        linkSong2 ? songId : song2Id,
+                        tuning2,
+                        rootPitch2
+                      )
+                        ? "rgba(34,197,94,0.16)"
+                        : "rgba(245,158,11,0.16)",
+                      color: songsHarmonicallyMatch(
+                        songId,
+                        tuning,
+                        rootPitch,
+                        linkSong2 ? songId : song2Id,
+                        tuning2,
+                        rootPitch2
+                      )
+                        ? "#16A34A"
+                        : "#D97706",
+                      border: "1px solid currentColor",
+                    }}
+                  >
+                    {songsHarmonicallyMatch(
+                      songId,
+                      tuning,
+                      rootPitch,
+                      linkSong2 ? songId : song2Id,
+                      tuning2,
+                      rootPitch2
+                    )
+                      ? "✓ 12-chord harmonic lock · Shared 7-note scale"
+                      : "Auto-aligned pitches"}
+                  </span>
+                </div>
+
+                <div data-tuning-mix="true" style={{ display: "flex", flexDirection: "column", gap: 4 }}>
+                  {TUNING_MIX_IDS.map((id) => {
+                    const mixSlots = readTuningMixSlots();
+                    const count = tuningMixCounts(mixSlots)[id] ?? 0;
+                    const def = TUNINGS.find((item) => item.id === id);
+                    const label = id === "magaya" ? "Magaya Standard Nyamaropa (Bb)" : (def?.label.split(" (")[0] ?? id);
+                    const aligned = def ? alignedRootFor(def, tuning, rootPitch) : null;
+                    const plusDisabled = !aligned || !canAddTuning(mixSlots);
+                    const minusDisabled = !canRemoveTuning(mixSlots, id);
+                    return (
+                      <div
+                        key={id}
+                        data-tuning-mix-row={id}
+                        data-tuning-count={count}
+                        style={{
+                          display: "grid",
+                          gridTemplateColumns: "minmax(0, 1fr) auto",
+                          alignItems: "center",
+                          gap: 8,
+                          padding: "4px 6px",
+                          borderRadius: 8,
+                          border: `1px solid ${count > 0 ? "#F59E0B" : theme.border.subtle}`,
+                          background: count > 0 ? "rgba(245, 158, 11, 0.12)" : theme.bg.elevated,
+                          opacity: count > 0 ? 1 : 0.62,
+                        }}
+                      >
+                        <span style={{ fontSize: 12, fontWeight: 700, color: theme.text.primary, minWidth: 0 }}>
+                          {label}
+                          {aligned ? <span style={{ marginLeft: 6, fontWeight: 600, color: theme.text.secondary }}>{aligned}</span> : null}
+                        </span>
+                        <span style={{ display: "inline-flex", alignItems: "center", gap: 4 }}>
+                          <button
+                            type="button"
+                            aria-label={`Remove one ${label} mbira`}
+                            disabled={minusDisabled}
+                            onClick={() => changeTuningMixCount(id, -1)}
+                            style={{
+                              width: 28,
+                              height: 28,
+                              borderRadius: 6,
+                              border: `1px solid ${theme.border.strong}`,
+                              background: theme.bg.subtle,
+                              color: theme.text.primary,
+                              fontWeight: 800,
+                              cursor: minusDisabled ? "default" : "pointer",
+                              opacity: minusDisabled ? 0.45 : 1,
+                            }}
+                          >
+                            −
+                          </button>
+                          <span data-tuning-mix-count={id} style={{ minWidth: 16, textAlign: "center", fontSize: 13, fontWeight: 800 }}>
+                            {count}
+                          </span>
+                          <button
+                            type="button"
+                            aria-label={`Add one ${label} mbira`}
+                            disabled={plusDisabled}
+                            onClick={() => changeTuningMixCount(id, 1)}
+                            style={{
+                              width: 28,
+                              height: 28,
+                              borderRadius: 6,
+                              border: `1px solid ${theme.border.strong}`,
+                              background: theme.bg.subtle,
+                              color: theme.text.primary,
+                              fontWeight: 800,
+                              cursor: plusDisabled ? "default" : "pointer",
+                              opacity: plusDisabled ? 0.45 : 1,
+                            }}
+                          >
+                            +
+                          </button>
+                        </span>
+                      </div>
+                    );
+                  })}
+                </div>
+
+                {/* Live M1–M13 Ensemble Strip: clearly displays each mbira's own tuning, root, AND song */}
+                <div style={{ display: "flex", flexWrap: "wrap", gap: 6 }}>
+                  {(
+                    [
+                      {
+                        slot: "M1",
+                        color: "#F59E0B",
+                        role: "Lead",
+                        t: tuning,
+                        r: rootPitch,
+                        sid: songId,
+                        reg: 0,
+                      },
+                      ...(kutsinhiraVol > 0
+                        ? [
+                            {
+                              slot: "M2",
+                              color: "#A855F7",
+                              role: "Kutsinhira",
+                              t: tuning2,
+                              r: rootPitch2,
+                              sid: linkSong2 ? songId : song2Id,
+                              reg: 0,
+                            },
+                          ]
+                        : []),
+                      ...(m3Added
+                        ? [
+                            {
+                              slot: "M3",
+                              color: "#0EA5E9",
+                              role: part3 === "duriro" ? "Duriro" : part3,
+                              t: tuning3,
+                              r: rootPitch3,
+                              sid: linkSong3 ? songId : song3Id,
+                              reg: reg3,
+                            },
+                          ]
+                        : []),
+                      ...(m4Added
+                        ? [
+                            {
+                              slot: "M4",
+                              color: "#F43F5E",
+                              role: part4 === "dongonda" ? "Bass" : part4,
+                              t: tuning4,
+                              r: rootPitch4,
+                              sid: linkSong4 ? songId : song4Id,
+                              reg: reg4,
+                            },
+                          ]
+                        : []),
+                      ...EXTRA_SLOTS
+                        .filter((n) => extras[n].added)
+                        .map((n) => ({
+                          slot: `M${n}`,
+                          color: SLOT_COLORS[n],
+                          role: PART_SHORT[extras[n].part],
+                          t: TUNINGS.find((x) => x.id === extras[n].tuningId) ?? TUNINGS[0],
+                          r: extras[n].root,
+                          sid: extras[n].linked ? songId : extras[n].song,
+                          reg: extras[n].reg,
+                        })),
+                    ] as Array<{
+                      slot: string;
+                      color: string;
+                      role: string;
+                      t: TuningDef;
+                      r: string;
+                      sid: SongId;
+                      reg: number;
+                    }>
+                  ).map((ch) => {
+                    const sMeta = SONG_LIST.find((x) => x.id === ch.sid);
+                    const regTag = ch.reg === -1 ? " −1oct" : ch.reg === 1 ? " +1oct" : "";
+                    return (
+                      <div
+                        key={ch.slot}
+                        style={{
+                          fontSize: 11,
+                          padding: "3px 8px",
+                          borderRadius: 6,
+                          background: theme.bg.elevated,
+                          border: `1px solid ${ch.color}`,
+                          color: theme.text.primary,
+                          fontWeight: 600,
+                        }}
+                      >
+                        <span style={{ color: ch.color, fontWeight: 800 }}>{ch.slot}</span>{" "}
+                        ({ch.role}): {ch.r} {ch.t.label.split(" (")[0]}
+                        {regTag} ·{" "}
+                        <strong>
+                          {sMeta?.label ?? ch.sid} ({sMeta?.prog ?? ""})
+                        </strong>
+                      </div>
+                    );
+                  })}
+                </div>
+
+                <details data-quick-pairing-presets="true" style={{ border: `1px solid ${theme.border.subtle}`, borderRadius: 8, padding: "4px 8px" }}>
+                  <summary style={{ cursor: "pointer", fontSize: 12, fontWeight: 800, color: theme.text.primary }}>
+                    Quick pairing presets
+                  </summary>
+                {/* Grouped Cross-Tuning Song Pairing Presets */}
+                {(
+                  [
+                    {
+                      group: "Garikayi Tirikoti Cross-Tuning Pairings",
+                      presets: [
+                        {
+                          label: "★ Nhemamusasa (Nyamaropa) + Karigamombe (Mahororo)",
+                          note: "P4 on Nyamaropa = P1 on Mahororo (exact 12-chord lock)",
+                          m2: "mahororo",
+                          s1: "nhemamusasa" as SongId,
+                          s2: "karigamombe" as SongId,
+                          hide34: true,
+                        },
+                        {
+                          label: "★ Nhemamusasa (Nyamaropa) + Mahororo (High Mahororo)",
+                          note: "Tirikoti documented lesson pairing A (P4 + P1)",
+                          m2: "mahororo",
+                          s1: "nhemamusasa" as SongId,
+                          s2: "mahororo" as SongId,
+                          hide34: true,
+                        },
+                        {
+                          label: "★ Nhemamusasa (Nyamaropa) + Marenje / Nemakonde (Mavembe)",
+                          note: "Tirikoti documented lesson pairing B (P4 + P6)",
+                          m2: "gandanga",
+                          s1: "nhemamusasa" as SongId,
+                          s2: "marenje" as SongId,
+                          hide34: true,
+                        },
+                        {
+                          label: "★ Nhemamusasa Exact + Bukatiende Exact (Mavembe)",
+                          note: "Dual exact 48-pulse transcription interlock (P4 + P6)",
+                          m2: "gandanga",
+                          s1: "nhemamusasa" as SongId,
+                          s2: "bukatiende" as SongId,
+                          hide34: true,
+                        },
+                        {
+                          label: "Tirikoti Trio: Nhemamusasa + Marenje (Mavembe) + Nyabango Bass",
+                          note: "3-mbira Tirikoti Big Deze lineup (P4 + P6 + P5)",
+                          m2: "gandanga",
+                          m3: "nyabango",
+                          s1: "nhemamusasa" as SongId,
+                          s2: "marenje" as SongId,
+                          s3: "nyamamusango" as SongId,
+                          p3: "dongonda" as OrchestraPart,
+                          reg3: -1,
+                          hide4: true,
+                        },
+                        {
+                          label: "Tirikoti 4-Mbira Orchestra: Mahororo + Mavembe + Nyabango",
+                          note: "4-mbira Seven Mbira Orchestra core (P4 + P1 + P6 + P5)",
+                          m2: "mahororo",
+                          m3: "gandanga",
+                          m4: "nyabango",
+                          s1: "nhemamusasa" as SongId,
+                          s2: "mahororo" as SongId,
+                          s3: "marenje" as SongId,
+                          s4: "nyamamusango" as SongId,
+                          p3: "duriro" as OrchestraPart,
+                          p4: "dongonda" as OrchestraPart,
+                          reg3: 0,
+                          reg4: -1,
+                        },
+                      ],
+                    },
+                    {
+                      group: "Bangiza & Traditional Cross-Tuning Pairings",
+                      presets: [
+                        {
+                          label: "Bangiza (Nyamaropa) + Mbavarira (Mavembe)",
+                          note: "Progression-matched: P7 on Nyamaropa = P2 on Mavembe",
+                          m2: "gandanga",
+                          s1: "bangiza" as SongId,
+                          s2: "mbavarira" as SongId,
+                          hide34: true,
+                        },
+                        {
+                          label: "Bangiza (Nyamaropa) + Nhemamusasa (Dambatsoko)",
+                          note: "Progression-matched: P7 on Nyamaropa = P4 on Mujuru Dambatsoko",
+                          m2: "dambatsoko",
+                          s1: "bangiza" as SongId,
+                          s2: "nhemamusasa" as SongId,
+                          hide34: true,
+                        },
+                        {
+                          label: "Nyamaropa + Karigamombe + Mahororo (Matiure 2013 Trio)",
+                          note: "Documented 3-mbira Progression-1 combination",
+                          m2: "same",
+                          m3: "dongonda",
+                          s1: "nyamaropa" as SongId,
+                          s2: "karigamombe" as SongId,
+                          s3: "mahororo" as SongId,
+                          p3: "duriro" as OrchestraPart,
+                          reg3: 0,
+                          hide4: true,
+                        },
+                        {
+                          label: "Katsanzaira + Mazingizi (Octave Pair)",
+                          note: "mbira.org documented Dorian octave pair",
+                          m1: "katsanzaira",
+                          m2: "mazingizi",
+                          s1: "nyamaropa" as SongId,
+                          s2: "nyamaropa" as SongId,
+                          hide34: true,
+                        },
+                      ],
+                    },
+                    {
+                      group: "Mbira dzeNharira / Mawungira eNharira (4-Mbira Orchestra) & Twin",
+                      presets: [
+                        {
+                          label: "Mbira dzeNharira 4-Mbira (Nheketo · Duriro · Dongonda · Nhovapasi)",
+                          note: "Gahamadze 4-register orchestra (same tonal order across registers)",
+                          m2: "same",
+                          m3: "dongonda",
+                          m4: "same",
+                          s1: "nyamaropa" as SongId,
+                          s2: "karigamombe" as SongId,
+                          s3: "mahororo" as SongId,
+                          s4: "nyamaropa" as SongId,
+                          p3: "duriro" as OrchestraPart,
+                          p4: "dongonda" as OrchestraPart,
+                          reg3: 0,
+                          reg4: -1,
+                        },
+                        {
+                          label: "Kakomo Keruninga Style (Nharira / Mawungira 4-Mbira Cross-Tune)",
+                          note: "Reconstructed from documented 4-mbira Nharira/Mawungira lineup (Nheketo · Duriro · Dongonda · Nhovapasi bass)",
+                          m2: "mahororo",
+                          m3: "nemakonde",
+                          m4: "nyabango",
+                          s1: "nhemamusasa" as SongId,
+                          s2: "karigamombe" as SongId,
+                          s3: "marenje" as SongId,
+                          s4: "nyamamusango" as SongId,
+                          p3: "duriro" as OrchestraPart,
+                          p4: "dongonda" as OrchestraPart,
+                          reg3: 0,
+                          reg4: -1,
+                        },
+                        {
+                          label: "Twin Nyamaropa (Same Song · Kushaura + Kutsinhira)",
+                          note: "Traditional 2-mbira ceremony pairing",
+                          m2: "same",
+                          hide34: true,
+                        },
+                      ],
+                    },
+                  ] as Array<{
+                    group: string;
+                    presets: Array<{
+                      label: string;
+                      note: string;
+                      m1?: string;
+                      m2: string;
+                      m3?: string;
+                      m4?: string;
+                      s1?: SongId;
+                      s2?: SongId;
+                      s3?: SongId;
+                      s4?: SongId;
+                      p3?: OrchestraPart;
+                      p4?: OrchestraPart;
+                      reg3?: number;
+                      reg4?: number;
+                      hide34?: boolean;
+                      hide4?: boolean;
+                    }>;
+                  }>
+                ).map((grp) => (
+                  <div key={grp.group} style={{ display: "flex", flexWrap: "wrap", alignItems: "center", gap: 5 }}>
+                    <span style={{ fontSize: 10, fontWeight: 700, color: theme.text.secondary, marginRight: 2 }}>
+                      {grp.group}:
+                    </span>
+                    {grp.presets.map((preset) => {
+                      const baseT =
+                        preset.m1 !== undefined
+                          ? TUNINGS.find((t) => t.id === preset.m1) ?? tuning
+                          : tuning;
+                      const baseR = preset.m1 !== undefined ? baseT.defaultRoot : rootPitch;
+                      const resolve = (id: string | undefined): { t: string; r: string } | null => {
+                        if (!id) return null;
+                        const tid = id === "same" ? baseT.id : id;
+                        const t = TUNINGS.find((x) => x.id === tid) ?? baseT;
+                        return { t: t.id, r: alignedRootFor(t, baseT, baseR) ?? baseR };
+                      };
+                      const p2 = resolve(preset.m2)!;
+                      const p3 = resolve(preset.m3);
+                      const p4 = resolve(preset.m4);
+                      const active =
+                        tuningId === baseT.id &&
+                        rootPitch === baseR &&
+                        tuning2Id === p2.t &&
+                        rootPitch2 === p2.r &&
+                        (preset.s1 === undefined || songId === preset.s1) &&
+                        (preset.s2 === undefined || (linkSong2 ? songId : song2Id) === preset.s2) &&
+                        (!p3 ? !preset.hide34 || !m3Added : m3Added && tuning3Id === p3.t && rootPitch3 === p3.r) &&
+                        (!p4 ? (!preset.hide34 && !preset.hide4) || !m4Added : m4Added && tuning4Id === p4.t && rootPitch4 === p4.r);
+                      return (
+                        <button
+                          key={preset.label}
+                          type="button"
+                          title={preset.note}
+                          data-cross-tuning-preset={preset.label}
+                          onClick={() => {
+                            if (!demoPlayingRef.current) stopSongAudio();
+                            setTuningId(baseT.id);
+                            setRootPitch(baseR);
+                            setTuning2Id(p2.t);
+                            setRootPitch2(p2.r);
+                            const nextS1 = preset.s1 ?? songId;
+                            if (preset.s1 !== undefined) setSongId(preset.s1);
+                            if (preset.s2 !== undefined) {
+                              setSong2Id(preset.s2);
+                              setLinkSong2(preset.s2 === nextS1 && p2.t === baseT.id);
+                            } else {
+                              setSong2Id(nextS1);
+                              setLinkSong2(true);
+                            }
+                            let nextOrch = { ...orchRef.current };
+                            if (p3) {
+                              const s3Val = preset.s3 ?? nextS1;
+                              const p3Part = preset.p3 ?? "duriro";
+                              const r3Reg = preset.reg3 ?? 0;
+                              setM3Added(true);
+                              setTuning3Id(p3.t);
+                              setRootPitch3(p3.r);
+                              setSong3Id(s3Val);
+                              setLinkSong3(false);
+                              setPart3(p3Part);
+                              setReg3(r3Reg);
+                              nextOrch = {
+                                ...nextOrch,
+                                m3Added: true,
+                                t3: TUNINGS.find((x) => x.id === p3.t) ?? nextOrch.t3,
+                                r3: p3.r,
+                                s3: s3Val,
+                                link3: false,
+                                p3: p3Part,
+                                reg3: r3Reg,
+                              };
+                            } else if (preset.hide34) {
+                              setM3Added(false);
+                              nextOrch = { ...nextOrch, m3Added: false };
+                            }
+                            if (p4) {
+                              const s4Val = preset.s4 ?? nextS1;
+                              const p4Part = preset.p4 ?? "dongonda";
+                              const r4Reg = preset.reg4 ?? -1;
+                              setM4Added(true);
+                              setTuning4Id(p4.t);
+                              setRootPitch4(p4.r);
+                              setSong4Id(s4Val);
+                              setLinkSong4(false);
+                              setPart4(p4Part);
+                              setReg4(r4Reg);
+                              nextOrch = {
+                                ...nextOrch,
+                                m4Added: true,
+                                t4: TUNINGS.find((x) => x.id === p4.t) ?? nextOrch.t4,
+                                r4: p4.r,
+                                s4: s4Val,
+                                link4: false,
+                                p4: p4Part,
+                                reg4: r4Reg,
+                              };
+                            } else if (preset.hide34 || preset.hide4) {
+                              setM4Added(false);
+                              nextOrch = { ...nextOrch, m4Added: false };
+                            }
+                            orchRef.current = nextOrch;
+                          }}
+                          style={{
+                            padding: "3px 8px",
+                            borderRadius: 6,
+                            border: active ? "1px solid #A855F7" : `1px solid ${theme.border.strong}`,
+                            background: active ? "#7C3AED" : theme.bg.elevated,
+                            color: active ? "#FFFFFF" : theme.text.primary,
+                            fontSize: 11,
+                            fontWeight: 600,
+                            cursor: "pointer",
+                          }}
+                        >
+                          {preset.label}
+                        </button>
+                      );
+                    })}
+                  </div>
+                ))}
+
+                <span style={{ fontSize: 10, color: theme.text.secondary }}>
+                  When cross-tuned, M2–M6 automatically switch to their real native companion song on that
+                  tuning (e.g. Nhemamusasa on Nyamaropa + Karigamombe/Mahororo on Mahororo, or + Marenje on
+                  Mavembe; Bangiza on Nyamaropa + Mbavarira on Mavembe) so every mbira plays its own song
+                  in true 12-chord harmonic lock.
+                </span>
+                </details>
+              </div>
+              </DisclosureTriangle>
+            </div>
+
+            <div
+              style={{
+                display: "flex",
+                flexWrap: "wrap",
+                alignItems: "center",
+                justifyContent: "space-between",
+                gap: 8,
+                marginBottom: 10,
+                padding: "8px 12px",
+                borderRadius: 10,
+                background: theme.bg.elevated,
+                border: `1px solid ${theme.border.subtle}`,
+              }}
+            >
+              <div style={{ display: "flex", flexWrap: "wrap", alignItems: "center", gap: 6 }}>
+                {SONG_LIST.map((s) => (
+                  <button
+                    key={s.id}
+                    type="button"
+                    data-song-id={s.id}
+                    aria-pressed={songId === s.id}
+                    onClick={() => handleSongChange(s.id)}
+                    style={{
+                      padding: "5px 9px",
+                      borderRadius: 8,
+                      border:
+                        songId === s.id
+                          ? "1px solid #F59E0B"
+                          : `1px solid ${theme.border.strong}`,
+                      background: songId === s.id ? "#B45309" : theme.bg.subtle,
+                      color: songId === s.id ? "#FFFFFF" : theme.text.primary,
+                      fontSize: 12,
+                      fontWeight: 700,
+                      cursor: "pointer",
+                    }}
+                  >
+                    {s.label} ({s.prog})
+                  </button>
+                ))}
+                <button
+                  type="button"
+                  onClick={() => {
+                    setPartMode((m) => (m === "kushaura" ? "kutsinhira" : "kushaura"));
+                    setLessonStepIdx(0);
+                  }}
+                  style={{
+                    padding: "5px 9px",
+                    borderRadius: 8,
+                    border: "1px solid #8B5CF6",
+                    background: partMode === "kutsinhira" ? "#7C3AED" : theme.bg.subtle,
+                    color: partMode === "kutsinhira" ? "#FFFFFF" : theme.text.primary,
+                    fontSize: 12,
+                    fontWeight: 600,
+                    cursor: "pointer",
+                  }}
+                >
+                  {partMode === "kushaura" ? "Part: Kushaura" : "Part: Kutsinhira"}
+                </button>
+                {(
+                  [
+                    { id: "off", label: "Free Play" },
+                    { id: "chords", label: "1. Chords" },
+                    { id: "left", label: "2. Left Hand" },
+                    { id: "right", label: "3. Right Hand" },
+                    { id: "both", label: "4. Both Hands" },
+                  ] as Array<{ id: LessonStage; label: string }>
+                ).map((btn) => (
+                  <button
+                    key={btn.id}
+                    type="button"
+                    onClick={() => handleStageChange(btn.id)}
+                    style={{
+                      padding: "5px 10px",
+                      borderRadius: 8,
+                      border:
+                        lessonStage === btn.id
+                          ? "1px solid #06B6D4"
+                          : `1px solid ${theme.border.strong}`,
+                      background:
+                        lessonStage === btn.id ? "#0891B2" : theme.bg.subtle,
+                      color: lessonStage === btn.id ? "#FFFFFF" : theme.text.primary,
+                      fontSize: 12,
+                      fontWeight: 600,
+                      cursor: "pointer",
+                    }}
+                  >
+                    {btn.label}
+                  </button>
+                ))}
+                <button
+                  type="button"
+                  onClick={cycleLoudness}
+                  style={{
+                    padding: "5px 10px",
+                    borderRadius: 8,
+                    border: "1px solid #F59E0B",
+                    background:
+                      loudness === "max"
+                        ? "#D97706"
+                        : loudness === "loud"
+                          ? "#B45309"
+                          : theme.bg.subtle,
+                    color: loudness === "normal" ? theme.text.primary : "#FFFFFF",
+                    fontSize: 12,
+                    fontWeight: 700,
+                    cursor: "pointer",
+                  }}
+                >
+                  {loudness === "max"
+                    ? "Vol: MAX Boost"
+                    : loudness === "loud"
+                      ? "Vol: Loud"
+                      : "Vol: Normal"}
+                </button>
+                <DisclosureTriangle
+                  testId="hosho-patterns-songbar"
+                  title="Hosho patterns"
+                  badge={hoshoPatternDisclosureBadge(hoshoPatternById(hoshoPattern).label, hoshoPattern, hoshoOn, hoshoVol)}
+                  activeDot={hoshoOn || hoshoPattern !== DEFAULT_HOSHO_PATTERN}
+                  style={{ flex: "1 1 180px", minWidth: 160 }}
+                >
+                  <div style={{ display: "flex", flexDirection: "column", gap: 8 }}>
+                    <button
+                      type="button"
+                      data-testid="hosho-toggle"
+                      role="switch"
+                      aria-checked={hoshoOn}
+                      aria-label="Toggle Hosho Shaker"
+                      onClick={toggleHoshoPreservingVolume}
+                      style={{
+                        padding: "5px 10px",
+                        borderRadius: 8,
+                        border: "1px solid #10B981",
+                        background: hoshoOn ? "#059669" : theme.bg.subtle,
+                        color: hoshoOn ? "#FFFFFF" : theme.text.primary,
+                        fontSize: 12,
+                        fontWeight: 600,
+                        cursor: "pointer",
+                      }}
+                    >
+                      {hoshoOn ? "Hosho 6/8 On" : "Hosho 6/8"}
+                    </button>
+                    <HoshoPatternSelector
+                      value={hoshoPattern}
+                      onChange={selectHoshoPattern}
+                      compact
+                    />
+                    <button
+                      type="button"
+                      role="switch"
+                      aria-checked={hoshoBuzzOn}
+                      aria-label={hoshoBuzzOn ? "Turn shaker buzzer off" : "Turn shaker buzzer on"}
+                      onClick={toggleHoshoBuzz}
+                      style={{
+                        padding: "5px 10px",
+                        borderRadius: 8,
+                        border: "1px solid #F59E0B",
+                        background: hoshoBuzzOn ? "#B45309" : theme.bg.subtle,
+                        color: hoshoBuzzOn ? "#FFFFFF" : theme.text.primary,
+                        fontSize: 12,
+                        fontWeight: 600,
+                        cursor: "pointer",
+                      }}
+                    >
+                      {hoshoBuzzOn ? "Shaker Buzz: On" : "Shaker Buzz: Off"}
+                    </button>
+                  </div>
+                </DisclosureTriangle>
+              </div>
+              {SONG_STUDY_NOTES[songId] && (
+                <DisclosureTriangle
+                  testId="study-notes"
+                  title="Credits & Study Notes"
+                  hint={SONG_LIST.find((x) => x.id === songId)?.label ?? songId}
+                  style={{ flex: "1 1 100%" }}
+                >
+              {SONG_STUDY_NOTES[songId] && (
+                <div
+                  style={{
+                    fontSize: 11,
+                    color: theme.text.secondary,
+                    margin: "0 0 8px 2px",
+                    lineHeight: 1.4,
+                  }}
+                >
+                  Study reference (personal): {SONG_LIST.find((x) => x.id === songId)?.label ?? songId} ·{" "}
+                  {SONG_LIST.find((x) => x.id === songId)?.prog ?? ""} · lesson tuning{" "}
+                  {SONG_STUDY_NOTES[songId]?.tuning} · masters: {SONG_STUDY_NOTES[songId]?.masters}
+                  {SONG_STUDY_NOTES[songId]?.note ? " · " + SONG_STUDY_NOTES[songId]?.note : ""}
+                </div>
+              )}
+              <SongStudySourceLinks songId={songId} />
+              {songId === CHEMUTENGURE_SONG_ID && EXACT_SONGS.chemutengure && (
+                <div
+                  data-chemutengure-credits="true"
+                  style={{
+                    fontSize: 11,
+                    color: theme.text.secondary,
+                    margin: "0 0 8px 2px",
+                    lineHeight: 1.4,
+                  }}
+                >
+                  {EXACT_SONGS.chemutengure.credit}{" "}
+                  <a href={EXACT_SONGS.chemutengure.source} target="_blank" rel="noreferrer">
+                    Kushaura 2
+                  </a>
+                  {" · "}
+                  <a href="https://www.youtube.com/watch?v=GQfHAgLi8w4" target="_blank" rel="noreferrer">
+                    Kutsinhira 1 Basics
+                  </a>
+                </div>
+              )}
+                </DisclosureTriangle>
+              )}
+            </div>
+          </DisclosureTriangle>
+        )}
+
       </Section>
 
       <DisclosureTriangle testId="tuning-settings" title="Tuning & Settings" hint={tuning.note}>

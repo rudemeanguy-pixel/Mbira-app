@@ -2,19 +2,19 @@
  * Compact, versioned share links for a Playable Mbira mix.
  *
  * The wire format is a base64url JSON object with `v: 1` and short keys.
- * Fields that match the factory mix (Mbavarira, Gandanga A, single classic
- * no-buzzer mbira, hosho ready but off) are omitted so untouched setups
- * stay a few characters long.
+ * Fields that match the factory mix (Mbavarira, Gandanga A, Mbira With Buzzer,
+ * hosho ready but off) are omitted so untouched setups stay a few characters long.
  *
- * Playable Mbira's percussion bus is the hosho shaker (level, pattern, buzz).
- * Chopi timbila is a per-slot voice (`timbila`), not a separate track.
- * There is no ngoma / drum bus in this instrument — drum-like feel is the
- * hosho pattern. Groove lives in the variation block; concert pitch is `hz`.
+ * Playable Mbira's percussion buses are the hosho shaker (level, pattern, buzz)
+ * and an optional synthesized ngoma layer (`ng`). Ngoma is omitted from the
+ * wire when it is off or still at factory defaults, so legacy `?mix=` links
+ * stay byte-identical. Chopi timbila is a per-slot voice (`timbila`), not a
+ * separate track. Groove lives in the variation block; concert pitch is `hz`.
  */
 
 export const MIX_SHARE_VERSION = 1;
 export const SAVED_BEATS_STORAGE_KEY = "mbira-app.savedBeats.v1";
-const MAX_PAYLOAD_CHARS = 8000;
+const MAX_PAYLOAD_CHARS = 12000;
 const MAX_SAVED_BEATS = 24;
 const MAX_TITLE_CHARS = 80;
 
@@ -42,6 +42,7 @@ const SONGS = [
   "shumbayemukwasha",
   "guruswa",
   "nhemamusasayepasi",
+  "chemutengure",
 ] as const;
 
 const TUNINGS = [
@@ -93,6 +94,8 @@ const PARTS = [
 
 const VARIATION_STYLES = ["core", "bass", "high", "sync", "dense", "sparse", "auto"] as const;
 const HOSHO_PATTERNS = ["classic", "driving", "cross", "halftime"] as const;
+const NGOMA_VOICES = ["low", "mid", "low_high"] as const;
+const NGOMA_PATTERNS = ["soft_pulse"] as const;
 const MODES = ["player", "teacher"] as const;
 const PART_MODES = ["kushaura", "kutsinhira"] as const;
 const STAGES = ["off", "chords", "left", "right", "both"] as const;
@@ -119,7 +122,16 @@ export interface MixHoshoShare {
   buzz: boolean;
 }
 
-/** One mbira in the M1–M10 mixing station. `offset` is the octave register. */
+/** Optional synthesized ngoma bus. Factory default is off, so legacy links omit `ng`. */
+export interface MixNgomaShare {
+  on: boolean;
+  volume: number;
+  voice: (typeof NGOMA_VOICES)[number];
+  pattern: (typeof NGOMA_PATTERNS)[number];
+  pocketMs: number;
+}
+
+/** One mbira in the M1–M13 mixing station. `offset` is the octave register. */
 export interface MixSlotShare {
   enabled: boolean;
   song: string;
@@ -150,13 +162,38 @@ export interface MixShareState {
   octaveColors: boolean;
   dualBoards: boolean;
   soloVol: number;
-  focus: 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8 | 9 | 10;
+  focus: 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8 | 9 | 10 | 11 | 12 | 13;
   variationOpen: boolean;
   referenceHz: number;
   variation: MixVariationShare;
   hosho: MixHoshoShare;
-  /** M1–M10. Links made before M7–M10 existed decode with M7–M10 at their defaults (off). */
+  ngoma: MixNgomaShare;
+  /** Auto Mixer register balance. 0 is omitted from `?mix=` links. */
+  goLowHigh: number;
+  /** Natural M1–M13 offsets captured when Go Low · Go High leaves 0. */
+  registerBaseline?: number[];
+  /** M1–M13. Older links decode missing M7–M13 slots at their defaults (off). */
   slots: MixSlotShare[];
+}
+
+export const MIX_BPM_MIN = 40;
+export const MIX_BPM_MAX = 200;
+
+export const MIX_BPM_STEP = 0.1;
+
+export function clampMixBpm(value: number): number {
+  if (!Number.isFinite(value)) return 105;
+  const clamped = Math.max(MIX_BPM_MIN, Math.min(MIX_BPM_MAX, value));
+  return Math.round(clamped * 10) / 10;
+}
+
+export function stepMixBpm(value: number, delta: number): number {
+  return clampMixBpm(clampMixBpm(value) + delta);
+}
+
+export function formatMixBpm(value: number): string {
+  const bpm = clampMixBpm(value);
+  return Number.isInteger(bpm) ? String(bpm) : bpm.toFixed(1);
 }
 
 export interface DecodeMixResult {
@@ -175,19 +212,23 @@ export interface SavedBeat {
 }
 
 const DEFAULT_SLOTS: readonly MixSlotShare[] = [
-  { enabled: true, song: "mbavarira", linked: true, tuning: "gandanga", root: "A", voice: "mbira_clean", volume: 100, pan: 0, part: "kushaura", offset: 0 },
-  { enabled: false, song: "mbavarira", linked: true, tuning: "gandanga", root: "A", voice: "mbira_clean", volume: 0, pan: 0.3, part: "kutsinhira", offset: 0 },
-  { enabled: false, song: "mbavarira", linked: true, tuning: "gandanga", root: "A", voice: "mbira_clean", volume: 80, pan: -0.38, part: "duriro", offset: 0 },
-  { enabled: false, song: "mbavarira", linked: true, tuning: "gandanga", root: "A", voice: "mbira_clean", volume: 75, pan: -0.08, part: "dongonda", offset: 0 },
-  { enabled: false, song: "mbavarira", linked: true, tuning: "nyamaropa", root: "G", voice: "mbira_clean", volume: 75, pan: 0.5, part: "high_counter", offset: 1 },
-  { enabled: false, song: "mbavarira", linked: true, tuning: "dongonda", root: "G", voice: "mbira_clean", volume: 72, pan: 0.12, part: "bass_interlock", offset: -1 },
+  { enabled: true, song: "mbavarira", linked: true, tuning: "gandanga", root: "A", voice: "real_mbira", volume: 100, pan: 0, part: "kushaura", offset: 0 },
+  { enabled: false, song: "mbavarira", linked: true, tuning: "gandanga", root: "A", voice: "real_mbira", volume: 0, pan: 0.3, part: "kutsinhira", offset: 0 },
+  { enabled: false, song: "mbavarira", linked: true, tuning: "gandanga", root: "A", voice: "real_mbira", volume: 80, pan: -0.38, part: "duriro", offset: 0 },
+  { enabled: false, song: "mbavarira", linked: true, tuning: "gandanga", root: "A", voice: "real_mbira", volume: 75, pan: -0.08, part: "dongonda", offset: 0 },
+  { enabled: false, song: "mbavarira", linked: true, tuning: "nyamaropa", root: "G", voice: "real_mbira", volume: 75, pan: 0.5, part: "high_counter", offset: 1 },
+  { enabled: false, song: "mbavarira", linked: true, tuning: "dongonda", root: "G", voice: "real_mbira", volume: 72, pan: 0.12, part: "bass_interlock", offset: -1 },
   // M7–M10 (v5.3): off by default, doubling existing core parts in Mbira 1's tuning.
-  { enabled: false, song: "mbavarira", linked: true, tuning: "gandanga", root: "A", voice: "mbira_clean", volume: 70, pan: -0.5, part: "kushaura", offset: 0 },
-  { enabled: false, song: "mbavarira", linked: true, tuning: "gandanga", root: "A", voice: "mbira_clean", volume: 70, pan: 0.4, part: "kutsinhira", offset: 0 },
-  { enabled: false, song: "mbavarira", linked: true, tuning: "gandanga", root: "A", voice: "mbira_clean", volume: 68, pan: -0.24, part: "duriro", offset: 0 },
-  { enabled: false, song: "mbavarira", linked: true, tuning: "gandanga", root: "A", voice: "mbira_clean", volume: 66, pan: 0.22, part: "dongonda", offset: 0 },
+  { enabled: false, song: "mbavarira", linked: true, tuning: "gandanga", root: "A", voice: "real_mbira", volume: 70, pan: -0.5, part: "kushaura", offset: 0 },
+  { enabled: false, song: "mbavarira", linked: true, tuning: "gandanga", root: "A", voice: "real_mbira", volume: 70, pan: 0.4, part: "kutsinhira", offset: 0 },
+  { enabled: false, song: "mbavarira", linked: true, tuning: "gandanga", root: "A", voice: "real_mbira", volume: 68, pan: -0.24, part: "duriro", offset: 0 },
+  { enabled: false, song: "mbavarira", linked: true, tuning: "gandanga", root: "A", voice: "real_mbira", volume: 66, pan: 0.22, part: "dongonda", offset: 0 },
+  // M11–M13: off by default. Second high line, second bass interlock, and a +1 oct solo.
+  { enabled: false, song: "mbavarira", linked: true, tuning: "nyamaropa", root: "C", voice: "real_mbira", volume: 64, pan: -0.62, part: "high_counter", offset: 1 },
+  { enabled: false, song: "mbavarira", linked: true, tuning: "dongonda", root: "C", voice: "real_mbira", volume: 62, pan: 0.56, part: "bass_interlock", offset: -1 },
+  { enabled: false, song: "mbavarira", linked: true, tuning: "gandanga", root: "A", voice: "real_mbira", volume: 60, pan: -0.14, part: "solo", offset: 1 },
 ];
-const SLOT_COUNT = 10;
+const SLOT_COUNT = 13;
 const SLOT_INDEXES = Array.from({ length: SLOT_COUNT }, (_, i) => i);
 
 export function defaultMixShareState(): MixShareState {
@@ -213,8 +254,19 @@ export function defaultMixShareState(): MixShareState {
     referenceHz: 440,
     variation: { style: "core", bass: 0, high: 0, density: 50, every: 2, evolve: false, highLines: false },
     hosho: { on: false, volume: 70, pattern: "classic", buzz: true },
+    ngoma: { on: false, volume: 0.35, voice: "low_high", pattern: "soft_pulse", pocketMs: 0 },
+    goLowHigh: 0,
     slots: DEFAULT_SLOTS.map((slot) => ({ ...slot })),
   };
+}
+
+function sanitizeRegisterBaseline(raw: unknown): number[] | undefined {
+  if (!Array.isArray(raw) || raw.length === 0) return undefined;
+  const out: number[] = [];
+  for (let i = 0; i < SLOT_COUNT; i++) {
+    out.push(clampInt(raw[i], 0, -1, 1));
+  }
+  return out;
 }
 
 function asRecord(value: unknown): Record<string, unknown> | null {
@@ -316,16 +368,47 @@ function sanitizeHosho(raw: unknown): MixHoshoShare {
   };
 }
 
+function clampNgomaVolume(value: unknown, fallback: number): number {
+  const n = typeof value === "number" ? value : typeof value === "string" && value.trim() !== "" ? Number(value) : NaN;
+  if (!Number.isFinite(n)) return fallback;
+  const unit = n > 1 ? n / 100 : n;
+  return Math.round(Math.max(0, Math.min(1, unit)) * 1000) / 1000;
+}
+
+function sanitizeNgoma(raw: unknown): MixNgomaShare {
+  const defaults = defaultMixShareState().ngoma;
+  const rec = asRecord(raw);
+  if (!rec) return { ...defaults };
+  return {
+    on: pickBool(rec.on, defaults.on),
+    volume: rec.volume !== undefined ? clampNgomaVolume(rec.volume, defaults.volume) : defaults.volume,
+    voice: pickEnum(rec.voice, NGOMA_VOICES, defaults.voice),
+    pattern: pickEnum(rec.pattern, NGOMA_PATTERNS, defaults.pattern),
+    pocketMs: clampInt(rec.pocketMs, defaults.pocketMs, -15, 25),
+  };
+}
+
+function ngomaIsDefault(ngoma: MixNgomaShare): boolean {
+  const defaults = defaultMixShareState().ngoma;
+  return (
+    ngoma.on === defaults.on &&
+    ngoma.volume === defaults.volume &&
+    ngoma.voice === defaults.voice &&
+    ngoma.pattern === defaults.pattern &&
+    ngoma.pocketMs === defaults.pocketMs
+  );
+}
+
 /** Fill any missing or illegal field from the factory mix. Never throws. */
 export function sanitizeMixShareState(input: unknown): MixShareState {
   const defaults = defaultMixShareState();
   const rec = asRecord(input);
   if (!rec) return defaults;
   const slotsIn = Array.isArray(rec.slots) ? rec.slots : null;
-  const focus = clampInt(rec.focus, defaults.focus, 1, 10);
+  const focus = clampInt(rec.focus, defaults.focus, 1, 13);
   return {
     title: sanitizeTitle(rec.title),
-    bpm: clampInt(rec.bpm, defaults.bpm, 40, 200),
+    bpm: clampMixBpm(typeof rec.bpm === "number" ? rec.bpm : typeof rec.bpm === "string" && rec.bpm.trim() !== "" ? Number(rec.bpm) : defaults.bpm),
     mode: pickEnum(rec.mode, MODES, defaults.mode),
     partMode: pickEnum(rec.partMode, PART_MODES, defaults.partMode),
     stage: pickEnum(rec.stage, STAGES, defaults.stage),
@@ -340,11 +423,18 @@ export function sanitizeMixShareState(input: unknown): MixShareState {
     octaveColors: pickBool(rec.octaveColors, defaults.octaveColors),
     dualBoards: pickBool(rec.dualBoards, defaults.dualBoards),
     soloVol: clampInt(rec.soloVol, defaults.soloVol, 0, 400),
-    focus: (focus >= 2 && focus <= 10 ? focus : 1) as MixShareState["focus"],
+    focus: (focus >= 2 && focus <= 13 ? focus : 1) as MixShareState["focus"],
     variationOpen: pickBool(rec.variationOpen, defaults.variationOpen),
     referenceHz: clampHz(rec.referenceHz, defaults.referenceHz),
     variation: sanitizeVariation(rec.variation),
     hosho: sanitizeHosho(rec.hosho),
+    ngoma: sanitizeNgoma(rec.ngoma),
+    goLowHigh: clampInt(rec.goLowHigh, defaults.goLowHigh, -100, 100),
+    ...(() => {
+      const baseline = sanitizeRegisterBaseline(rec.registerBaseline);
+      const amount = clampInt(rec.goLowHigh, defaults.goLowHigh, -100, 100);
+      return baseline && amount !== 0 ? { registerBaseline: baseline } : {};
+    })(),
     slots: SLOT_INDEXES.map((index) => sanitizeSlot(index, slotsIn ? slotsIn[index] : undefined)),
   };
 }
@@ -378,6 +468,7 @@ function expandWire(rec: Record<string, unknown>): Record<string, unknown> {
   }
   const variation = asRecord(rec.va);
   const hosho = asRecord(rec.h);
+  const ngoma = asRecord(rec.ng);
   return {
     title: rec.t,
     bpm: rec.b,
@@ -418,6 +509,17 @@ function expandWire(rec: Record<string, unknown>): Record<string, unknown> {
           buzz: hosho.z,
         }
       : undefined,
+    ngoma: ngoma
+      ? {
+          on: ngoma.o,
+          volume: ngoma.g,
+          voice: ngoma.v,
+          pattern: ngoma.p,
+          pocketMs: ngoma.k,
+        }
+      : undefined,
+    goLowHigh: rec.gl,
+    registerBaseline: rec.gr,
     slots,
   };
 }
@@ -477,6 +579,21 @@ function toWire(state: MixShareState): Record<string, unknown> {
   if (state.hosho.pattern !== defaults.hosho.pattern) hosho.p = state.hosho.pattern;
   if (state.hosho.buzz !== defaults.hosho.buzz) hosho.z = state.hosho.buzz;
   if (Object.keys(hosho).length > 0) wire.h = hosho;
+
+  if (!ngomaIsDefault(state.ngoma) && state.ngoma.on) {
+    wire.ng = {
+      o: state.ngoma.on,
+      g: Math.round(state.ngoma.volume * 100),
+      v: state.ngoma.voice,
+      p: state.ngoma.pattern,
+      k: state.ngoma.pocketMs,
+    };
+  }
+
+  if (state.goLowHigh !== 0) {
+    wire.gl = state.goLowHigh;
+    if (state.registerBaseline && state.registerBaseline.length > 0) wire.gr = state.registerBaseline;
+  }
 
   const slots: Record<string, unknown> = {};
   state.slots.forEach((slot, index) => {

@@ -2,7 +2,8 @@ import QRCode from "qrcode";
 
 /** Four light modules on every side — the quiet zone phone cameras need. */
 export const QR_MARGIN = 4;
-export const QR_ERROR_CORRECTION = "M" as const;
+export const QR_ERROR_CORRECTION = "H" as const;
+export const QR_ERROR_CORRECTION_FALLBACK = "M" as const;
 
 export interface QrMatrix {
   size: number;
@@ -16,7 +17,12 @@ export interface QrMatrix {
  * Dark modules are true; the margin cells stay false (white).
  */
 export function encodeQrMatrix(text: string): QrMatrix {
-  const qr = QRCode.create(text, { errorCorrectionLevel: QR_ERROR_CORRECTION });
+  let qr;
+  try {
+    qr = QRCode.create(text, { errorCorrectionLevel: QR_ERROR_CORRECTION });
+  } catch {
+    qr = QRCode.create(text, { errorCorrectionLevel: QR_ERROR_CORRECTION_FALLBACK });
+  }
   const count = qr.modules.size;
   const margin = QR_MARGIN;
   const size = count + margin * 2;

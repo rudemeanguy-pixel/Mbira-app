@@ -6,6 +6,7 @@ import {
   crossTuningDisclosureBadge,
   guitarDisclosureStatus,
   hoshoPatternDisclosureBadge,
+  mixingStationDisclosureBadge,
   tuningMixDisclosureBadge,
 } from "./uiDisclosure.ts";
 
@@ -68,13 +69,34 @@ check("both live guitar parts share one badge", both.badge === "Electric + Acous
 check("cross-tuning summary shows lock and pairing count", crossTuningDisclosureBadge(true) === `12-chord lock · ${CROSS_TUNING_PRESET_COUNT} pairings`);
 check("tuning mix summary shows active count and tunings", tuningMixDisclosureBadge(4, 1, true) === "4 mbiras · 1 tuning · 12-chord lock");
 check("tuning mix summary pluralizes tunings", tuningMixDisclosureBadge(7, 2, false) === "7 mbiras · 2 tunings");
-check("classic hosho stays compact in the summary", hoshoPatternDisclosureBadge("Classic Kushaura", "classic") === "Classic");
+check("classic hosho stays compact in the summary", hoshoPatternDisclosureBadge("Classic Kushaura", "classic") === "Off · Classic");
+check("hosho summary shows saved level when the shaker is on", hoshoPatternDisclosureBadge("Classic Kushaura", "classic", true, 70) === "70% · Classic");
+check(
+  "mixing station summary includes stage, circle, BPM, and High Lines",
+  mixingStationDisclosureBadge("Still", 4, "105", true) === "Still · 4 mbiras · 105 BPM · High Lines"
+);
+check(
+  "mixing station summary omits High Lines when off",
+  mixingStationDisclosureBadge("Breathing", 1, "112.4", false) === "Breathing · 1 mbira · 112.4 BPM"
+);
+check(
+  "mixing station summary shows Holding when Hold Groove is on",
+  mixingStationDisclosureBadge("Full Bira", 6, "105", true, true) === "Full Bira · 6 mbiras · 105 BPM · High Lines · Holding"
+);
 check("DisclosureTriangle defaults to collapsed", disclosure.includes("defaultOpen = false") && !disclosure.includes("defaultOpen = true"));
 check("Playable Mbira uses the shared triangle component", playable.includes('from "../components/DisclosureTriangle"'));
 
-for (const id of ["guitars", "cross-tuning", "study-notes", "hosho-patterns", "stereo-pan", "variations", "tuning-settings"]) {
+for (const id of ["guitars", "ngoma", "cross-tuning", "study-notes", "hosho-patterns", "stereo-pan", "tuning-settings", "mixing-station"]) {
   check(`disclosure ${id} is present`, playable.includes(`testId="${id}"`));
 }
+check("standalone Variations disclosure is gone", !playable.includes('testId="variations"') && !playable.includes('testId="william-variations"'));
+check("combined panel keeps High Lines and Set Beat", playable.includes('"high-lines"') && playable.includes('data-testid="set-beat-core"') && playable.includes('data-testid="combined-variations"'));
+check("Spotlight pills sit with Hold Groove", playable.includes('data-testid="spotlight-focus"') && playable.includes("SPOTLIGHT_PILLS") && playable.includes('data-testid="hold-groove"'));
+check("combined triangle is titled Mixing Station & Variations", playable.includes('title="Mixing Station & Variations"'));
+check("Bira Flow row replaces the single Return to Core button", playable.includes('data-testid="bira-flow"') && playable.includes('data-testid="begin-bira"') && playable.includes('data-testid="gently-fade"') && playable.includes('data-testid="hard-return-to-core"') && playable.includes('data-testid="finish-song"') && !playable.includes(">Return to Core<"));
+check("Hosho on/off and level live inside Hosho Patterns", playable.includes('testId="hosho-patterns"') && playable.includes('aria-label="Toggle Hosho Shaker"') && playable.includes('aria-label="Hosho volume"') && playable.includes("toggleHoshoPreservingVolume"));
+check("rotary knobs and Hosho level share arrow-key slider roles", playable.includes('id="go-low-high"') && playable.includes('id="gone-with-them"') && playable.includes('aria-label="Hosho volume"'));
+check("Hold Groove toggle is in the unified panel", playable.includes('data-testid="hold-groove"'));
 
 check("no disclosure is forced open on fresh load", !playable.includes("defaultOpen={true}") && !playable.includes("defaultOpen"));
 check("guitar station stays mounted inside the Guitars triangle", playable.includes('data-guitar-station="true"') && playable.includes("GUITAR_LOCK_LABEL"));
