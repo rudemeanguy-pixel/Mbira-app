@@ -1,5 +1,5 @@
 import { createPortal } from "react-dom";
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { useGrokTheme, type CSSProperties } from "../lib/canvasShim";
 import { encodeQrMatrix, type QrMatrix } from "../lib/qrCode";
 import { detectQrOutlineFigures, type QrOutlineFigure } from "../lib/qrOutlines";
@@ -22,9 +22,46 @@ import { cropQrRegion, rasterInsideQr } from "../lib/insideQrHalftone";
 import { bitmapAssetPath, grayFromRgba, type GrayImage } from "../lib/woodcutArt";
 import { BiraSceneLayer } from "./BiraSceneLayer";
 
-const FULLSCREEN_QR_SIZE = "min(48vw, max(160px, calc(100dvh - 620px)))";
+const FULLSCREEN_QR_SIZE = "var(--fullscreen-qr-size, 280px)";
 const OUTLINE_STROKE = 0.18;
 const OUTLINE_GLOW = 0.34;
+
+function fitFullscreenQr(overlay: HTMLElement): void {
+  const maxPx = Math.round(Math.min(320, overlay.clientWidth * 0.72, overlay.clientHeight * 0.42));
+  const minPx = 148;
+  const overflows = () => {
+    if (overlay.scrollHeight > overlay.clientHeight + 1) return true;
+    const sources = overlay.querySelector('[data-testid="share-mix-qr-fullscreen-meaning-source"]');
+    const actions = overlay.querySelector(".share-qr-fullscreen-actions");
+    if (!sources || !actions) return false;
+    return sources.getBoundingClientRect().bottom > actions.getBoundingClientRect().top + 1;
+  };
+  overlay.classList.remove("is-compact-credits");
+  let size = Math.max(minPx, maxPx);
+  overlay.style.setProperty("--fullscreen-qr-size", `${size}px`);
+  void overlay.offsetHeight;
+  if (overflows()) {
+    size = Math.max(minPx, size - (overlay.scrollHeight - overlay.clientHeight));
+    overlay.style.setProperty("--fullscreen-qr-size", `${size}px`);
+    void overlay.offsetHeight;
+  }
+  if (!overflows()) return;
+  overlay.classList.add("is-compact-credits");
+  void overlay.offsetHeight;
+  if (!overflows()) return;
+  size = Math.max(minPx, size - (overlay.scrollHeight - overlay.clientHeight));
+  overlay.style.setProperty("--fullscreen-qr-size", `${size}px`);
+  void overlay.offsetHeight;
+  const sources = overlay.querySelector('[data-testid="share-mix-qr-fullscreen-meaning-source"]');
+  const actions = overlay.querySelector(".share-qr-fullscreen-actions");
+  if (sources && actions) {
+    const overlap = sources.getBoundingClientRect().bottom - actions.getBoundingClientRect().top;
+    if (overlap > 0) {
+      size = Math.max(120, size - Math.ceil(overlap) - 4);
+      overlay.style.setProperty("--fullscreen-qr-size", `${size}px`);
+    }
+  }
+}
 
 export type QrViewMode = "inside" | "cymatic" | "classic";
 
@@ -326,6 +363,7 @@ export function ShareQrCode({
   const openButtonRef = useRef<HTMLButtonElement | null>(null);
   const qrButtonRef = useRef<HTMLButtonElement | null>(null);
   const closeButtonRef = useRef<HTMLButtonElement | null>(null);
+  const overlayRef = useRef<HTMLDivElement | null>(null);
   const restoreFocusRef = useRef<HTMLElement | null>(null);
   const meaning = useMemo(() => songMeaningFor(songId, artworkStyle), [songId, artworkStyle]);
   const matrix = useMemo(() => {
@@ -404,6 +442,20 @@ export function ShareQrCode({
       if (restore && document.contains(restore)) restore.focus();
     };
   }, [fullscreen]);
+
+  useLayoutEffect(() => {
+    if (!fullscreen) return;
+    const overlay = overlayRef.current;
+    if (!overlay) return;
+    const fit = () => fitFullscreenQr(overlay);
+    fit();
+    const frame = window.requestAnimationFrame(fit);
+    window.addEventListener("resize", fit);
+    return () => {
+      window.cancelAnimationFrame(frame);
+      window.removeEventListener("resize", fit);
+    };
+  }, [fullscreen, songId, artworkStyle, viewMode, meaning.meaning, credit.title]);
 
   if (!url) return null;
 
@@ -517,6 +569,7 @@ export function ShareQrCode({
     fullscreen && matrix && typeof document !== "undefined"
       ? createPortal(
           <div
+            ref={overlayRef}
             className={`share-qr-fullscreen${cymaticOn ? " is-cymatic" : ""}${viewMode === "inside" ? " is-inside" : ""}`}
             data-testid="share-mix-qr-fullscreen"
             data-cymatic={cymaticOn ? "on" : "off"}

@@ -113,7 +113,7 @@ button {
   left: 0;
   right: 0;
   bottom: 0;
-  width: 100vw;
+  width: 100%;
   height: 100vh;
   height: 100dvh;
   min-height: 100dvh;
@@ -127,6 +127,7 @@ button {
   box-sizing: border-box;
   background: #12100e;
   overflow: hidden;
+  --fullscreen-qr-size: 280px;
 }
 
 .share-qr-cymatic-canvas,
@@ -316,6 +317,21 @@ button {
 
 .share-qr-fullscreen-credits .share-qr-meaning span {
   color: #e8d3b0;
+}
+
+.share-qr-fullscreen.is-compact-credits [data-testid="share-mix-qr-fullscreen-people"],
+.share-qr-fullscreen.is-compact-credits [data-testid="share-mix-qr-fullscreen-note"] {
+  display: none;
+}
+
+.share-qr-fullscreen.is-compact-credits .share-qr-fullscreen-credits span,
+.share-qr-fullscreen.is-compact-credits .share-qr-meaning span {
+  font-size: 11px;
+  line-height: 1.25;
+}
+
+.share-qr-fullscreen.is-compact-credits .share-qr-fullscreen-card {
+  padding: 10px;
 }
 
 @media (prefers-reduced-motion: reduce) {
