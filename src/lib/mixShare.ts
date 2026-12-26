@@ -1,9 +1,10 @@
 /**
  * Compact, versioned share links for a Playable Mbira mix.
  *
- * The wire format is a base64url JSON object with `v: 1` and short keys.
- * Fields that match the factory mix (Mbavarira, Gandanga A, Mbira With Buzzer,
- * hosho ready but off) are omitted so untouched setups stay a few characters long.
+ * The wire format is a base64url JSON object with `v: 2` and short keys.
+ * Fields that match the current factory mix (Nhemamusasa 3, Gandanga A, four
+ * core mbiras, hosho ready but off) are omitted so untouched setups stay a few
+ * characters long. Version 1 links still decode with the older Mbavarira factory.
  *
  * Playable Mbira's percussion buses are the hosho shaker (level, pattern, buzz)
  * and an optional synthesized ngoma layer (`ng`). Ngoma is omitted from the
@@ -12,7 +13,8 @@
  * separate track. Groove lives in the variation block; concert pitch is `hz`.
  */
 
-export const MIX_SHARE_VERSION = 1;
+export const MIX_SHARE_VERSION = 2;
+export const LEGACY_MIX_SHARE_VERSION = 1;
 export const SAVED_BEATS_STORAGE_KEY = "mbira-app.savedBeats.v1";
 const MAX_PAYLOAD_CHARS = 12000;
 const MAX_SAVED_BEATS = 24;
@@ -211,7 +213,7 @@ export interface SavedBeat {
   savedAt: number;
 }
 
-const DEFAULT_SLOTS: readonly MixSlotShare[] = [
+const LEGACY_SLOTS: readonly MixSlotShare[] = [
   { enabled: true, song: "mbavarira", linked: true, tuning: "gandanga", root: "A", voice: "real_mbira", volume: 100, pan: 0, part: "kushaura", offset: 0 },
   { enabled: false, song: "mbavarira", linked: true, tuning: "gandanga", root: "A", voice: "real_mbira", volume: 0, pan: 0.3, part: "kutsinhira", offset: 0 },
   { enabled: false, song: "mbavarira", linked: true, tuning: "gandanga", root: "A", voice: "real_mbira", volume: 80, pan: -0.38, part: "duriro", offset: 0 },
@@ -228,10 +230,25 @@ const DEFAULT_SLOTS: readonly MixSlotShare[] = [
   { enabled: false, song: "mbavarira", linked: true, tuning: "dongonda", root: "C", voice: "real_mbira", volume: 62, pan: 0.56, part: "bass_interlock", offset: -1 },
   { enabled: false, song: "mbavarira", linked: true, tuning: "gandanga", root: "A", voice: "real_mbira", volume: 60, pan: -0.14, part: "solo", offset: 1 },
 ];
+const DEFAULT_SLOTS: readonly MixSlotShare[] = [
+  { enabled: true, song: "nhemamusasa3", linked: true, tuning: "gandanga", root: "A", voice: "real_mbira", volume: 100, pan: 0, part: "kushaura", offset: 0 },
+  { enabled: true, song: "nhemamusasa3", linked: true, tuning: "gandanga", root: "A", voice: "real_mbira", volume: 60, pan: 0.3, part: "kutsinhira", offset: 0 },
+  { enabled: true, song: "nhemamusasa3", linked: true, tuning: "gandanga", root: "A", voice: "real_mbira", volume: 80, pan: -0.38, part: "duriro", offset: 0 },
+  { enabled: true, song: "nhemamusasa3", linked: true, tuning: "gandanga", root: "A", voice: "real_mbira", volume: 75, pan: -0.08, part: "dongonda", offset: 0 },
+  { enabled: false, song: "nhemamusasa3", linked: true, tuning: "nyamaropa", root: "G", voice: "real_mbira", volume: 75, pan: 0.5, part: "high_counter", offset: 1 },
+  { enabled: false, song: "nhemamusasa3", linked: true, tuning: "dongonda", root: "G", voice: "real_mbira", volume: 72, pan: 0.12, part: "bass_interlock", offset: -1 },
+  { enabled: false, song: "nhemamusasa3", linked: true, tuning: "gandanga", root: "A", voice: "real_mbira", volume: 70, pan: -0.5, part: "kushaura", offset: 0 },
+  { enabled: false, song: "nhemamusasa3", linked: true, tuning: "gandanga", root: "A", voice: "real_mbira", volume: 70, pan: 0.4, part: "kutsinhira", offset: 0 },
+  { enabled: false, song: "nhemamusasa3", linked: true, tuning: "gandanga", root: "A", voice: "real_mbira", volume: 68, pan: -0.24, part: "duriro", offset: 0 },
+  { enabled: false, song: "nhemamusasa3", linked: true, tuning: "gandanga", root: "A", voice: "real_mbira", volume: 66, pan: 0.22, part: "dongonda", offset: 0 },
+  { enabled: false, song: "nhemamusasa3", linked: true, tuning: "nyamaropa", root: "C", voice: "real_mbira", volume: 64, pan: -0.62, part: "high_counter", offset: 1 },
+  { enabled: false, song: "nhemamusasa3", linked: true, tuning: "dongonda", root: "C", voice: "real_mbira", volume: 62, pan: 0.56, part: "bass_interlock", offset: -1 },
+  { enabled: false, song: "nhemamusasa3", linked: true, tuning: "gandanga", root: "A", voice: "real_mbira", volume: 60, pan: -0.14, part: "solo", offset: 1 },
+];
 const SLOT_COUNT = 13;
 const SLOT_INDEXES = Array.from({ length: SLOT_COUNT }, (_, i) => i);
 
-export function defaultMixShareState(): MixShareState {
+export function legacyDefaultMixShareState(): MixShareState {
   return {
     title: "",
     bpm: 105,
@@ -254,6 +271,35 @@ export function defaultMixShareState(): MixShareState {
     referenceHz: 440,
     variation: { style: "core", bass: 0, high: 0, density: 50, every: 2, evolve: false, highLines: false },
     hosho: { on: false, volume: 70, pattern: "classic", buzz: true },
+    ngoma: { on: false, volume: 0.35, voice: "low_high", pattern: "soft_pulse", pocketMs: 0 },
+    goLowHigh: 0,
+    slots: LEGACY_SLOTS.map((slot) => ({ ...slot })),
+  };
+}
+
+export function defaultMixShareState(): MixShareState {
+  return {
+    title: "",
+    bpm: 105,
+    mode: "teacher",
+    partMode: "kushaura",
+    stage: "both",
+    phrase: 0,
+    traditionalCents: false,
+    layout: "22",
+    extraBass: "auto",
+    loudness: "max",
+    buzz: true,
+    clarity: 68,
+    showLabels: true,
+    octaveColors: true,
+    dualBoards: false,
+    soloVol: 300,
+    focus: 1,
+    variationOpen: false,
+    referenceHz: 440,
+    variation: { style: "core", bass: 0, high: 0, density: 50, every: 2, evolve: false, highLines: false },
+    hosho: { on: false, volume: 0, pattern: "classic", buzz: true },
     ngoma: { on: false, volume: 0.35, voice: "low_high", pattern: "soft_pulse", pocketMs: 0 },
     goLowHigh: 0,
     slots: DEFAULT_SLOTS.map((slot) => ({ ...slot })),
@@ -307,8 +353,8 @@ export function sanitizeTitle(value: unknown): string {
   return value.replace(/[\u0000-\u001F\u007F]/g, " ").replace(/\s+/g, " ").trim().slice(0, MAX_TITLE_CHARS);
 }
 
-function sanitizeSlot(index: number, raw: unknown): MixSlotShare {
-  const defaults = DEFAULT_SLOTS[index];
+function sanitizeSlot(index: number, raw: unknown, slots: readonly MixSlotShare[] = DEFAULT_SLOTS): MixSlotShare {
+  const defaults = slots[index];
   const rec = asRecord(raw);
   if (!rec) return { ...defaults };
   const has = (key: string) => rec[key] !== undefined && rec[key] !== null;
@@ -334,8 +380,8 @@ function sanitizeSlot(index: number, raw: unknown): MixSlotShare {
   };
 }
 
-function sanitizeVariation(raw: unknown): MixVariationShare {
-  const defaults = defaultMixShareState().variation;
+function sanitizeVariation(raw: unknown, factory: MixShareState = defaultMixShareState()): MixVariationShare {
+  const defaults = factory.variation;
   const rec = asRecord(raw);
   if (!rec) return { ...defaults };
   const everyRaw = clampInt(rec.every, defaults.every, 1, 4);
@@ -356,8 +402,8 @@ function pickHighPlayers(raw: unknown): "auto" | 1 | 2 | 3 | 4 {
   return raw === 1 || raw === 2 || raw === 3 || raw === 4 ? raw : "auto";
 }
 
-function sanitizeHosho(raw: unknown): MixHoshoShare {
-  const defaults = defaultMixShareState().hosho;
+function sanitizeHosho(raw: unknown, factory: MixShareState = defaultMixShareState()): MixHoshoShare {
+  const defaults = factory.hosho;
   const rec = asRecord(raw);
   if (!rec) return { ...defaults };
   return {
@@ -375,8 +421,8 @@ function clampNgomaVolume(value: unknown, fallback: number): number {
   return Math.round(Math.max(0, Math.min(1, unit)) * 1000) / 1000;
 }
 
-function sanitizeNgoma(raw: unknown): MixNgomaShare {
-  const defaults = defaultMixShareState().ngoma;
+function sanitizeNgoma(raw: unknown, factory: MixShareState = defaultMixShareState()): MixNgomaShare {
+  const defaults = factory.ngoma;
   const rec = asRecord(raw);
   if (!rec) return { ...defaults };
   return {
@@ -388,8 +434,8 @@ function sanitizeNgoma(raw: unknown): MixNgomaShare {
   };
 }
 
-function ngomaIsDefault(ngoma: MixNgomaShare): boolean {
-  const defaults = defaultMixShareState().ngoma;
+function ngomaIsDefault(ngoma: MixNgomaShare, factory: MixShareState = defaultMixShareState()): boolean {
+  const defaults = factory.ngoma;
   return (
     ngoma.on === defaults.on &&
     ngoma.volume === defaults.volume &&
@@ -400,8 +446,7 @@ function ngomaIsDefault(ngoma: MixNgomaShare): boolean {
 }
 
 /** Fill any missing or illegal field from the factory mix. Never throws. */
-export function sanitizeMixShareState(input: unknown): MixShareState {
-  const defaults = defaultMixShareState();
+export function sanitizeMixShareState(input: unknown, defaults: MixShareState = defaultMixShareState()): MixShareState {
   const rec = asRecord(input);
   if (!rec) return defaults;
   const slotsIn = Array.isArray(rec.slots) ? rec.slots : null;
@@ -426,16 +471,16 @@ export function sanitizeMixShareState(input: unknown): MixShareState {
     focus: (focus >= 2 && focus <= 13 ? focus : 1) as MixShareState["focus"],
     variationOpen: pickBool(rec.variationOpen, defaults.variationOpen),
     referenceHz: clampHz(rec.referenceHz, defaults.referenceHz),
-    variation: sanitizeVariation(rec.variation),
-    hosho: sanitizeHosho(rec.hosho),
-    ngoma: sanitizeNgoma(rec.ngoma),
+    variation: sanitizeVariation(rec.variation, defaults),
+    hosho: sanitizeHosho(rec.hosho, defaults),
+    ngoma: sanitizeNgoma(rec.ngoma, defaults),
     goLowHigh: clampInt(rec.goLowHigh, defaults.goLowHigh, -100, 100),
     ...(() => {
       const baseline = sanitizeRegisterBaseline(rec.registerBaseline);
       const amount = clampInt(rec.goLowHigh, defaults.goLowHigh, -100, 100);
       return baseline && amount !== 0 ? { registerBaseline: baseline } : {};
     })(),
-    slots: SLOT_INDEXES.map((index) => sanitizeSlot(index, slotsIn ? slotsIn[index] : undefined)),
+    slots: SLOT_INDEXES.map((index) => sanitizeSlot(index, slotsIn ? slotsIn[index] : undefined, defaults.slots)),
   };
 }
 
@@ -464,6 +509,11 @@ function expandWire(rec: Record<string, unknown>): Record<string, unknown> {
     const bag = asRecord(rec.k);
     if (bag) {
       for (let i = 0; i < SLOT_COUNT; i++) slots[i] = expandSlot(bag[String(i + 1)]);
+    }
+  }
+  if (typeof rec.s === "string") {
+    for (let i = 0; i < SLOT_COUNT; i++) {
+      slots[i] = { ...(slots[i] ?? {}), song: slots[i]?.song ?? rec.s };
     }
   }
   const variation = asRecord(rec.va);
@@ -580,7 +630,7 @@ function toWire(state: MixShareState): Record<string, unknown> {
   if (state.hosho.buzz !== defaults.hosho.buzz) hosho.z = state.hosho.buzz;
   if (Object.keys(hosho).length > 0) wire.h = hosho;
 
-  if (!ngomaIsDefault(state.ngoma) && state.ngoma.on) {
+  if (!ngomaIsDefault(state.ngoma, defaults) && state.ngoma.on) {
     wire.ng = {
       o: state.ngoma.on,
       g: Math.round(state.ngoma.volume * 100),
@@ -595,9 +645,12 @@ function toWire(state: MixShareState): Record<string, unknown> {
     if (state.registerBaseline && state.registerBaseline.length > 0) wire.gr = state.registerBaseline;
   }
 
+  const sharedSong = state.slots.every((slot) => slot.song === state.slots[0].song) ? state.slots[0].song : null;
+  if (sharedSong && sharedSong !== defaults.slots[0].song) wire.s = sharedSong;
   const slots: Record<string, unknown> = {};
   state.slots.forEach((slot, index) => {
-    const delta = diffSlot(slot, defaults.slots[index]);
+    const comparable = sharedSong ? { ...slot, song: defaults.slots[index].song } : slot;
+    const delta = diffSlot(comparable, defaults.slots[index]);
     if (delta) slots[String(index + 1)] = delta;
   });
   if (Object.keys(slots).length > 0) wire.k = slots;
@@ -650,10 +703,15 @@ export function decodeMixShare(payload: unknown): DecodeMixResult {
   }
   const rec = asRecord(parsed);
   if (!rec) return failed("invalid mix");
-  if (rec.v != null && rec.v !== MIX_SHARE_VERSION && rec.v !== String(MIX_SHARE_VERSION)) {
-    return failed("unsupported version");
-  }
-  const state = sanitizeMixShareState(expandWire(rec));
+  const version =
+    rec.v == null || rec.v === LEGACY_MIX_SHARE_VERSION || rec.v === String(LEGACY_MIX_SHARE_VERSION)
+      ? LEGACY_MIX_SHARE_VERSION
+      : rec.v === MIX_SHARE_VERSION || rec.v === String(MIX_SHARE_VERSION)
+        ? MIX_SHARE_VERSION
+        : null;
+  if (version == null) return failed("unsupported version");
+  const defaults = version === LEGACY_MIX_SHARE_VERSION ? legacyDefaultMixShareState() : defaultMixShareState();
+  const state = sanitizeMixShareState(expandWire(rec), defaults);
   return { ok: true, state, title: state.title };
 }
 

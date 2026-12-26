@@ -65,8 +65,9 @@ const mixBack = decodeMixShare(encodeMixShare(mix));
 check("mixShare round-trips chemutengure", mixBack.ok === true && mixBack.state.slots[0].song === "chemutengure");
 check("mixShare keeps Nyamaropa Bb on the chemutengure slot", mixBack.state.slots[0].tuning === "nyamaropa" && mixBack.state.slots[0].root === "Bb");
 check("factory mixShare layout stays 22", defaultMixShareState().layout === "22");
-const oldFactory = decodeMixShare(encodeMixShare(defaultMixShareState()));
+const oldFactory = decodeMixShare("eyJ2IjoxfQ");
 check("existing factory ?mix= still opens Mbavarira on 22 keys", oldFactory.ok && oldFactory.state.slots[0].song === "mbavarira" && oldFactory.state.layout === "22");
+check("current factory mixShare opens Nhemamusasa 3", defaultMixShareState().slots[0].song === "nhemamusasa3");
 
 check("kushaura has 48 pulses", CHEMUTENGURE_KUSHAURA.pulses.length === 48);
 check("kutsinhira has 48 pulses", CHEMUTENGURE_KUTSINHIRA.pulses.length === 48);
