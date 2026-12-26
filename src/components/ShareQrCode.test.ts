@@ -25,7 +25,7 @@ function check(name: string, cond: boolean): void {
 check("Share QR offers a Full Screen button", source.includes("Full Screen") && source.includes('data-testid="share-mix-qr-fullscreen-open"'));
 check("clicking the QR can open full screen", source.includes('data-testid="share-mix-qr-open"') && source.includes("Show QR code full screen"));
 check("full-screen overlay uses a viewport portal", source.includes("createPortal") && source.includes("share-mix-qr-fullscreen"));
-check("full-screen QR stays crisp", source.includes('shapeRendering="crispEdges"') && source.includes("min(78vw, calc(100dvh - 280px))"));
+check("full-screen QR stays crisp", source.includes('shapeRendering="crispEdges"') && source.includes("min(72vw, calc(100dvh - 360px))"));
 check("inline QR stays square when the share panel is narrow", source.includes('height: "auto"') && source.includes('aspectRatio: "1 / 1"'));
 check("full-screen overlay covers the viewport", styles.includes(".share-qr-fullscreen") && styles.includes("100vw") && styles.includes("100dvh") && styles.includes("z-index: 10000"));
 check("full-screen overlay uses the obsidian cymatic field", styles.includes("background: #12100e"));

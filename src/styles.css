@@ -122,8 +122,8 @@ button {
   flex-direction: column;
   align-items: center;
   justify-content: safe center;
-  gap: 14px;
-  padding: max(12px, env(safe-area-inset-top)) 12px max(12px, env(safe-area-inset-bottom));
+  gap: 10px;
+  padding: max(16px, env(safe-area-inset-top)) 12px max(16px, env(safe-area-inset-bottom));
   box-sizing: border-box;
   background: #12100e;
   overflow: auto;
@@ -214,6 +214,9 @@ button {
   text-align: center;
   color: #f6e8d4;
   line-height: 1.35;
+  padding: 8px 12px;
+  border-radius: 12px;
+  background: rgba(18, 16, 14, 0.72);
 }
 
 .share-qr-fullscreen-credits strong {
@@ -232,6 +235,11 @@ button {
   align-items: center;
   justify-content: center;
   gap: 10px;
+  padding-bottom: 4px;
+}
+
+.share-qr-fullscreen-actions button {
+  min-height: 44px;
 }
 
 .share-qr-fullscreen-cymatic,

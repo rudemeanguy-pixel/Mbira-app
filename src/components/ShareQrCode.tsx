@@ -13,7 +13,7 @@ import {
 import { rasterCymaticPoster, rasterPlainQr } from "../lib/qrPoster";
 import { BiraSceneLayer } from "./BiraSceneLayer";
 
-const FULLSCREEN_QR_SIZE = "min(78vw, calc(100dvh - 280px))";
+const FULLSCREEN_QR_SIZE = "min(72vw, calc(100dvh - 360px))";
 const OUTLINE_STROKE = 0.18;
 const OUTLINE_GLOW = 0.34;
 
@@ -359,7 +359,16 @@ export function ShareQrCode({
               <span data-testid="share-mix-qr-fullscreen-tradition">{credit.tradition}</span>
             </div>
             <div className="share-qr-fullscreen-actions" onClick={(event) => event.stopPropagation()}>
-              {renderOutlineButton("share-mix-qr-fullscreen-outlines-toggle")}
+              <button
+                type="button"
+                data-testid="share-mix-qr-fullscreen-outlines-toggle"
+                aria-pressed={outlinesOn}
+                aria-label={outlineLabel}
+                onClick={() => setOutlinesOn((on) => !on)}
+                className="share-qr-fullscreen-cymatic"
+              >
+                {outlineLabel}
+              </button>
               <button
                 type="button"
                 data-testid="share-mix-qr-fullscreen-cymatic-toggle"
