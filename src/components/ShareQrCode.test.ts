@@ -27,25 +27,27 @@ check("Full Screen button is prominent", source.includes("share-qr-fullscreen-op
 check("clicking the QR can open full screen", source.includes('data-testid="share-mix-qr-open"') && source.includes("Show QR code full screen"));
 check("full-screen overlay uses a viewport portal", source.includes("createPortal") && source.includes("share-mix-qr-fullscreen"));
 check("full-screen overlay covers the viewport", styles.includes(".share-qr-fullscreen") && styles.includes("inset: 0") && styles.includes("100dvh") && styles.includes("z-index: 10000"));
-check("full-screen overlay uses the obsidian cymatic field", styles.includes("background: #12100e"));
-check("full-screen card keeps a quiet-zone background", styles.includes(".share-qr-fullscreen-card") && styles.includes("min(92vw, 78vh)"));
-check("full-screen Close sits on the overlay", source.includes('aria-label="Exit Full Screen"') && styles.includes(".share-qr-fullscreen-close"));
+check("full-screen overlay uses a pure white scan canvas", styles.includes(".share-qr-fullscreen") && styles.includes("background: #ffffff") && styles.includes("100vw"));
+check("full-screen QR fills nearly the whole viewport", styles.includes("min(94vw, 90dvh)"));
+check("full-screen Close sits on the overlay", source.includes('aria-label="Exit Full Screen"') && source.includes("✕") && styles.includes(".share-qr-fullscreen-close"));
+check("full-screen view hides credits, meaning paragraphs, and style buttons", !source.includes("share-mix-qr-fullscreen-mode") && !source.includes("Download PNG") && !source.includes("share-mix-qr-fullscreen-people"));
+check("full screen requests native fullscreen from the click handler", source.includes("flushSync") && source.includes("requestNativeFullscreen(overlay)"));
 
 check("Escape closes the share panel only when QR full screen is closed", panel.includes("share-mix-qr-fullscreen"));
 check("outside clicks ignore the QR full-screen overlay", playable.includes("share-mix-qr-fullscreen"));
 check("full screen attempts native requestFullscreen", source.includes("requestFullscreen") && source.includes("requestNativeFullscreen"));
 check("Share QR offers Inside-QR, Cymatic Bira, and Clean Classic modes", source.includes("Inside-QR Art") && source.includes("Cymatic Bira") && source.includes("Clean Classic QR"));
-check("full-screen view shows a brief song caption", source.includes("share-mix-qr-fullscreen-credits") && source.includes("share-mix-qr-fullscreen-meaning-text"));
+check("full-screen view shows a one-line song caption", source.includes("share-mix-qr-fullscreen-song") && !source.includes('data-testid="share-mix-qr-fullscreen-meaning-text"'));
 check("song changes morph the QR instead of clearing it", source.includes("share-qr-morph") && source.includes("QR_MORPH_MS") && source.includes("artLoadGen") && styles.includes("share-qr-morph-in"));
 check("cymatic waves use the Chladni helper", source.includes("cymaticModeFromSignature") && source.includes("paintCymaticCanvas"));
 check("cymatic waves host the bira scene library", source.includes("BiraSceneLayer"));
 check("inside QR uses the halftone renderer", source.includes("rasterInsideQr") && source.includes("InsideQrCanvas"));
 
-const SAMPLE_URL = "https://rudemeanguy-pixel.github.io/Mbira-app/preview-v6.2/?mix=fullscreen-test";
+const SAMPLE_URL = "https://rudemeanguy-pixel.github.io/Mbira-app/preview-v6.3/?mix=fullscreen-test";
 
 function installDom(): JSDOM {
   const dom = new JSDOM("<!doctype html><html><body><div id='root'></div></body></html>", {
-    url: "https://rudemeanguy-pixel.github.io/Mbira-app/preview-v6.2/",
+    url: "https://rudemeanguy-pixel.github.io/Mbira-app/preview-v6.3/",
     pretendToBeVisual: true,
   });
   const { window } = dom;
@@ -168,7 +170,8 @@ try {
   check("Full Screen button opens the overlay", !!overlay && overlay.getAttribute("role") === "dialog");
   check("full screen starts in Inside-QR Art", overlay?.getAttribute("data-qr-mode") === "inside" && !!document.querySelector('[data-testid="share-mix-qr-fullscreen-art"]'));
   check("full-screen view shows the mbavarira song title", document.querySelector('[data-testid="share-mix-qr-fullscreen-song"]')?.textContent === "Mbavarira (Mavembe)");
-  check("full-screen caption includes the song meaning", (document.querySelector('[data-testid="share-mix-qr-fullscreen-meaning-text"]')?.textContent ?? "").toLowerCase().includes("kurova guva"));
+  check("full-screen view hides the long meaning paragraph", !document.querySelector('[data-testid="share-mix-qr-fullscreen-meaning-text"]'));
+  check("full-screen view hides style and download buttons", !document.querySelector('[data-testid="share-mix-qr-fullscreen-download"]') && !document.querySelector('[data-testid="share-mix-qr-fullscreen-mode-inside"]'));
   check("Exit Full Screen is focused when opened", document.activeElement === closeButton);
   check("full-screen Close is labeled for exit", closeButton?.getAttribute("aria-label") === "Exit Full Screen");
 

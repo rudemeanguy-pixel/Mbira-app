@@ -1,4 +1,4 @@
-import { createPortal } from "react-dom";
+import { createPortal, flushSync } from "react-dom";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useGrokTheme, type CSSProperties } from "../lib/canvasShim";
 import { encodeQrMatrix, type QrMatrix } from "../lib/qrCode";
@@ -527,7 +527,12 @@ export function ShareQrCode({
   const openFullscreen = (from?: HTMLElement | null) => {
     if (!matrix) return;
     restoreFocusRef.current = from ?? (document.activeElement instanceof HTMLElement ? document.activeElement : openButtonRef.current);
-    setFullscreen(true);
+    flushSync(() => setFullscreen(true));
+    const overlay = overlayRef.current;
+    if (!overlay) return;
+    void requestNativeFullscreen(overlay).then((entered) => {
+      nativeFullscreenRef.current = entered;
+    });
   };
 
   const closeFullscreen = () => {
@@ -541,12 +546,6 @@ export function ShareQrCode({
     const previousOverflow = document.body.style.overflow;
     document.body.style.overflow = "hidden";
     closeButtonRef.current?.focus({ preventScroll: true });
-    const overlay = overlayRef.current;
-    if (overlay) {
-      void requestNativeFullscreen(overlay).then((entered) => {
-        nativeFullscreenRef.current = entered;
-      });
-    }
     const onKey = (event: KeyboardEvent) => {
       if (event.key !== "Escape") return;
       event.preventDefault();
@@ -763,7 +762,7 @@ export function ShareQrCode({
               onClick={closeFullscreen}
               className="share-qr-fullscreen-close"
             >
-              Close
+              ✕
             </button>
             <div
               className="share-qr-fullscreen-stage"
@@ -783,7 +782,6 @@ export function ShareQrCode({
                 <strong data-testid="share-mix-qr-fullscreen-song">
                   {captionStyle === "auto" ? captionCredit.title : `${captionCredit.title} · ${captionMeaning.title}`}
                 </strong>
-                <span data-testid="share-mix-qr-fullscreen-meaning-text">{captionMeaning.meaning}</span>
               </div>
             </div>
           </div>,
