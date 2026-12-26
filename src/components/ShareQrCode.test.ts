@@ -25,12 +25,15 @@ function check(name: string, cond: boolean): void {
 check("Share QR offers a Full Screen button", source.includes("Full Screen") && source.includes('data-testid="share-mix-qr-fullscreen-open"'));
 check("clicking the QR can open full screen", source.includes('data-testid="share-mix-qr-open"') && source.includes("Show QR code full screen"));
 check("full-screen overlay uses a viewport portal", source.includes("createPortal") && source.includes("share-mix-qr-fullscreen"));
-check("full-screen QR stays crisp", source.includes('shapeRendering="crispEdges"') && source.includes("min(88vw, 80dvh)"));
+check("full-screen QR stays crisp", source.includes('shapeRendering="crispEdges"') && source.includes("min(88vw, calc(100dvh - 260px))"));
 check("full-screen overlay covers the viewport", styles.includes(".share-qr-fullscreen") && styles.includes("100vw") && styles.includes("100dvh") && styles.includes("z-index: 10000"));
 check("full-screen card keeps a white quiet zone", styles.includes(".share-qr-fullscreen-card") && styles.includes("background: #ffffff"));
 check("Escape closes the share panel only when QR full screen is closed", panel.includes('share-mix-qr-fullscreen'));
 check("outside clicks ignore the QR full-screen overlay", playable.includes('share-mix-qr-fullscreen'));
 check("full screen does not call requestFullscreen", !source.includes("requestFullscreen"));
+check("Share QR offers an Outline Figures toggle", source.includes("Outline Figures") && source.includes("Hide Outlines") && source.includes("share-mix-qr-outlines-toggle"));
+check("full-screen view shows song credits", source.includes("share-mix-qr-fullscreen-credits") && source.includes("songFullscreenCredit"));
+check("Save QR can stamp outlines into the PNG", source.includes("downloadQrPng(matrix, outlinesOn ? figures : null)"));
 
 const SAMPLE_URL = "https://rudemeanguy-pixel.github.io/Mbira-app/preview-v5.9/?mix=fullscreen-test";
 
@@ -81,7 +84,7 @@ try {
   const React = await import("react");
   const { createRoot } = await import("react-dom/client");
   const loaded = (await vite.ssrLoadModule("/src/components/ShareQrCode.tsx")) as {
-    ShareQrCode: (props: { url: string }) => ReactNode;
+    ShareQrCode: (props: { url: string; songId?: string }) => ReactNode;
   };
   const ShareQrCode = loaded.ShareQrCode;
   const host = document.getElementById("root");
@@ -89,16 +92,25 @@ try {
   const reactRoot = createRoot(host);
 
   await React.act(async () => {
-    reactRoot.render(React.createElement(ShareQrCode, { url: SAMPLE_URL }));
+    reactRoot.render(React.createElement(ShareQrCode, { url: SAMPLE_URL, songId: "mbavarira" }));
   });
   await flush();
 
   const openButton = document.querySelector('[data-testid="share-mix-qr-fullscreen-open"]') as HTMLButtonElement | null;
+  const outlineButton = document.querySelector('[data-testid="share-mix-qr-outlines-toggle"]') as HTMLButtonElement | null;
   const saveButton = document.querySelector('[data-testid="share-mix-save-qr"]');
   const inlineQr = document.querySelector('[data-testid="share-mix-qr"] svg');
-  check("inline share QR renders", !!inlineQr && !!openButton && !!saveButton);
-  check("Full Screen sits beside Save QR", !!openButton && openButton.nextElementSibling === saveButton);
+  check("inline share QR renders", !!inlineQr && !!openButton && !!saveButton && !!outlineButton);
+  check("Full Screen, Outline Figures, and Save QR sit together", !!openButton && openButton.nextElementSibling === outlineButton && outlineButton?.nextElementSibling === saveButton);
+  check("outlines start hidden", !document.querySelector('[data-testid="share-mix-qr-outlines"]'));
   check("full-screen overlay starts closed", !document.querySelector('[data-testid="share-mix-qr-fullscreen"]'));
+
+  await React.act(async () => {
+    outlineButton?.click();
+  });
+  await flush();
+  check("Outline Figures draws gold contours on the inline QR", !!document.querySelector('[data-testid="share-mix-qr-outlines"] path'));
+  check("toggle label becomes Hide Outlines", (outlineButton?.textContent ?? "").includes("Hide Outlines"));
 
   openButton?.focus();
   await React.act(async () => {
@@ -113,7 +125,26 @@ try {
   check("full-screen overlay renders the QR SVG", !!fullscreenSvg && fullscreenSvg.getAttribute("shape-rendering") === "crispEdges");
   check("full-screen QR uses a white quiet-zone background", fullscreenSvg?.style.background === "rgb(255, 255, 255)" || fullscreenSvg?.getAttribute("style")?.includes("#FFFFFF") === true || fullscreenSvg?.style.background === "#FFFFFF");
   check("full-screen QR stays square", fullscreenSvg?.style.aspectRatio === "1 / 1" || fullscreenSvg?.getAttribute("style")?.includes("aspect-ratio") === true);
+  check("full-screen QR keeps outlines when the toggle is on", !!document.querySelector('[data-testid="share-mix-qr-fullscreen-svg"] [data-testid="share-mix-qr-outlines"]'));
+  check("full-screen view shows the mbavarira song title", document.querySelector('[data-testid="share-mix-qr-fullscreen-song"]')?.textContent === "Mbavarira (Mavembe)");
+  check(
+    "full-screen view shows the repo masters list",
+    document.querySelector('[data-testid="share-mix-qr-fullscreen-people"]')?.textContent ===
+      "Forward Kwenda, Josephat Mandaza, Pasivillias Tandi, Ronald Musekiwa, Tute Chigamba"
+  );
   check("Exit Full Screen is focused when opened", document.activeElement === closeButton);
+
+  const fullscreenOutline = document.querySelector('[data-testid="share-mix-qr-fullscreen-outlines-toggle"]') as HTMLButtonElement | null;
+  await React.act(async () => {
+    fullscreenOutline?.click();
+  });
+  await flush();
+  check("Hide Outlines in full screen removes the contours", !document.querySelector('[data-testid="share-mix-qr-outlines"]'));
+  await React.act(async () => {
+    fullscreenOutline?.click();
+  });
+  await flush();
+  check("Outline Figures can be turned back on in full screen", !!document.querySelector('[data-testid="share-mix-qr-fullscreen-svg"] [data-testid="share-mix-qr-outlines"]'));
 
   await React.act(async () => {
     closeButton?.click();

@@ -159,7 +159,7 @@ export function ShareMixPanel({
         onFocus={(event) => event.currentTarget.select()}
         style={{ ...fieldStyle, fontSize: 11, color: theme.text.secondary }}
       />
-      <ShareQrCode url={shareUrl} />
+      <ShareQrCode url={shareUrl} songId={state.slots[0]?.song} />
       <div style={{ display: "flex", gap: 6 }}>
         <button type="button" data-testid="share-mix-copy" onClick={copyLink} style={primaryButton}>
           Share / Copy Link

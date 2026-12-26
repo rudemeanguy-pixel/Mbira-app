@@ -121,11 +121,12 @@ button {
   display: flex;
   flex-direction: column;
   align-items: center;
-  justify-content: center;
-  gap: 18px;
+  justify-content: safe center;
+  gap: 14px;
   padding: max(12px, env(safe-area-inset-top)) 12px max(12px, env(safe-area-inset-bottom));
   box-sizing: border-box;
   background: #0b0704;
+  overflow: auto;
 }
 
 .share-qr-fullscreen-card {
@@ -136,6 +137,35 @@ button {
   box-sizing: border-box;
   max-width: 96vw;
   max-height: 86dvh;
+}
+
+.share-qr-fullscreen-credits {
+  max-width: min(88vw, 640px);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+  text-align: center;
+  color: #f6e8d4;
+  line-height: 1.35;
+}
+
+.share-qr-fullscreen-credits strong {
+  font-size: 18px;
+  font-weight: 800;
+}
+
+.share-qr-fullscreen-credits span {
+  font-size: 13px;
+  color: #c4a882;
+}
+
+.share-qr-fullscreen-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
 }
 
 .share-qr-fullscreen-close {

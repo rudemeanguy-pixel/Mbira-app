@@ -2,8 +2,12 @@ import { createPortal } from "react-dom";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useGrokTheme, type CSSProperties } from "../lib/canvasShim";
 import { encodeQrMatrix, type QrMatrix } from "../lib/qrCode";
+import { detectQrOutlineFigures, type QrOutlineFigure } from "../lib/qrOutlines";
+import { songFullscreenCredit } from "../lib/songCredits";
 
-const FULLSCREEN_QR_SIZE = "min(88vw, 80dvh)";
+const FULLSCREEN_QR_SIZE = "min(88vw, calc(100dvh - 260px))";
+const OUTLINE_STROKE = 0.2;
+const OUTLINE_GLOW = 0.38;
 
 function modulePixels(size: number): number {
   if (size <= 53) return 6;
@@ -15,10 +19,12 @@ function QrSvg({
   matrix,
   cssSize,
   testId,
+  figures,
 }: {
   matrix: QrMatrix;
   cssSize?: string;
   testId?: string;
+  figures?: QrOutlineFigure[];
 }) {
   const modulePx = modulePixels(matrix.size);
   const px = matrix.size * modulePx;
@@ -59,11 +65,39 @@ function QrSvg({
       {runs.map((run) => (
         <rect key={`${run.y}-${run.x}`} x={run.x} y={run.y} width={run.w} height={1} fill="#000000" />
       ))}
+      {figures && figures.length > 0 ? (
+        <g data-testid="share-mix-qr-outlines" fill="none" strokeLinecap="round" strokeLinejoin="round" shapeRendering="geometricPrecision">
+          {figures.map((figure) => (
+            <path key={`glow-${figure.x}-${figure.y}-${figure.size}`} d={figure.path} stroke="#FBBF24" strokeWidth={OUTLINE_GLOW} opacity={0.45} />
+          ))}
+          {figures.map((figure) => (
+            <path key={`line-${figure.x}-${figure.y}-${figure.size}`} d={figure.path} stroke="#F59E0B" strokeWidth={OUTLINE_STROKE} />
+          ))}
+        </g>
+      ) : null}
     </svg>
   );
 }
 
-function downloadQrPng(matrix: QrMatrix): void {
+function drawOutlineFigures(ctx: CanvasRenderingContext2D, figures: QrOutlineFigure[], scale: number): void {
+  ctx.lineCap = "round";
+  ctx.lineJoin = "round";
+  for (const figure of figures) {
+    ctx.beginPath();
+    for (const edge of figure.edges) {
+      ctx.moveTo(edge.x1 * scale, edge.y1 * scale);
+      ctx.lineTo(edge.x2 * scale, edge.y2 * scale);
+    }
+    ctx.strokeStyle = "rgba(251, 191, 36, 0.45)";
+    ctx.lineWidth = Math.max(1, OUTLINE_GLOW * scale);
+    ctx.stroke();
+    ctx.strokeStyle = "#F59E0B";
+    ctx.lineWidth = Math.max(1, OUTLINE_STROKE * scale);
+    ctx.stroke();
+  }
+}
+
+function downloadQrPng(matrix: QrMatrix, figures: QrOutlineFigure[] | null): void {
   const scale = 8;
   const canvas = document.createElement("canvas");
   canvas.width = matrix.size * scale;
@@ -80,6 +114,7 @@ function downloadQrPng(matrix: QrMatrix): void {
       ctx.fillRect(x * scale, y * scale, scale, scale);
     }
   }
+  if (figures && figures.length > 0) drawOutlineFigures(ctx, figures, scale);
   const link = document.createElement("a");
   link.href = canvas.toDataURL("image/png");
   link.download = "mbira-mix-qr.png";
@@ -89,9 +124,10 @@ function downloadQrPng(matrix: QrMatrix): void {
   link.remove();
 }
 
-export function ShareQrCode({ url }: { url: string }) {
+export function ShareQrCode({ url, songId }: { url: string; songId?: string }) {
   const theme = useGrokTheme();
   const [fullscreen, setFullscreen] = useState(false);
+  const [outlinesOn, setOutlinesOn] = useState(false);
   const openButtonRef = useRef<HTMLButtonElement | null>(null);
   const qrButtonRef = useRef<HTMLButtonElement | null>(null);
   const closeButtonRef = useRef<HTMLButtonElement | null>(null);
@@ -104,6 +140,9 @@ export function ShareQrCode({ url }: { url: string }) {
       return null;
     }
   }, [url]);
+  const figures = useMemo(() => (matrix ? detectQrOutlineFigures(matrix) : []), [matrix]);
+  const credit = useMemo(() => songFullscreenCredit(songId), [songId]);
+  const visibleFigures = outlinesOn ? figures : undefined;
 
   const openFullscreen = (from?: HTMLElement | null) => {
     if (!matrix) return;
@@ -143,13 +182,29 @@ export function ShareQrCode({ url }: { url: string }) {
     padding: "6px 12px",
     borderRadius: 8,
     border: "1px solid #F59E0B",
-    background: "transparent",
+    background: outlinesOn ? "rgba(245, 158, 11, 0.16)" : "transparent",
     color: "#F59E0B",
     fontSize: 12,
     fontWeight: 800,
     cursor: matrix ? "pointer" : "default",
     opacity: matrix ? 1 : 0.55,
   };
+
+  const outlineLabel = outlinesOn ? "Hide Outlines" : "Outline Figures";
+
+  const renderOutlineButton = (testId: string) => (
+    <button
+      type="button"
+      data-testid={testId}
+      aria-pressed={outlinesOn}
+      aria-label={outlineLabel}
+      onClick={() => setOutlinesOn((on) => !on)}
+      disabled={!matrix}
+      style={actionStyle}
+    >
+      {outlineLabel}
+    </button>
+  );
 
   const overlay =
     fullscreen && matrix && typeof document !== "undefined"
@@ -170,18 +225,31 @@ export function ShareQrCode({ url }: { url: string }) {
               data-testid="share-mix-qr-fullscreen-card"
               onClick={(event) => event.stopPropagation()}
             >
-              <QrSvg matrix={matrix} cssSize={FULLSCREEN_QR_SIZE} testId="share-mix-qr-fullscreen-svg" />
+              <QrSvg matrix={matrix} cssSize={FULLSCREEN_QR_SIZE} testId="share-mix-qr-fullscreen-svg" figures={visibleFigures} />
             </div>
-            <button
-              ref={closeButtonRef}
-              type="button"
-              data-testid="share-mix-qr-fullscreen-close"
-              aria-label="Exit Full Screen"
-              onClick={closeFullscreen}
-              className="share-qr-fullscreen-close"
+            <div
+              className="share-qr-fullscreen-credits"
+              data-testid="share-mix-qr-fullscreen-credits"
+              onClick={(event) => event.stopPropagation()}
             >
-              Exit Full Screen
-            </button>
+              <strong data-testid="share-mix-qr-fullscreen-song">{credit.title}</strong>
+              {credit.people ? <span data-testid="share-mix-qr-fullscreen-people">{credit.people}</span> : null}
+              {credit.note ? <span data-testid="share-mix-qr-fullscreen-note">{credit.note}</span> : null}
+              <span data-testid="share-mix-qr-fullscreen-tradition">{credit.tradition}</span>
+            </div>
+            <div className="share-qr-fullscreen-actions" onClick={(event) => event.stopPropagation()}>
+              {renderOutlineButton("share-mix-qr-fullscreen-outlines-toggle")}
+              <button
+                ref={closeButtonRef}
+                type="button"
+                data-testid="share-mix-qr-fullscreen-close"
+                aria-label="Exit Full Screen"
+                onClick={closeFullscreen}
+                className="share-qr-fullscreen-close"
+              >
+                Exit Full Screen
+              </button>
+            </div>
           </div>,
           document.body
         )
@@ -212,7 +280,7 @@ export function ShareQrCode({ url }: { url: string }) {
             cursor: "pointer",
           }}
         >
-          <QrSvg matrix={matrix} />
+          <QrSvg matrix={matrix} figures={visibleFigures} />
         </button>
       ) : (
         <span style={{ fontSize: 12, color: theme.text.secondary }}>This link is too long for a QR code.</span>
@@ -225,16 +293,17 @@ export function ShareQrCode({ url }: { url: string }) {
           aria-label="Full Screen"
           onClick={() => openFullscreen(openButtonRef.current)}
           disabled={!matrix}
-          style={actionStyle}
+          style={{ ...actionStyle, background: "transparent" }}
         >
           Full Screen
         </button>
+        {renderOutlineButton("share-mix-qr-outlines-toggle")}
         <button
           type="button"
           data-testid="share-mix-save-qr"
-          onClick={() => matrix && downloadQrPng(matrix)}
+          onClick={() => matrix && downloadQrPng(matrix, outlinesOn ? figures : null)}
           disabled={!matrix}
-          style={actionStyle}
+          style={{ ...actionStyle, background: "transparent" }}
         >
           Save QR
         </button>
