@@ -22,7 +22,7 @@ import { cropQrRegion, rasterInsideQr } from "../lib/insideQrHalftone";
 import { bitmapAssetPath, grayFromRgba, type GrayImage } from "../lib/woodcutArt";
 import { BiraSceneLayer } from "./BiraSceneLayer";
 
-const FULLSCREEN_QR_SIZE = "min(72vw, calc(100dvh - 360px))";
+const FULLSCREEN_QR_SIZE = "min(48vw, max(160px, calc(100dvh - 620px)))";
 const OUTLINE_STROKE = 0.18;
 const OUTLINE_GLOW = 0.34;
 
@@ -271,7 +271,7 @@ function InsideQrCanvas({
       aria-label="Inside-QR song-meaning artwork for this mix link"
       style={{
         display: "block",
-        width: cssSize ?? "100%",
+        width: cssSize ?? "min(100%, 280px)",
         height: "auto",
         maxWidth: "100%",
         aspectRatio: "1 / 1",
@@ -388,7 +388,7 @@ export function ShareQrCode({
     if (!fullscreen) return;
     const previousOverflow = document.body.style.overflow;
     document.body.style.overflow = "hidden";
-    closeButtonRef.current?.focus();
+    closeButtonRef.current?.focus({ preventScroll: true });
     const onKey = (event: KeyboardEvent) => {
       if (event.key !== "Escape") return;
       event.preventDefault();
@@ -548,7 +548,9 @@ export function ShareQrCode({
               data-testid="share-mix-qr-fullscreen-credits"
               onClick={(event) => event.stopPropagation()}
             >
-              <strong data-testid="share-mix-qr-fullscreen-song">{credit.title}</strong>
+              <strong data-testid="share-mix-qr-fullscreen-song">
+                {artworkStyle === "auto" ? credit.title : `${credit.title} · ${meaning.title}`}
+              </strong>
               {credit.people ? <span data-testid="share-mix-qr-fullscreen-people">{credit.people}</span> : null}
               {credit.note ? <span data-testid="share-mix-qr-fullscreen-note">{credit.note}</span> : null}
               <span data-testid="share-mix-qr-fullscreen-tradition">{credit.tradition}</span>

@@ -6,6 +6,8 @@ import {
   cropQrRegion,
   dataCentersLocked,
   downscaleRaster,
+  HALFTONE_DISAGREE_BLEND,
+  prepareArtForQr,
   rasterInsideQr,
   reservedModulesStayCrisp,
 } from "./insideQrHalftone.ts";
@@ -39,12 +41,13 @@ const origin = "https://rudemeanguy-pixel.github.io/Mbira-app/preview-v6.1/";
 
 function urlFor(song: string): string {
   const state = defaultMixShareState();
-  state.slots[0] = { ...state.slots[0], song };
+  state.slots = state.slots.map((slot) => ({ ...slot, song }));
   return buildShareUrl(encodeMixShare(state), origin);
 }
 
 const sample = urlFor("shumba");
 const rendered = rasterInsideQr({ url: sample, songId: "shumba", art: loadQrArtPng("shumba"), modulePixels: 9, pulse: 0.4 });
+check("disagreeing outer pixels follow the woodcut strongly enough to keep silhouettes", HALFTONE_DISAGREE_BLEND >= 0.8);
 check("inside QR prefers error correction H", rendered.matrix.errorCorrection === "H");
 check("inside QR chooses a mask in 0..7", rendered.matrix.maskPattern >= 0 && rendered.matrix.maskPattern <= 7);
 check("reserved modules stay crisp", reservedModulesStayCrisp(rendered.matrix, rendered.image, rendered.qrOrigin.x, rendered.qrOrigin.y, 9));
@@ -77,6 +80,11 @@ check("version symbol has reserved finder/timing modules", reservedCount > 100);
 
 const classic = encodeQrMatrix(sample);
 check("classic encoder still builds a matrix", classic.cells.length === classic.size * classic.size);
+const wagonArt = prepareArtForQr(loadQrArtPng("chemutengure"), 57);
+let wagonDark = 0;
+for (const value of wagonArt.data) if (value < 128) wagonDark += 1;
+check("prepared wagon art keeps a solid dark mass", wagonDark / wagonArt.data.length > 0.12 && wagonDark / wagonArt.data.length < 0.55);
+check("prepared wagon art is binary", wagonArt.data.every((value) => value === 0 || value === 255));
 
 for (const songId of REPERTOIRE_SONG_IDS) {
   const url = urlFor(songId);

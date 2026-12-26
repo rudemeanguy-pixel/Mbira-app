@@ -136,7 +136,7 @@ const BUILDERS_MEANING: SongMeaningRecord = {
     { label: "Mbira Magic (mbira.online) lesson archive", href: "https://mbira.online/" },
     { label: "MBIRA / Erica Azim — Shona mbira music", href: "https://mbira.org/what-is-mbira/mbira-music/shona-mbira-music/" },
   ],
-  artSlug: null,
+  artSlug: "builders",
 };
 
 function recordFromCatalog(song: CatalogSong): SongMeaningRecord {

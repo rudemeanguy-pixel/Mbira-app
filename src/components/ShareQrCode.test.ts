@@ -28,6 +28,8 @@ check("full-screen overlay uses a viewport portal", source.includes("createPorta
 check("full-screen overlay covers the viewport", styles.includes(".share-qr-fullscreen") && styles.includes("100vw") && styles.includes("100dvh") && styles.includes("z-index: 10000"));
 check("full-screen overlay uses the obsidian cymatic field", styles.includes("background: #12100e"));
 check("full-screen card keeps a quiet-zone background", styles.includes(".share-qr-fullscreen-card"));
+check("full-screen overlay keeps Close and Sources on screen for long meanings", styles.includes("overflow: hidden") && styles.includes(".share-qr-fullscreen-credits") && styles.includes("overflow: visible") && source.includes("100dvh - 620px"));
+
 check("Escape closes the share panel only when QR full screen is closed", panel.includes("share-mix-qr-fullscreen"));
 check("outside clicks ignore the QR full-screen overlay", playable.includes("share-mix-qr-fullscreen"));
 check("full screen does not call requestFullscreen", !source.includes("requestFullscreen"));

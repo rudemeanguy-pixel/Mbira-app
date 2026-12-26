@@ -31,8 +31,8 @@ for (const songId of REPERTOIRE_SONG_IDS) {
 check("shumba woodcut is the lion slug", artworkSlugFor("shumba") === "shumba");
 check("chemutengure woodcut is the ox-wagon slug", artworkSlugFor("chemutengure") === "chemutengure");
 check("dande uses the jesus pairing woodcut", artworkSlugFor("dande") === "dande");
-check("custom mix defaults to mbira builders", artworkSlugFor(undefined) === null && songMeaningFor(undefined).motif === "builders");
-check("builders style has no song woodcut", artworkSlugFor("shumba", "builders") === null);
+check("custom mix defaults to mbira builders", artworkSlugFor(undefined) === "builders" && songMeaningFor(undefined).motif === "builders");
+check("builders style uses the builders woodcut", artworkSlugFor("shumba", "builders") === "builders" && existsSync(join(root, "public/qr-art/builders.png")));
 check("jesus style uses dande art", artworkSlugFor("nhemamusasa", "jesus") === "dande");
 check("todzungaira is selectable", artworkSlugFor("mbavarira", "todzungaira") === "todzungaira");
 check("todzungaira meaning says we are lost", songMeaningFor("todzungaira", "todzungaira").meaning.toLowerCase().includes("lost"));

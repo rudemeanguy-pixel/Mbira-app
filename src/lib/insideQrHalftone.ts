@@ -5,8 +5,8 @@ import { motifForSong, type ArtworkStyleId, type WoodcutMotifId } from "./songMe
 import { renderWoodcutArt, sampleGray, type GrayImage } from "./woodcutArt.ts";
 
 export const HALFTONE_SUBDIV = 3;
-export const HALFTONE_AGREE_BLEND = 0.88;
-export const HALFTONE_DISAGREE_BLEND = 0.45;
+export const HALFTONE_AGREE_BLEND = 0.92;
+export const HALFTONE_DISAGREE_BLEND = 0.85;
 export const INSIDE_QR_CREAM = { r: 255, g: 248, b: 236 };
 
 export interface InsideQrRenderOptions {
@@ -40,6 +40,77 @@ export function binarizeArt(art: GrayImage, threshold = 168): GrayImage {
   const data = new Uint8Array(art.data.length);
   for (let i = 0; i < art.data.length; i++) data[i] = art.data[i] < threshold ? 0 : 255;
   return { width: art.width, height: art.height, data };
+}
+
+function softenArt(art: GrayImage, radius: number): GrayImage {
+  if (radius <= 0) return art;
+  const { width: w, height: h, data } = art;
+  const tmp = new Float32Array(w * h);
+  const out = new Uint8Array(w * h);
+  for (let y = 0; y < h; y++) {
+    for (let x = 0; x < w; x++) {
+      let sum = 0;
+      let count = 0;
+      for (let dx = -radius; dx <= radius; dx++) {
+        const xx = Math.max(0, Math.min(w - 1, x + dx));
+        sum += data[y * w + xx];
+        count += 1;
+      }
+      tmp[y * w + x] = sum / count;
+    }
+  }
+  for (let y = 0; y < h; y++) {
+    for (let x = 0; x < w; x++) {
+      let sum = 0;
+      let count = 0;
+      for (let dy = -radius; dy <= radius; dy++) {
+        const yy = Math.max(0, Math.min(h - 1, y + dy));
+        sum += tmp[yy * w + x];
+        count += 1;
+      }
+      out[y * w + x] = Math.round(sum / count);
+    }
+  }
+  return { width: w, height: h, data: out };
+}
+
+/** Average the woodcut onto the QR sub-pixel grid so hatching becomes solid shapes. */
+export function prepareArtForQr(art: GrayImage, moduleCount: number, darkFraction = 0.38): GrayImage {
+  const n = Math.max(24, Math.round(moduleCount) * HALFTONE_SUBDIV);
+  const source = softenArt(art, Math.max(2, Math.round(art.width / 72)));
+  const data = new Uint8Array(n * n);
+  for (let y = 0; y < n; y++) {
+    const y0 = Math.floor((y * source.height) / n);
+    const y1 = Math.max(y0 + 1, Math.floor(((y + 1) * source.height) / n));
+    for (let x = 0; x < n; x++) {
+      const x0 = Math.floor((x * source.width) / n);
+      const x1 = Math.max(x0 + 1, Math.floor(((x + 1) * source.width) / n));
+      let dark = 0;
+      let count = 0;
+      for (let py = y0; py < y1; py++) {
+        for (let px = x0; px < x1; px++) {
+          count += 1;
+          if (source.data[py * source.width + px] < 168) dark += 1;
+        }
+      }
+      data[y * n + x] = dark / count >= darkFraction ? 0 : 255;
+    }
+  }
+  const closed = new Uint8Array(data);
+  for (let y = 1; y < n - 1; y++) {
+    for (let x = 1; x < n - 1; x++) {
+      if (data[y * n + x] === 0) continue;
+      let neighbors = 0;
+      for (let dy = -1; dy <= 1; dy++) {
+        for (let dx = -1; dx <= 1; dx++) {
+          if (dx === 0 && dy === 0) continue;
+          if (data[(y + dy) * n + (x + dx)] === 0) neighbors += 1;
+        }
+      }
+      if (neighbors >= 5) closed[y * n + x] = 0;
+    }
+  }
+  return { width: n, height: n, data: closed };
 }
 
 export function artAgreementScore(matrix: QrMatrix, art: GrayImage): number {
@@ -131,8 +202,9 @@ export function rasterInsideQr(options: InsideQrRenderOptions): InsideQrRenderRe
   const motif = motifForSong(options.songId, options.artworkStyle ?? "auto");
   const modulePixels = Math.max(3, Math.round((options.modulePixels ?? 9) / 3) * 3);
   const glowPad = options.glowPad ?? Math.round(modulePixels * 3.2);
-  const art = binarizeArt(options.art ?? renderWoodcutArt(motif, 256));
-  const matrix = encodeInsideQrMatrix(options.url, art);
+  const sourceArt = options.art ?? renderWoodcutArt(motif, 288);
+  const matrix = encodeInsideQrMatrix(options.url, prepareArtForQr(sourceArt, 48));
+  const art = prepareArtForQr(sourceArt, matrix.size - matrix.margin * 2);
   const qrSize = matrix.size * modulePixels;
   const dim = qrSize + glowPad * 2;
   const data = new Uint8ClampedArray(dim * dim * 4);

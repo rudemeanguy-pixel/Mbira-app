@@ -33,7 +33,7 @@ function writePng(path, image) {
 
 function urlFor(song) {
   const state = defaultMixShareState();
-  state.slots[0] = { ...state.slots[0], song };
+  state.slots = state.slots.map((slot) => ({ ...slot, song }));
   return buildShareUrl(encodeMixShare(state), origin);
 }
 
@@ -67,7 +67,7 @@ for (const songId of REPERTOIRE_SONG_IDS) {
 }
 
 const buildersUrl = buildShareUrl(encodeMixShare(defaultMixShareState()), origin);
-const builders = rasterInsideQr({ url: buildersUrl, artworkStyle: "builders", modulePixels: 12 });
+const builders = rasterInsideQr({ url: buildersUrl, artworkStyle: "builders", art: loadQrArtPng("builders"), modulePixels: 12 });
 const buildersCrop = cropQrRegion(builders);
 const buildersOk = decode(buildersCrop) === buildersUrl && decode(downscaleRaster(buildersCrop, 480)) === buildersUrl;
 if (!buildersOk) failed += 1;
