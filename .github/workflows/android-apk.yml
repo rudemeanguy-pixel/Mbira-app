@@ -4,8 +4,12 @@ on:
   workflow_dispatch:
     inputs:
       version_tag:
-        description: "Release tag (examples: v1.1.0, v0.1.0-dec19)"
+        description: "Release tag (examples: v1.1.0, v0.1.0-dec19, v5.4.0)"
         required: true
+        type: string
+      version_label:
+        description: "Optional launcher version label (defaults to version_tag, e.g. v5.6)"
+        required: false
         type: string
       git_ref:
         description: "Branch, tag, or commit SHA to build"
@@ -16,6 +20,16 @@ on:
         description: "Optional GitHub Release notes"
         required: false
         type: string
+      attach_release:
+        description: "Attach the APK to a GitHub Release"
+        required: false
+        default: true
+        type: boolean
+      standalone_rebuild:
+        description: "Force Mbira-app-<tag>-standalone.apk so an existing shared-id APK is kept"
+        required: false
+        default: false
+        type: boolean
   push:
     tags:
       - "v*"
@@ -32,20 +46,29 @@ jobs:
         env:
           EVENT_NAME: ${{ github.event_name }}
           INPUT_VERSION_TAG: ${{ github.event.inputs.version_tag }}
+          INPUT_VERSION_LABEL: ${{ github.event.inputs.version_label }}
           INPUT_GIT_REF: ${{ github.event.inputs.git_ref }}
           INPUT_RELEASE_NOTES: ${{ github.event.inputs.release_notes }}
+          INPUT_ATTACH_RELEASE: ${{ github.event.inputs.attach_release }}
+          INPUT_STANDALONE_REBUILD: ${{ github.event.inputs.standalone_rebuild }}
           REF_NAME: ${{ github.ref_name }}
           SHA: ${{ github.sha }}
         run: |
           set -euo pipefail
           if [ "$EVENT_NAME" = "workflow_dispatch" ]; then
             VERSION_TAG="${INPUT_VERSION_TAG}"
+            VERSION_LABEL="${INPUT_VERSION_LABEL:-}"
             GIT_REF="${INPUT_GIT_REF:-main}"
             RELEASE_NOTES="${INPUT_RELEASE_NOTES:-}"
+            ATTACH_RELEASE="${INPUT_ATTACH_RELEASE:-true}"
+            STANDALONE_REBUILD="${INPUT_STANDALONE_REBUILD:-false}"
           else
             VERSION_TAG="${REF_NAME}"
+            VERSION_LABEL=""
             GIT_REF="${SHA}"
             RELEASE_NOTES=""
+            ATTACH_RELEASE="true"
+            STANDALONE_REBUILD="false"
           fi
 
           if [ -z "$VERSION_TAG" ]; then
@@ -65,17 +88,20 @@ jobs:
             exit 1
           fi
 
-          APK_NAME="Mbira-app-${VERSION_TAG}.apk"
           {
             echo "version_tag=${VERSION_TAG}"
+            echo "version_label=${VERSION_LABEL}"
             echo "git_ref=${GIT_REF}"
-            echo "apk_name=${APK_NAME}"
+            echo "attach_release=${ATTACH_RELEASE}"
+            echo "standalone_rebuild=${STANDALONE_REBUILD}"
           } >> "$GITHUB_OUTPUT"
 
           {
             echo "VERSION_TAG=${VERSION_TAG}"
+            echo "VERSION_LABEL=${VERSION_LABEL}"
             echo "GIT_REF=${GIT_REF}"
-            echo "APK_NAME=${APK_NAME}"
+            echo "ATTACH_RELEASE=${ATTACH_RELEASE}"
+            echo "STANDALONE_REBUILD=${STANDALONE_REBUILD}"
           } >> "$GITHUB_ENV"
 
           if [ -n "$RELEASE_NOTES" ]; then
@@ -93,18 +119,45 @@ jobs:
           ref: ${{ steps.release.outputs.git_ref }}
           fetch-depth: 0
 
-      - name: Refuse to overwrite an existing versioned APK
+      - name: Load standalone identity tooling from the workflow commit
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ github.sha }}
+          path: .workflow-tools
+          sparse-checkout: |
+            scripts/androidStandaloneIdentity.mjs
+
+      - name: Choose a non-overwriting APK filename
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           set -euo pipefail
-          if gh release view "$VERSION_TAG" >/dev/null 2>&1; then
+          STANDALONE_APK="false"
+          if [ "$STANDALONE_REBUILD" = "true" ]; then
+            STANDALONE_APK="true"
+          elif [ "$ATTACH_RELEASE" = "true" ] && gh release view "$VERSION_TAG" >/dev/null 2>&1; then
+            if gh release view "$VERSION_TAG" --json assets --jq '.assets[].name' | grep -qx "Mbira-app-${VERSION_TAG}.apk"; then
+              echo "Release ${VERSION_TAG} already has Mbira-app-${VERSION_TAG}.apk; publishing a side-by-side standalone APK instead."
+              STANDALONE_APK="true"
+            fi
+          fi
+
+          if [ "$STANDALONE_APK" = "true" ]; then
+            APK_NAME="Mbira-app-${VERSION_TAG}-standalone.apk"
+          else
+            APK_NAME="Mbira-app-${VERSION_TAG}.apk"
+          fi
+
+          if [ "$ATTACH_RELEASE" = "true" ] && gh release view "$VERSION_TAG" >/dev/null 2>&1; then
             if gh release view "$VERSION_TAG" --json assets --jq '.assets[].name' | grep -qx "$APK_NAME"; then
               echo "Release ${VERSION_TAG} already has ${APK_NAME}. Choose a new version_tag so prior APKs stay downloadable."
               exit 1
             fi
             echo "Release ${VERSION_TAG} exists without ${APK_NAME}; attaching the APK without replacing other assets."
           fi
+
+          echo "STANDALONE_APK=${STANDALONE_APK}" >> "$GITHUB_ENV"
+          echo "APK_NAME=${APK_NAME}" >> "$GITHUB_ENV"
 
       - uses: actions/setup-node@v4
         with:
@@ -116,12 +169,29 @@ jobs:
           java-version: 21
       - uses: android-actions/setup-android@v4
         with:
-          packages: platform-tools
+          packages: platform-tools build-tools
       - run: npm ci
       - name: Build web app for Capacitor
         env:
           VITE_BASE: ./
         run: npm run build
+      - name: Apply unique side-by-side Android identity
+        id: identity
+        run: |
+          set -euo pipefail
+          BASE_APP_NAME=$(node --input-type=module -e "import { readCapacitorAppName } from './.workflow-tools/scripts/androidStandaloneIdentity.mjs'; console.log(readCapacitorAppName('capacitor.config.ts'))")
+          IDENTITY_ARGS=(--version-tag "$VERSION_TAG" --base-app-name "$BASE_APP_NAME")
+          if [ -n "${VERSION_LABEL}" ]; then
+            IDENTITY_ARGS+=(--version-label "$VERSION_LABEL")
+          fi
+          node .workflow-tools/scripts/androidStandaloneIdentity.mjs patch-capacitor "${IDENTITY_ARGS[@]}" | tee identity.json
+          APPLICATION_ID=$(node -e "console.log(JSON.parse(require('fs').readFileSync('identity.json','utf8')).applicationId)")
+          APP_NAME=$(node -e "console.log(JSON.parse(require('fs').readFileSync('identity.json','utf8')).appName)")
+          echo "application_id=${APPLICATION_ID}" >> "$GITHUB_OUTPUT"
+          echo "app_name=${APP_NAME}" >> "$GITHUB_OUTPUT"
+          echo "BASE_APP_NAME=${BASE_APP_NAME}" >> "$GITHUB_ENV"
+          echo "MBIRA_ANDROID_APPLICATION_ID=${APPLICATION_ID}" >> "$GITHUB_ENV"
+          echo "MBIRA_ANDROID_APP_NAME=${APP_NAME}" >> "$GITHUB_ENV"
       - name: Add and sync Android project
         run: npx cap add android || true && npx cap sync android
       - name: Apply real-photo mbira launcher icons
@@ -131,6 +201,14 @@ jobs:
           else
             echo "No apply-android-icons.py on ${GIT_REF}; skipping icon copy."
           fi
+      - name: Stamp versioned package, label, and providers
+        run: |
+          set -euo pipefail
+          IDENTITY_ARGS=(--version-tag "$VERSION_TAG" --android-dir android --base-app-name "$BASE_APP_NAME")
+          if [ -n "${VERSION_LABEL}" ]; then
+            IDENTITY_ARGS+=(--version-label "$VERSION_LABEL")
+          fi
+          node .workflow-tools/scripts/androidStandaloneIdentity.mjs patch-android "${IDENTITY_ARGS[@]}"
       - name: Assemble debug APK
         working-directory: android
         run: chmod +x gradlew && ./gradlew assembleDebug --no-daemon
@@ -138,12 +216,35 @@ jobs:
         run: |
           APK_PATH=$(find android/app/build/outputs/apk -name "*.apk" | head -n 1)
           cp "$APK_PATH" "$APK_NAME"
+      - name: Verify side-by-side APK identity
+        run: |
+          set -euo pipefail
+          AAPT=$(ls -d "${ANDROID_HOME}/build-tools/"*/aapt | sort | tail -n 1)
+          BADGING=$("$AAPT" dump badging "$APK_NAME")
+          echo "$BADGING" | head -n 5
+          PACKAGE_NAME=$(echo "$BADGING" | sed -n "s/^package: name='\([^']*\)'.*/\1/p")
+          APP_LABEL=$(echo "$BADGING" | sed -n "s/^application-label:'\(.*\)'/\1/p")
+          if [ "$PACKAGE_NAME" != "$MBIRA_ANDROID_APPLICATION_ID" ]; then
+            echo "APK package ${PACKAGE_NAME} does not match ${MBIRA_ANDROID_APPLICATION_ID}."
+            exit 1
+          fi
+          if [ "$APP_LABEL" != "$MBIRA_ANDROID_APP_NAME" ]; then
+            echo "APK label ${APP_LABEL} does not match ${MBIRA_ANDROID_APP_NAME}."
+            exit 1
+          fi
+          MANIFEST=$("$AAPT" dump xmltree "$APK_NAME" AndroidManifest.xml)
+          echo "$MANIFEST" | grep -F "android:authorities" || true
+          if echo "$MANIFEST" | grep -F 'com.starmother.mbiraapp.fileprovider' | grep -v "$MBIRA_ANDROID_APPLICATION_ID"; then
+            echo "APK still declares the shared FileProvider authority."
+            exit 1
+          fi
       - uses: actions/upload-artifact@v4
         with:
           name: ${{ env.APK_NAME }}
           path: ${{ env.APK_NAME }}
           if-no-files-found: error
       - name: Publish permanent versioned GitHub Release
+        if: env.ATTACH_RELEASE == 'true'
         uses: softprops/action-gh-release@v2
         with:
           tag_name: ${{ env.VERSION_TAG }}
