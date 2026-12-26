@@ -6,8 +6,8 @@
  *  - Acoustic (Tuku style): fingerpicked thumb bass with ringing upper strings.
  * Both are written for Karigamombe and follow Mbira 1's tuning, key and the suite reference pitch.
  *
- * Samples: FreePats "Electric Guitar FSBS (clean)" and "Spanish classical guitar", CC0 1.0.
- * See public/samples/guitar/CREDITS.txt.
+ * Guitar tones are synthesized in software (Karplus-Strong plucked strings). No guitar
+ * recording is loaded.
  *
  * Nothing here runs unless a guitar is switched on, so with both guitars off the song loop is
  * exactly the v5.2 loop.
@@ -408,125 +408,13 @@ export const GUITAR_PATTERNS: {
   ],
 };
 
-// ---------------------------------------------------------------- sample banks
-interface BankEntry {
-  file: string;
-  f0: number;
-}
-const ELECTRIC_BANK: BankEntry[] = [
-  { file: "eg_B3_s5_01.mp3", f0: 247.0379 },
-  { file: "eg_B4_s6_01.mp3", f0: 493.8868 },
-  { file: "eg_Cs4_s5_01.mp3", f0: 277.5057 },
-  { file: "eg_C5_s6_02.mp3", f0: 523.1213 },
-  { file: "eg_D5_s6_01.mp3", f0: 588.4037 },
-  { file: "eg_E3_s3_01.mp3", f0: 165.0507 },
-  { file: "eg_E4_s6_02.mp3", f0: 329.0127 },
-  { file: "eg_G3_s4_01.mp3", f0: 195.2805 },
-  { file: "eg_G4_s6_01.mp3", f0: 392.1485 },
-];
-const ACOUSTIC_BANK: BankEntry[] = [
-  { file: "nylon_As3.mp3", f0: 234.8010 },
-  { file: "nylon_As4.mp3", f0: 466.2158 },
-  { file: "nylon_A3.mp3", f0: 221.4327 },
-  { file: "nylon_A4.mp3", f0: 441.1984 },
-  { file: "nylon_B2.mp3", f0: 123.9394 },
-  { file: "nylon_C3.mp3", f0: 132.2416 },
-  { file: "nylon_C4.mp3", f0: 262.9968 },
-  { file: "nylon_C5.mp3", f0: 526.2158 },
-  { file: "nylon_Ds4.mp3", f0: 312.7348 },
-  { file: "nylon_Ds5.mp3", f0: 623.1519 },
-  { file: "nylon_D3.mp3", f0: 147.2642 },
-  { file: "nylon_D4.mp3", f0: 295.0335 },
-  { file: "nylon_D5.mp3", f0: 590.9086 },
-  { file: "nylon_E3.mp3", f0: 165.2327 },
-  { file: "nylon_F4.mp3", f0: 349.8566 },
-  { file: "nylon_G2.mp3", f0: 98.4682 },
-  { file: "nylon_G3.mp3", f0: 195.5123 },
-  { file: "nylon_G4.mp3", f0: 392.7573 },
-];
-
-export const GUITAR_SAMPLE_DIR = "samples/guitar/";
-
-interface LoadedSample extends BankEntry {
-  pcm: Float32Array;
+/** Synthesized guitar voices are always ready; nothing is fetched. */
+export function loadGuitarBank(_part: GuitarPartId, _sampleRate = 22050): Promise<void> {
+  return Promise.resolve();
 }
 
-const bankCache: Record<GuitarPartId, LoadedSample[] | null> = { electric: null, acoustic: null };
-const bankLoading: Partial<Record<GuitarPartId, Promise<void>>> = {};
-
-let decodeCtx: OfflineAudioContext | null = null;
-function getDecodeCtx(sampleRate: number): OfflineAudioContext {
-  if (!decodeCtx || decodeCtx.sampleRate !== sampleRate) decodeCtx = new OfflineAudioContext(1, 1, sampleRate);
-  return decodeCtx;
-}
-
-/** Lazy-load one guitar's samples. Only called when that guitar is switched on. */
-export function loadGuitarBank(part: GuitarPartId, sampleRate = 22050): Promise<void> {
-  if (bankCache[part]) return Promise.resolve();
-  const pending = bankLoading[part];
-  if (pending) return pending;
-  const base = typeof document !== "undefined" ? new URL("./", document.baseURI).href : "/";
-  const bank = part === "electric" ? ELECTRIC_BANK : ACOUSTIC_BANK;
-  const ctx = getDecodeCtx(sampleRate);
-  const job = Promise.all(
-    bank.map(async (b) => {
-      const res = await fetch(base + GUITAR_SAMPLE_DIR + b.file);
-      if (!res.ok) throw new Error("guitar sample " + b.file + ": " + res.status);
-      const buf = await ctx.decodeAudioData(await res.arrayBuffer());
-      const pcm = new Float32Array(buf.getChannelData(0));
-      let peak = 0;
-      for (let i = 0; i < pcm.length; i++) peak = Math.max(peak, Math.abs(pcm[i]));
-      if (peak > 0) for (let i = 0; i < pcm.length; i++) pcm[i] /= peak;
-      return { ...b, pcm };
-    })
-  ).then((loaded) => {
-    bankCache[part] = loaded;
-  });
-  const tracked = job.finally(() => {
-    delete bankLoading[part];
-  });
-  bankLoading[part] = tracked;
-  return tracked;
-}
-
-export function guitarBankReady(part: GuitarPartId): boolean {
-  return bankCache[part] !== null;
-}
-
-/** Seconds from the start of a rendered note to its pluck (high-passed envelope reaches 10% of its peak). */
-function attackOffset(y: Float32Array, sampleRate: number): number {
-  const look = Math.min(y.length, Math.floor(sampleRate * 0.1));
-  if (look < 32) return 0;
-  const rc = 1 / (2 * Math.PI * 1500);
-  const dt = 1 / sampleRate;
-  const a = rc / (rc + dt);
-  const hp = new Float32Array(look);
-  let prevX = y[0];
-  let prevY = 0;
-  for (let i = 0; i < look; i++) {
-    const v = a * (prevY + y[i] - prevX);
-    prevX = y[i];
-    prevY = v;
-    hp[i] = Math.abs(v);
-  }
-  const w = Math.max(1, Math.round(sampleRate * 0.0005));
-  const env = new Float32Array(look);
-  let max = 0;
-  for (let i = 0; i < look; i++) {
-    let s = 0;
-    let n = 0;
-    for (let k = -w; k <= w; k++) {
-      const j = i + k;
-      if (j >= 0 && j < look) {
-        s += hp[j];
-        n++;
-      }
-    }
-    env[i] = s / n;
-    if (env[i] > max) max = env[i];
-  }
-  for (let i = 0; i < look; i++) if (env[i] > 0.1 * max) return i / sampleRate;
-  return 0;
+export function guitarBankReady(_part: GuitarPartId): boolean {
+  return true;
 }
 
 interface NoteShape {
@@ -537,32 +425,75 @@ interface NoteShape {
   gain: number;
 }
 
-function renderNote(sample: LoadedSample, ratio: number, velocity: number, shape: NoteShape, sampleRate: number): Float32Array {
-  return runLoopGenSync(renderNoteGen(sample, ratio, velocity, shape, sampleRate, createSampleYielder()));
+function seedFrom(hz: number, salt: number): number {
+  return (Math.imul(Math.floor(hz * 1000) ^ salt, 2654435761) >>> 0) || 1;
+}
+
+function nextNoise(state: { n: number }): number {
+  let x = state.n || 1;
+  x ^= x << 13;
+  x ^= x >>> 17;
+  x ^= x << 5;
+  state.n = x >>> 0;
+  return (state.n / 0xffffffff) * 2 - 1;
+}
+
+function renderNote(
+  hz: number,
+  velocity: number,
+  shape: NoteShape,
+  timbre: GuitarPartId,
+  sampleRate: number
+): Float32Array {
+  return runLoopGenSync(renderNoteGen(hz, velocity, shape, timbre, sampleRate, createSampleYielder()));
 }
 
 function* renderNoteGen(
-  sample: LoadedSample,
-  ratio: number,
+  hz: number,
   velocity: number,
   shape: NoteShape,
+  timbre: GuitarPartId,
   sampleRate: number,
   maybeYield: () => Generator<void, void, void>
 ): Generator<void, Float32Array, void> {
-  const pcm = sample.pcm;
-  const nSrc = pcm.length;
-  let nOut = Math.floor(nSrc / ratio);
-  if (shape.gate !== null) nOut = Math.min(nOut, Math.floor((shape.gate + shape.release) * sampleRate));
-  nOut = Math.max(1, nOut);
+  const freq = Math.max(40, hz);
+  const period = Math.max(2, Math.round(sampleRate / freq));
+  let duration = 0.8;
+  if (shape.gate !== null) duration = shape.gate + shape.release + 0.02;
+  else if (shape.decayTau !== null) duration = Math.max(0.35, shape.decayTau * 3.2);
+  const nOut = Math.max(1, Math.floor(duration * sampleRate));
   const y = new Float32Array(nOut);
-  for (let i = 0; i < nOut; i++) {
-    const t = i * ratio;
-    const i0 = Math.min(Math.floor(t), nSrc - 1);
-    const i1 = Math.min(i0 + 1, nSrc - 1);
-    const f = t - i0;
-    y[i] = pcm[i0] * (1 - f) + pcm[i1] * f;
+
+  const delay = new Float32Array(period);
+  const rng = { n: seedFrom(freq, timbre === "electric" ? 17 : 91) };
+  const exciteLp = timbre === "electric" ? 0.62 : 0.38;
+  let prev = 0;
+  for (let i = 0; i < period; i++) {
+    prev += exciteLp * (nextNoise(rng) - prev);
+    delay[i] = prev;
     yield* maybeYield();
   }
+
+  const palmMute = timbre === "electric" && shape.gate !== null && shape.gate < 0.12;
+  const damp = timbre === "electric" ? (palmMute ? 0.968 : 0.985) : 0.9962;
+  const blend = timbre === "electric" ? 0.5 : 0.497;
+  let idx = 0;
+  for (let i = 0; i < nOut; i++) {
+    const next = idx + 1 === period ? 0 : idx + 1;
+    const avg = blend * delay[idx] + (1 - blend) * delay[next];
+    const v = avg * damp;
+    delay[idx] = v;
+    y[i] = v;
+    idx = next;
+    yield* maybeYield();
+  }
+
+  const pickN = Math.min(nOut, Math.floor(0.008 * sampleRate));
+  for (let i = 0; i < pickN; i++) {
+    const click = (1 - i / pickN) * nextNoise(rng) * (timbre === "electric" ? 0.22 : 0.16);
+    y[i] += click;
+  }
+
   for (let i = 0; i < nOut; i++) {
     const t = i / sampleRate;
     let env = 1;
@@ -586,7 +517,9 @@ function* renderNoteGen(
       yield* maybeYield();
     }
   }
-  const g = velocity * shape.gain;
+  let peak = 0;
+  for (let i = 0; i < nOut; i++) peak = Math.max(peak, Math.abs(y[i]));
+  const g = (peak > 0 ? 1 / peak : 1) * velocity * shape.gain;
   for (let i = 0; i < nOut; i++) y[i] *= g;
   return y;
 }
@@ -597,17 +530,15 @@ function panGains(pan: number): { l: number; r: number } {
   return { l: Math.cos(a) * Math.SQRT2, r: Math.sin(a) * Math.SQRT2 };
 }
 
-function pickSample(bank: LoadedSample[], targetHz: number): LoadedSample {
-  let best = bank[0];
-  let bestD = Infinity;
-  for (const s of bank) {
-    const d = Math.abs(Math.log2(targetHz / s.f0));
-    if (d < bestD) {
-      bestD = d;
-      best = s;
-    }
-  }
-  return best;
+/** Render one synthesized guitar pluck. Used by tests and the loop mixer. */
+export function synthesizeGuitarNote(
+  hz: number,
+  velocity: number,
+  shape: NoteShape,
+  timbre: GuitarPartId,
+  sampleRate: number
+): Float32Array {
+  return renderNote(hz, velocity, shape, timbre, sampleRate);
 }
 
 export interface GuitarPatternSet {
@@ -640,7 +571,7 @@ interface PartEvent {
   hz: number;
   vel: number;
   shape: NoteShape;
-  sample: LoadedSample;
+  timbre: GuitarPartId;
 }
 
 /**
@@ -674,10 +605,8 @@ export function* mixGuitarsIntoLoopGen(
     const buf = new Float32Array(frames * 2);
     const pg = panGains(pan);
     for (const e of events) {
-      const ratio = e.hz / e.sample.f0;
-      const y = yield* renderNoteGen(e.sample, ratio, e.vel, e.shape, sr, maybeYield);
-      const off = attackOffset(y, sr);
-      const start = Math.round(e.pulse * o.stepSec * sr - off * sr);
+      const y = yield* renderNoteGen(e.hz, e.vel, e.shape, e.timbre, sr, maybeYield);
+      const start = Math.round(e.pulse * o.stepSec * sr);
       for (let i = 0; i < y.length; i++) {
         const pos = (((start + i) % frames) + frames) % frames;
         buf[pos * 2] += y[i] * pg.l;
@@ -705,10 +634,8 @@ export function* mixGuitarsIntoLoopGen(
       const buf = new Float32Array(frames * 2);
       const pg = panGains(pan);
       for (const e of events) {
-        const ratio = e.hz / e.sample.f0;
-        const y = yield* renderNoteGen(e.sample, ratio, e.vel, e.shape, sr, maybeYield);
-        const off = attackOffset(y, sr);
-        const start = Math.round(e.pulse * o.stepSec * sr - off * sr);
+        const y = yield* renderNoteGen(e.hz, e.vel, e.shape, e.timbre, sr, maybeYield);
+        const start = Math.round(e.pulse * o.stepSec * sr);
         for (let i = 0; i < y.length; i++) {
           const pos = (((start + i) % frames) + frames) % frames;
           buf[pos * 2] += y[i] * pg.l * gain;
@@ -745,8 +672,7 @@ export function* mixGuitarsIntoLoopGen(
   const repeats = loopSteps >= cycleSteps && loopSteps % cycleSteps === 0 ? loopSteps / cycleSteps : 1;
   const levelOf = (vol: number) => vol / GUITAR_DEFAULT_VOLUME;
 
-  if (s.electricOn && s.electricVol > 0 && bankCache.electric) {
-    const bank = bankCache.electric;
+  if (s.electricOn && s.electricVol > 0) {
     const evs1: PartEvent[] = [];
     const evs2: PartEvent[] = [];
     const thin = !!o.highLinesOn;
@@ -757,7 +683,7 @@ export function* mixGuitarsIntoLoopGen(
           pulse: e[0] + r * cycleSteps,
           hz,
           vel: e[3],
-          sample: pickSample(bank, hz),
+          timbre: "electric",
           shape: { gate: e[4] ? 0.07 : 0.11, release: 0.035, decayTau: null, lpHz: 2600, gain: 1 },
         });
       }
@@ -771,7 +697,7 @@ export function* mixGuitarsIntoLoopGen(
           pulse: e[0] + r * cycleSteps,
           hz,
           vel: e[3] * (thin ? 0.7 : 1),
-          sample: pickSample(bank, hz),
+          timbre: "electric",
           shape: { gate: 0.17, release: 0.05, decayTau: null, lpHz: 3400, gain: 0.9 },
         });
       }
@@ -782,7 +708,7 @@ export function* mixGuitarsIntoLoopGen(
             pulse: e[0] + r * cycleSteps,
             hz,
             vel: e[3],
-            sample: pickSample(bank, hz),
+            timbre: "electric",
             shape: { gate: 0.17, release: 0.05, decayTau: null, lpHz: 3400, gain: 0.9 },
           });
         }
@@ -792,8 +718,7 @@ export function* mixGuitarsIntoLoopGen(
     yield* renderElectricPair(evs1, evs2, levelOf(s.electricVol));
   }
 
-  if (s.acousticOn && s.acousticVol > 0 && bankCache.acoustic) {
-    const bank = bankCache.acoustic;
+  if (s.acousticOn && s.acousticVol > 0) {
     const evs: PartEvent[] = [];
     for (let r = 0; r < repeats; r++) {
       for (const e of patterns.acoustic) {
@@ -803,7 +728,7 @@ export function* mixGuitarsIntoLoopGen(
           pulse: e[0] + r * cycleSteps,
           hz,
           vel: e[3],
-          sample: pickSample(bank, hz),
+          timbre: "acoustic",
           shape: thumb
             ? { gate: null, release: 0, decayTau: 0.9, lpHz: 1800, gain: 0.8 }
             : { gate: null, release: 0, decayTau: 1.6, lpHz: null, gain: 0.85 },

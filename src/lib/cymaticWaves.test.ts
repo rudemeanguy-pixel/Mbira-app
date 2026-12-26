@@ -86,7 +86,7 @@ for (let y = 0; y < 64; y++) {
 }
 check("cymatic field paints the outer obsidian aura", field[3] === 255 && darkOuter / outerCount > 0.45);
 
-const origin = "https://rudemeanguy-pixel.github.io/Mbira-app/preview-v6.3/";
+const origin = "https://rudemeanguy-pixel.github.io/Mbira-app/preview-v6.4/";
 const urls = [
   ["default mix", buildShareUrl(encodeMixShare(defaultMixShareState()), origin)],
   [

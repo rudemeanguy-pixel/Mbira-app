@@ -39,7 +39,7 @@ function decode(image: { data: Uint8ClampedArray; width: number; height: number 
   return jsQR(image.data, image.width, image.height, { inversionAttempts: "dontInvert" })?.data ?? null;
 }
 
-const origin = "https://rudemeanguy-pixel.github.io/Mbira-app/preview-v6.3/";
+const origin = "https://rudemeanguy-pixel.github.io/Mbira-app/preview-v6.4/";
 
 function urlFor(song: string): string {
   const state = defaultMixShareState();
@@ -92,7 +92,7 @@ check("prepared wagon art is binary", wagonArt.data.every((value) => value === 0
 
 for (const songId of REPERTOIRE_SONG_IDS) {
   const url = urlFor(songId);
-  check(`${songId} share url stays on preview-v6.3`, url.includes("/preview-v6.3/"));
+  check(`${songId} share url stays on preview-v6.4`, url.includes("/preview-v6.4/"));
 }
 
 if (failed) {

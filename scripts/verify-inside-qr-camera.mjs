@@ -18,7 +18,7 @@ const require = createRequire(import.meta.url);
 const jsQR = require("jsqr");
 const { PNG } = require("pngjs");
 
-const origin = "https://rudemeanguy-pixel.github.io/Mbira-app/preview-v6.3/";
+const origin = "https://rudemeanguy-pixel.github.io/Mbira-app/preview-v6.4/";
 const songs = ["shumba", "chemutengure", "nhemamusasa", "mbavarira", "dande"];
 const outDir = join(dirname(fileURLToPath(import.meta.url)), "../tmp-inside-qr-camera");
 mkdirSync(outDir, { recursive: true });

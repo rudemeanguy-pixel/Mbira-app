@@ -13,6 +13,10 @@ import {
   GUITAR_LOCK_LABEL,
   GUITAR_PATTERNS,
   GUITAR_PATTERNS_ELECTRIC_PREVIOUS,
+  guitarBankReady,
+  loadGuitarBank,
+  mixGuitarsIntoLoop,
+  synthesizeGuitarNote,
 } from "./guitarParts.ts";
 
 let failures = 0;
@@ -130,6 +134,44 @@ check("Factory Reset clears guitar settings to off", !afterReset.electricOn && !
   check("Karigamombe guitar parts clash with Nhemamusasa chords", offChord(g1, nhemamusasa) && offChord(g2, nhemamusasa) && offChord(GUITAR_PATTERNS.acoustic, nhemamusasa));
   check("Karigamombe guitar parts clash with Mbavarira chords", offChord(g1, mbavarira) && offChord(g2, mbavarira) && offChord(GUITAR_PATTERNS.acoustic, mbavarira));
   check("previous electric pattern preserved", GUITAR_PATTERNS_ELECTRIC_PREVIOUS.electricVoice1.length === 54 && GUITAR_PATTERNS_ELECTRIC_PREVIOUS.electricVoice2.length > 0);
+}
+
+check("synthesized electric bank is ready without a fetch", guitarBankReady("electric") && guitarBankReady("acoustic"));
+await loadGuitarBank("electric");
+await loadGuitarBank("acoustic");
+check("loadGuitarBank resolves for both synthesized voices", guitarBankReady("electric") && guitarBankReady("acoustic"));
+
+{
+  const electric = synthesizeGuitarNote(196, 0.8, { gate: 0.11, release: 0.035, decayTau: null, lpHz: 2600, gain: 1 }, "electric", 22050);
+  const acoustic = synthesizeGuitarNote(146.8, 0.9, { gate: null, release: 0, decayTau: 0.9, lpHz: 1800, gain: 0.8 }, "acoustic", 22050);
+  const energy = (y: Float32Array) => y.reduce((s, v) => s + v * v, 0);
+  check("synthesized electric pluck has audio energy", electric.length > 100 && energy(electric) > 0.01);
+  check("synthesized acoustic pluck has audio energy", acoustic.length > 100 && energy(acoustic) > 0.01);
+}
+
+{
+  if (typeof URL.createObjectURL !== "function") {
+    (URL as unknown as { createObjectURL: (b: Blob) => string }).createObjectURL = () => "blob:guitar-test";
+  }
+  const sampleRate = 22050;
+  const stepSec = 0.12;
+  const frames = Math.round(48 * stepSec * sampleRate);
+  const bed = new Float32Array(frames * 2);
+  for (let i = 0; i < frames; i++) {
+    const v = 0.08 * Math.sin((2 * Math.PI * 220 * i) / sampleRate);
+    bed[i * 2] = v;
+    bed[i * 2 + 1] = v;
+  }
+  const mixed = mixGuitarsIntoLoop(bed, {
+    settings: { electricOn: true, electricVol: 70, acousticOn: true, acousticVol: 70 },
+    pitchHz: (degree, octave) => 146.8 * Math.pow(2, (degree + octave * 7) / 7),
+    sampleRate,
+    stepSec,
+  });
+  let diff = 0;
+  for (let i = 0; i < bed.length; i++) diff += Math.abs(mixed.pcm[i] - bed[i]);
+  check("guitar mix adds synthesized notes on top of the bed", mixed.report.electricNotes > 0 && mixed.report.acousticNotes > 0 && diff > 1);
+  check("guitar mix stays under the peak ceiling", mixed.pcm.every((v) => Math.abs(v) <= 0.84 + 1e-6));
 }
 
 console.log(failures === 0 ? "guitar parts tests passed (" + count + ")" : failures + " guitar parts tests failed");
