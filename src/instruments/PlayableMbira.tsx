@@ -7836,7 +7836,10 @@ export default function App({ sharedPayload }: { sharedPayload?: string | null }
   useEffect(() => {
     if (!shareOpen) return;
     const onPointer = (event: MouseEvent) => {
-      if (!shareRootRef.current?.contains(event.target as Node)) setShareOpen(false);
+      const target = event.target as Node | null;
+      if (shareRootRef.current?.contains(target)) return;
+      if (target instanceof Element && target.closest('[data-testid="share-mix-qr-fullscreen"]')) return;
+      setShareOpen(false);
     };
     document.addEventListener("mousedown", onPointer);
     return () => document.removeEventListener("mousedown", onPointer);

@@ -1,6 +1,9 @@
-import { useMemo } from "react";
+import { createPortal } from "react-dom";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { useGrokTheme, type CSSProperties } from "../lib/canvasShim";
 import { encodeQrMatrix, type QrMatrix } from "../lib/qrCode";
+
+const FULLSCREEN_QR_SIZE = "min(88vw, 80dvh)";
 
 function modulePixels(size: number): number {
   if (size <= 53) return 6;
@@ -8,9 +11,18 @@ function modulePixels(size: number): number {
   return 3;
 }
 
-function QrSvg({ matrix }: { matrix: QrMatrix }) {
+function QrSvg({
+  matrix,
+  cssSize,
+  testId,
+}: {
+  matrix: QrMatrix;
+  cssSize?: string;
+  testId?: string;
+}) {
   const modulePx = modulePixels(matrix.size);
   const px = matrix.size * modulePx;
+  const dim = cssSize ?? px;
   const runs: Array<{ x: number; y: number; w: number }> = [];
   for (let y = 0; y < matrix.size; y++) {
     let x = 0;
@@ -28,12 +40,20 @@ function QrSvg({ matrix }: { matrix: QrMatrix }) {
     <svg
       xmlns="http://www.w3.org/2000/svg"
       viewBox={`0 0 ${matrix.size} ${matrix.size}`}
-      width={px}
-      height={px}
+      width={cssSize ? undefined : px}
+      height={cssSize ? undefined : px}
       role="img"
       aria-label="QR code for this mix link"
+      data-testid={testId}
       shapeRendering="crispEdges"
-      style={{ display: "block", width: px, height: px, maxWidth: "100%", background: "#FFFFFF" }}
+      style={{
+        display: "block",
+        width: dim,
+        height: cssSize ? "auto" : dim,
+        maxWidth: "100%",
+        aspectRatio: "1 / 1",
+        background: "#FFFFFF",
+      }}
     >
       <rect width={matrix.size} height={matrix.size} fill="#FFFFFF" />
       {runs.map((run) => (
@@ -71,6 +91,11 @@ function downloadQrPng(matrix: QrMatrix): void {
 
 export function ShareQrCode({ url }: { url: string }) {
   const theme = useGrokTheme();
+  const [fullscreen, setFullscreen] = useState(false);
+  const openButtonRef = useRef<HTMLButtonElement | null>(null);
+  const qrButtonRef = useRef<HTMLButtonElement | null>(null);
+  const closeButtonRef = useRef<HTMLButtonElement | null>(null);
+  const restoreFocusRef = useRef<HTMLElement | null>(null);
   const matrix = useMemo(() => {
     if (!url) return null;
     try {
@@ -80,9 +105,40 @@ export function ShareQrCode({ url }: { url: string }) {
     }
   }, [url]);
 
+  const openFullscreen = (from?: HTMLElement | null) => {
+    if (!matrix) return;
+    restoreFocusRef.current = from ?? (document.activeElement instanceof HTMLElement ? document.activeElement : openButtonRef.current);
+    setFullscreen(true);
+  };
+
+  const closeFullscreen = () => {
+    setFullscreen(false);
+  };
+
+  useEffect(() => {
+    if (!fullscreen) return;
+    const previousOverflow = document.body.style.overflow;
+    document.body.style.overflow = "hidden";
+    closeButtonRef.current?.focus();
+    const onKey = (event: KeyboardEvent) => {
+      if (event.key !== "Escape") return;
+      event.preventDefault();
+      event.stopPropagation();
+      closeFullscreen();
+    };
+    document.addEventListener("keydown", onKey, true);
+    return () => {
+      document.body.style.overflow = previousOverflow;
+      document.removeEventListener("keydown", onKey, true);
+      const restore = restoreFocusRef.current;
+      restoreFocusRef.current = null;
+      if (restore && document.contains(restore)) restore.focus();
+    };
+  }, [fullscreen]);
+
   if (!url) return null;
 
-  const saveStyle: CSSProperties = {
+  const actionStyle: CSSProperties = {
     minHeight: 32,
     padding: "6px 12px",
     borderRadius: 8,
@@ -95,6 +151,42 @@ export function ShareQrCode({ url }: { url: string }) {
     opacity: matrix ? 1 : 0.55,
   };
 
+  const overlay =
+    fullscreen && matrix && typeof document !== "undefined"
+      ? createPortal(
+          <div
+            className="share-qr-fullscreen"
+            data-testid="share-mix-qr-fullscreen"
+            role="dialog"
+            aria-modal="true"
+            aria-label="Full screen QR code"
+            onMouseDown={(event) => event.stopPropagation()}
+            onClick={(event) => {
+              if (event.target === event.currentTarget) closeFullscreen();
+            }}
+          >
+            <div
+              className="share-qr-fullscreen-card"
+              data-testid="share-mix-qr-fullscreen-card"
+              onClick={(event) => event.stopPropagation()}
+            >
+              <QrSvg matrix={matrix} cssSize={FULLSCREEN_QR_SIZE} testId="share-mix-qr-fullscreen-svg" />
+            </div>
+            <button
+              ref={closeButtonRef}
+              type="button"
+              data-testid="share-mix-qr-fullscreen-close"
+              aria-label="Exit Full Screen"
+              onClick={closeFullscreen}
+              className="share-qr-fullscreen-close"
+            >
+              Exit Full Screen
+            </button>
+          </div>,
+          document.body
+        )
+      : null;
+
   return (
     <div
       data-testid="share-mix-qr"
@@ -103,7 +195,12 @@ export function ShareQrCode({ url }: { url: string }) {
     >
       <span style={{ fontSize: 11, fontWeight: 800, color: theme.text.secondary }}>Scan to open this mix</span>
       {matrix ? (
-        <div
+        <button
+          ref={qrButtonRef}
+          type="button"
+          data-testid="share-mix-qr-open"
+          aria-label="Show QR code full screen"
+          onClick={() => openFullscreen(qrButtonRef.current)}
           style={{
             background: "#FFFFFF",
             padding: 10,
@@ -111,16 +208,38 @@ export function ShareQrCode({ url }: { url: string }) {
             lineHeight: 0,
             maxWidth: "100%",
             boxSizing: "border-box",
+            border: "none",
+            cursor: "pointer",
           }}
         >
           <QrSvg matrix={matrix} />
-        </div>
+        </button>
       ) : (
         <span style={{ fontSize: 12, color: theme.text.secondary }}>This link is too long for a QR code.</span>
       )}
-      <button type="button" data-testid="share-mix-save-qr" onClick={() => matrix && downloadQrPng(matrix)} disabled={!matrix} style={saveStyle}>
-        Save QR
-      </button>
+      <div style={{ display: "flex", gap: 6, flexWrap: "wrap", justifyContent: "center" }}>
+        <button
+          ref={openButtonRef}
+          type="button"
+          data-testid="share-mix-qr-fullscreen-open"
+          aria-label="Full Screen"
+          onClick={() => openFullscreen(openButtonRef.current)}
+          disabled={!matrix}
+          style={actionStyle}
+        >
+          Full Screen
+        </button>
+        <button
+          type="button"
+          data-testid="share-mix-save-qr"
+          onClick={() => matrix && downloadQrPng(matrix)}
+          disabled={!matrix}
+          style={actionStyle}
+        >
+          Save QR
+        </button>
+      </div>
+      {overlay}
     </div>
   );
 }

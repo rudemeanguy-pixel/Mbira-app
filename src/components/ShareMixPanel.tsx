@@ -37,7 +37,9 @@ export function ShareMixPanel({
     if (!open) return;
     setBeats(loadSavedBeats());
     const onKey = (event: KeyboardEvent) => {
-      if (event.key === "Escape") onClose();
+      if (event.key !== "Escape") return;
+      if (document.querySelector('[data-testid="share-mix-qr-fullscreen"]')) return;
+      onClose();
     };
     document.addEventListener("keydown", onKey);
     return () => document.removeEventListener("keydown", onKey);
