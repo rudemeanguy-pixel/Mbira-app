@@ -2,16 +2,16 @@
   "schema": 1,
   "source": "GoatCounter",
   "sourceUrl": "https://mbira-app.goatcounter.com/",
-  "updatedAt": "2026-12-27T10:50:12Z",
-  "updatedAtDenver": "Dec 27, 2026, 3:50 AM MST",
+  "updatedAt": "2026-12-27T10:52:58Z",
+  "updatedAtDenver": "Dec 27, 2026, 3:52 AM MST",
   "timezone": "America/Denver",
-  "totalVisits": 83,
+  "totalVisits": 84,
   "periodStart": "2026-12-23",
   "periodEnd": "2026-12-27",
   "continents": [
     {
       "name": "North America",
-      "count": 63
+      "count": 64
     },
     {
       "name": "Europe",
@@ -94,6 +94,12 @@
       "code": "IN",
       "count": 1,
       "continent": "Asia"
+    },
+    {
+      "name": "Mexico",
+      "code": "MX",
+      "count": 1,
+      "continent": "North America"
     },
     {
       "name": "Nigeria",
@@ -238,6 +244,11 @@
     },
     {
       "name": "Unknown region",
+      "country": "Mexico",
+      "count": 1
+    },
+    {
+      "name": "Unknown region",
       "country": "Nigeria",
       "count": 1
     },
@@ -255,7 +266,7 @@
   "referrers": [
     {
       "name": "Direct / unknown",
-      "count": 56
+      "count": 57
     },
     {
       "name": "ig",
@@ -292,12 +303,12 @@
       "count": 22
     },
     {
-      "name": "Windows",
+      "name": "iOS",
       "count": 19
     },
     {
-      "name": "iOS",
-      "count": 18
+      "name": "Windows",
+      "count": 19
     },
     {
       "name": "macOS",
@@ -311,7 +322,7 @@
   "devices": [
     {
       "name": "Phones",
-      "count": 40
+      "count": 41
     },
     {
       "name": "Computer monitors",
@@ -356,7 +367,7 @@
     {
       "name": "preview-v6.5",
       "path": "/Mbira-app/preview-v6.5/",
-      "count": 1,
+      "count": 2,
       "mixOpens": 0,
       "tracked": true
     },
