@@ -1,3 +1,3 @@
 /** Live web release. The short label is what the header shows; package.json must match APP_VERSION. */
-export const APP_VERSION = "6.5.0";
-export const APP_VERSION_LABEL = "v6.5.0";
+export const APP_VERSION = "6.6.0";
+export const APP_VERSION_LABEL = "v6.6.0";

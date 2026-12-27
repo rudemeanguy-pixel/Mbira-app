@@ -101,7 +101,7 @@ const NGOMA_PATTERNS = ["soft_pulse"] as const;
 const MODES = ["player", "teacher"] as const;
 const PART_MODES = ["kushaura", "kutsinhira"] as const;
 const STAGES = ["off", "chords", "left", "right", "both"] as const;
-const LAYOUTS = ["9", "22", "23", "24"] as const;
+const LAYOUTS = ["9", "22", "23", "24", "26", "28"] as const;
 const BASS_PREFS = ["auto", "on", "off"] as const;
 const LOUDNESS = ["normal", "loud", "max"] as const;
 

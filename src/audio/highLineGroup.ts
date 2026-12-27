@@ -1,10 +1,9 @@
 /**
  * 5.4 High Lines group rule.
  *
- * Groups of 1–5 keep the v5.2.0 High Lines overlay on every audible mbira.
- * With six or more audible mbiras and High Lines on, only the planned high-line
- * players take that v5.2 overlay; everyone else holds the plain core part.
- * Auto mode uses two high-line players, with a third joining every fourth cycle.
+ * When High Lines is on, only two or three players take the high line.
+ * A five-player mix uses at most two, one per side. Everyone else holds the
+ * written part, including written rests.
  */
 
 import { planRoles, rolesForCycle, type AudibleMbira, type HighLineSetting, type RolePlan } from "./orchestraRoles.ts";
@@ -12,7 +11,7 @@ import { planRoles, rolesForCycle, type AudibleMbira, type HighLineSetting, type
 export const BIG_GROUP_MIN = 6;
 
 export function bigGroupHighLinesActive(highLines: boolean, audibleCount: number): boolean {
-  return highLines && audibleCount >= BIG_GROUP_MIN;
+  return highLines && audibleCount >= 2;
 }
 
 export function planBigGroupHighLines(

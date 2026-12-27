@@ -2,11 +2,18 @@ import {
   KEYS_22,
   KEYS_23,
   KEYS_24,
+  KEYS_26,
+  KEYS_28,
+  KEY_L8,
   KEY_R9,
   KEY_R10,
+  KEY_R11,
+  KEY_R12,
+  KEY_R13,
   computeMbiraFrequency,
   isTraditionalLayout,
   keysForLayout,
+  liftExtendedHighKeys,
   traditionalLayoutOr22,
   type MbiraTuningMath,
 } from "./mbiraKeys.ts";
@@ -93,8 +100,18 @@ check("23-key board adds only R9", keysForLayout("23").map((k) => k.id).join(","
 check("24-key board adds R9 and R10", keysForLayout("24").map((k) => k.id).join(",") === `${KEYS_22.map((k) => k.id).join(",")},R9,R10`);
 check("22-key layout still returns KEYS_22", keysForLayout("22") === KEYS_22);
 check("9-key layout is unchanged", keysForLayout("9").length === 9);
-check("traditional layouts include 22/23/24", isTraditionalLayout("22") && isTraditionalLayout("23") && isTraditionalLayout("24") && !isTraditionalLayout("9"));
-check("song playback lifts 9-key to 22 and keeps 23/24", traditionalLayoutOr22("9") === "22" && traditionalLayoutOr22("23") === "23" && traditionalLayoutOr22("24") === "24");
+check("traditional layouts include 22/23/24/26/28", isTraditionalLayout("22") && isTraditionalLayout("23") && isTraditionalLayout("24") && isTraditionalLayout("26") && isTraditionalLayout("28") && !isTraditionalLayout("9"));
+check("song playback lifts 9-key to 22 and keeps 23/24/26/28", traditionalLayoutOr22("9") === "22" && traditionalLayoutOr22("23") === "23" && traditionalLayoutOr22("24") === "24" && traditionalLayoutOr22("26") === "26" && traditionalLayoutOr22("28") === "28");
+check("26-key board has 26 tines and adds R11/R12", KEYS_26.length === 26 && keysForLayout("26").map((k) => k.id).join(",") === `${KEYS_24.map((k) => k.id).join(",")},R11,R12`);
+check("28-key board has 28 tines and adds L8/R13", KEYS_28.length === 28 && KEYS_28[0]?.id === "L8" && KEYS_28[KEYS_28.length - 1]?.id === "R13");
+check("R11 is the octave of R4", KEY_R11.degree === 2 && KEY_R11.octave === 3);
+check("R12 is the octave of R5", KEY_R12.degree === 3 && KEY_R12.octave === 3);
+check("R13 is the octave of R6", KEY_R13.degree === 4 && KEY_R13.octave === 3);
+check("L8 is the next left-upper step after L7", KEY_L8.degree === 2 && KEY_L8.octave === 2 && KEY_L8.manual === "left-upper");
+check("22-key High Lines do not invent extra keys", liftExtendedHighKeys(["R2", "R8"], "22").join(",") === "R2,R8");
+check("24-key High Lines can reach R9/R10", liftExtendedHighKeys(["R2", "R3"], "24").join(",") === "R2,R3,R9,R10");
+check("26-key High Lines can reach R11/R12", liftExtendedHighKeys(["R4", "R5"], "26").join(",") === "R4,R5,R11,R12");
+check("28-key High Lines can reach L8 and R13", liftExtendedHighKeys(["L7", "R6"], "28").join(",") === "L7,R6,L8,R13");
 
 for (const [tuningId, tuning] of Object.entries(TUNINGS)) {
   for (const root of ROOTS) {
@@ -107,6 +124,15 @@ for (const [tuningId, tuning] of Object.entries(TUNINGS)) {
         nearly(`${tuningId} ${root} cents=${traditional} A=${referenceHz} R9=2×R2`, r9 / r2, 2);
         nearly(`${tuningId} ${root} cents=${traditional} A=${referenceHz} R10=2×R3`, r10 / r3, 2);
         check(`${tuningId} ${root} R9 and R10 stay audible`, r9 > 0 && r10 > r9);
+        const r4 = computeMbiraFrequency(tuning, root, 2, 2, traditional, referenceHz).freq;
+        const r5 = computeMbiraFrequency(tuning, root, 3, 2, traditional, referenceHz).freq;
+        const r6 = computeMbiraFrequency(tuning, root, 4, 2, traditional, referenceHz).freq;
+        const r11 = computeMbiraFrequency(tuning, root, KEY_R11.degree, KEY_R11.octave, traditional, referenceHz).freq;
+        const r12 = computeMbiraFrequency(tuning, root, KEY_R12.degree, KEY_R12.octave, traditional, referenceHz).freq;
+        const r13 = computeMbiraFrequency(tuning, root, KEY_R13.degree, KEY_R13.octave, traditional, referenceHz).freq;
+        nearly(`${tuningId} ${root} cents=${traditional} A=${referenceHz} R11=2×R4`, r11 / r4, 2);
+        nearly(`${tuningId} ${root} cents=${traditional} A=${referenceHz} R12=2×R5`, r12 / r5, 2);
+        nearly(`${tuningId} ${root} cents=${traditional} A=${referenceHz} R13=2×R6`, r13 / r6, 2);
       }
     }
   }
@@ -136,6 +162,16 @@ layout23.layout = "23";
 const decoded23 = decodeMixShare(encodeMixShare(layout23));
 check("23-key layout round-trips on a share link", decoded23.ok && decoded23.state.layout === "23");
 
+const layout26 = defaultMixShareState();
+layout26.layout = "26";
+const decoded26 = decodeMixShare(encodeMixShare(layout26));
+check("26-key layout round-trips on a share link", decoded26.ok && decoded26.state.layout === "26");
+
+const layout28 = defaultMixShareState();
+layout28.layout = "28";
+const decoded28 = decodeMixShare(encodeMixShare(layout28));
+check("28-key layout round-trips on a share link", decoded28.ok && decoded28.state.layout === "28");
+
 const layout9 = defaultMixShareState();
 layout9.layout = "9";
 check("9-key layout still round-trips", decodeMixShare(encodeMixShare(layout9)).state.layout === "9");
@@ -152,6 +188,18 @@ const compact24 = compactIdsForTines(
 );
 check("24-key compact MIDI adds R9 then R10 after R8", compact24.length === 24 && compact24[22] === "R9" && compact24[23] === "R10");
 check("compact MIDI 70/71 reach R9/R10 on a 24-key board", mapCompactNote(70, compact24) === "R9" && mapCompactNote(71, compact24) === "R10");
+
+const compact26 = compactIdsForTines(
+  KEYS_26.map((k) => ({ id: k.id, midi: 60, manual: k.manual })),
+  false
+);
+check("26-key compact MIDI adds R11 then R12 after R10", compact26.length === 26 && compact26[24] === "R11" && compact26[25] === "R12");
+
+const compact28 = compactIdsForTines(
+  KEYS_28.map((k) => ({ id: k.id, midi: 60, manual: k.manual })),
+  false
+);
+check("28-key compact MIDI starts with L8 and ends at R13", compact28.length === 28 && compact28[7] === "L8" && compact28[27] === "R13");
 
 const compact24bass = compactIdsForTines(
   [...KEYS_24.map((k) => ({ id: k.id, midi: 60, manual: k.manual })), { id: "B2x", midi: 46, manual: "left-lower" as const }],

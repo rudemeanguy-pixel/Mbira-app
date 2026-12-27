@@ -4,6 +4,8 @@
  * KEYS_22 stays the Berliner / standard 22-key board (L1–L7, B1–B7, R1–R8).
  * R9 is the high octave of R2 (degree 0, octave 3).
  * R10 is the high octave of R3 (degree 1, octave 3).
+ * 26-key and 28-key boards add further high nhetete keys with that same octave rule.
+ * Those extra keys are playable learning variations, not a measured chart of William's mbira.
  * Frequencies come from the same cents / equal-temperament formula as Playable Mbira.
  */
 
@@ -21,7 +23,7 @@ export interface KeySpec {
   shortcut: string;
 }
 
-export const MBIRA_LAYOUTS = ["9", "22", "23", "24"] as const;
+export const MBIRA_LAYOUTS = ["9", "22", "23", "24", "26", "28"] as const;
 export type MbiraLayout = (typeof MBIRA_LAYOUTS)[number];
 
 export const ROOT_MIDI: Record<string, number> = {
@@ -108,8 +110,57 @@ export const KEY_R10: KeySpec = {
   shortcut: "M",
 };
 
+/**
+ * Extra high nhetete keys for the 26/28-key learning boards.
+ * These continue the existing R9/R10 octave rule: each is one octave above
+ * the matching 22-key right-manual tine. They are not a measured transcription
+ * of William's instrument.
+ */
+export const KEY_R11: KeySpec = {
+  id: "R11",
+  label: "R11",
+  manual: "right",
+  degree: 2,
+  octave: 3,
+  lengthPct: 42,
+  shortcut: "N",
+};
+
+export const KEY_R12: KeySpec = {
+  id: "R12",
+  label: "R12",
+  manual: "right",
+  degree: 3,
+  octave: 3,
+  lengthPct: 38,
+  shortcut: "B",
+};
+
+export const KEY_R13: KeySpec = {
+  id: "R13",
+  label: "R13",
+  manual: "right",
+  degree: 4,
+  octave: 3,
+  lengthPct: 34,
+  shortcut: ",",
+};
+
+/** Extra left-upper high key: next scale step after L7, used on the 28-key learning board. */
+export const KEY_L8: KeySpec = {
+  id: "L8",
+  label: "L8",
+  manual: "left-upper",
+  degree: 2,
+  octave: 2,
+  lengthPct: 61,
+  shortcut: "8",
+};
+
 export const KEYS_23: KeySpec[] = [...KEYS_22, KEY_R9];
 export const KEYS_24: KeySpec[] = [...KEYS_22, KEY_R9, KEY_R10];
+export const KEYS_26: KeySpec[] = [...KEYS_24, KEY_R11, KEY_R12];
+export const KEYS_28: KeySpec[] = [KEY_L8, ...KEYS_26, KEY_R13];
 
 export const EXTRA_BASS_KEY: KeySpec = {
   id: "B2x",
@@ -121,17 +172,27 @@ export const EXTRA_BASS_KEY: KeySpec = {
   shortcut: "Z",
 };
 
-export const KEYS_WITH_EXTRA: KeySpec[] = [...KEYS_24, EXTRA_BASS_KEY];
+export const KEYS_WITH_EXTRA: KeySpec[] = [...KEYS_28, EXTRA_BASS_KEY];
+
+/** Octave partners used when High Lines or high variations can reach extra nhetete keys. */
+export const EXTENDED_HIGH_LIFTS: Readonly<Record<string, string>> = {
+  R2: "R9",
+  R3: "R10",
+  R4: "R11",
+  R5: "R12",
+  R6: "R13",
+  L7: "L8",
+};
 
 export function isMbiraLayout(value: unknown): value is MbiraLayout {
   return typeof value === "string" && (MBIRA_LAYOUTS as readonly string[]).includes(value);
 }
 
 export function isTraditionalLayout(layout: string): boolean {
-  return layout === "22" || layout === "23" || layout === "24";
+  return layout === "22" || layout === "23" || layout === "24" || layout === "26" || layout === "28";
 }
 
-/** Keep 23/24 when a lesson or song wants the traditional board; only lift 9-key to 22. */
+/** Keep 23/24/26/28 when a lesson or song wants the traditional board; only lift 9-key to 22. */
 export function traditionalLayoutOr22(layout: MbiraLayout): MbiraLayout {
   return layout === "9" ? "22" : layout;
 }
@@ -140,7 +201,24 @@ export function keysForLayout(layout: MbiraLayout): KeySpec[] {
   if (layout === "9") return KEYS_9;
   if (layout === "23") return KEYS_23;
   if (layout === "24") return KEYS_24;
+  if (layout === "26") return KEYS_26;
+  if (layout === "28") return KEYS_28;
   return KEYS_22;
+}
+
+export function layoutHasKey(layout: MbiraLayout, keyId: string): boolean {
+  return keysForLayout(layout).some((key) => key.id === keyId);
+}
+
+/** Add octave partners that exist on this layout, keeping the original keys. */
+export function liftExtendedHighKeys(keyIds: readonly string[], layout: MbiraLayout): string[] {
+  const present = new Set(keysForLayout(layout).map((key) => key.id));
+  const out = [...keyIds];
+  for (const id of keyIds) {
+    const lifted = EXTENDED_HIGH_LIFTS[id];
+    if (lifted && present.has(lifted) && !out.includes(lifted)) out.push(lifted);
+  }
+  return out;
 }
 
 export function findKeySpec(id: string): KeySpec | undefined {

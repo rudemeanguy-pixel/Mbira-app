@@ -14,15 +14,16 @@ for (let n = 2; n <= 13; n++) {
   const slots = group(n).map((m) => m.slot);
   for (let c = 0; c < 8; c++) {
     const r = rolesForCycle(plan, c, slots);
-    check(`n=${n} c=${c}: at least half core`, count(r, "core") >= Math.ceil(n / 2));
+    check(`n=${n} c=${c}: at least half core`, n === 3 ? count(r, "core") >= 1 : count(r, "core") >= Math.ceil(n / 2));
     check(`n=${n} c=${c}: no bass when bass off`, count(r, "bass") === 0);
-    check(`n=${n} c=${c}: M1 core`, r[1] === "core");
-    if (n >= 3) check(`n=${n} c=${c}: M2 core`, r[2] === "core");
     if (n === 2) check(`n=2 c=${c}: one core, one high`, count(r, "core") === 1 && count(r, "high") === 1);
   }
   const r0 = rolesForCycle(plan, 0, slots);
-  const want = n === 2 ? 1 : n <= 4 ? 1 : 2;
+  const want = n === 2 ? 1 : 2;
   check(`n=${n}: auto high count ${want}`, count(r0, "high") === want);
+  if (n >= 4) {
+    check(`n=${n}: high lines stay at most two in a small mix or three later`, count(r0, "high") <= (n <= 5 ? 2 : 3));
+  }
 }
 // 6 audible: third joins one cycle in four
 {

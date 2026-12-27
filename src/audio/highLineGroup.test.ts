@@ -13,9 +13,9 @@ function check(name: string, cond: boolean) {
 const parts = ["kushaura", "kutsinhira", "duriro", "dongonda", "high_counter", "bass_interlock", "kushaura", "kutsinhira", "duriro", "dongonda"];
 const group = (n: number): AudibleMbira[] => Array.from({ length: n }, (_, i) => ({ slot: i + 1, part: parts[i] }));
 
-check("groups of 2-5 keep v5.2 High Lines on every mbira", [2, 3, 4, 5].every((n) => !bigGroupHighLinesActive(true, n)));
-check("High Lines off never uses the big-group rule", [6, 7, 8, 9, 10].every((n) => !bigGroupHighLinesActive(false, n)));
-check("six or more with High Lines uses the big-group rule", [6, 7, 8, 9, 10].every((n) => bigGroupHighLinesActive(true, n)));
+check("High Lines on with 2+ players uses the limited high-line rule", [2, 3, 4, 5, 6, 7].every((n) => bigGroupHighLinesActive(true, n)));
+check("High Lines off never uses the limited high-line rule", [2, 6, 7, 8, 9, 10].every((n) => !bigGroupHighLinesActive(false, n)));
+check("a solo player does not use the group high-line rule", !bigGroupHighLinesActive(true, 1));
 
 for (const n of [6, 7, 8, 9, 10]) {
   const list = group(n);
