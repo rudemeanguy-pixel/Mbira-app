@@ -17,6 +17,8 @@ function check(name: string, cond: boolean): void {
 }
 
 check("board mix strip component exists", strip.includes("export function BoardMixStrip"));
+check("compact board mix keeps mute on the control row", strip.includes('gridTemplateAreas: `"name name toggle" "vol pan toggle"`'));
+check("board mix pan readout has room for L100 and R100", strip.includes("minWidth: 36"));
 check("board mix volume uses the shared slot setter", playable.includes("onVolume={(vol) => setSlotVol(n, vol)}"));
 check("board mix pan uses the shared pan setter", playable.includes("onPan={(pan) => setSlotPan(n, pan)}"));
 check("board mix mute uses the shared slot toggle", playable.includes("onToggle={() => toggleSlotOn(n)}"));

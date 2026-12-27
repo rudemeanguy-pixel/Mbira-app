@@ -27,17 +27,31 @@ export function BoardMixStrip({
   onToggle,
 }: BoardMixStripProps) {
   const on = volume > 0;
-  const row: CSSProperties = {
-    display: "flex",
-    flexWrap: "wrap",
-    alignItems: "center",
-    gap: compact ? 6 : 8,
-    padding: compact ? "4px 6px" : "6px 8px",
-    borderRadius: 8,
-    background: "rgba(28, 18, 11, 0.88)",
-    border: `1px solid ${color}99`,
-    touchAction: "manipulation",
-  };
+  const row: CSSProperties = compact
+    ? {
+        display: "grid",
+        gridTemplateColumns: "minmax(0, 1fr) minmax(0, 1fr) auto",
+        gridTemplateAreas: `"name name toggle" "vol pan toggle"`,
+        alignItems: "center",
+        columnGap: 8,
+        rowGap: 6,
+        padding: "6px 8px",
+        borderRadius: 8,
+        background: "rgba(28, 18, 11, 0.88)",
+        border: `1px solid ${color}99`,
+        touchAction: "manipulation",
+      }
+    : {
+        display: "flex",
+        flexWrap: "wrap",
+        alignItems: "center",
+        gap: 8,
+        padding: "6px 8px",
+        borderRadius: 8,
+        background: "rgba(28, 18, 11, 0.88)",
+        border: `1px solid ${color}99`,
+        touchAction: "manipulation",
+      };
   const label: CSSProperties = {
     fontSize: compact ? 10 : 11,
     fontWeight: 800,
@@ -46,11 +60,19 @@ export function BoardMixStrip({
   };
   const range: CSSProperties = {
     flex: "1 1 88px",
-    minWidth: compact ? 72 : 96,
-    maxWidth: compact ? 160 : 220,
+    minWidth: compact ? 48 : 96,
+    maxWidth: compact ? "100%" : 220,
+    width: compact ? "100%" : undefined,
     height: 28,
     accentColor: color,
     cursor: "pointer",
+  };
+  const readout: CSSProperties = {
+    ...label,
+    minWidth: 36,
+    textAlign: "right",
+    fontVariantNumeric: "tabular-nums",
+    paddingRight: 2,
   };
 
   return (
@@ -60,12 +82,22 @@ export function BoardMixStrip({
       data-board-mix-vol={volume}
       data-board-mix-pan={Math.round(pan * 100)}
       data-board-mix-on={on ? "1" : "0"}
+      data-board-mix-compact={compact ? "1" : "0"}
       style={row}
       onPointerDown={(event) => event.stopPropagation()}
       onTouchStart={(event) => event.stopPropagation()}
     >
-      <span style={{ ...label, color }}>{`M${slot} mix`}</span>
-      <label style={{ display: "inline-flex", alignItems: "center", gap: 6, flex: "1 1 140px", minWidth: 0 }}>
+      <span style={{ ...label, color, gridArea: compact ? "name" : undefined }}>{`M${slot} mix`}</span>
+      <label
+        style={{
+          display: "inline-flex",
+          alignItems: "center",
+          gap: 6,
+          flex: compact ? undefined : "1 1 140px",
+          minWidth: 0,
+          gridArea: compact ? "vol" : undefined,
+        }}
+      >
         <span style={label}>Vol</span>
         <input
           type="range"
@@ -78,11 +110,18 @@ export function BoardMixStrip({
           onChange={(event) => onVolume(Number(event.target.value))}
           style={range}
         />
-        <span style={{ ...label, minWidth: 32, textAlign: "right", fontVariantNumeric: "tabular-nums" }}>
-          {on ? `${volume}%` : "Off"}
-        </span>
+        <span style={readout}>{on ? `${volume}%` : "Off"}</span>
       </label>
-      <label style={{ display: "inline-flex", alignItems: "center", gap: 6, flex: "1 1 120px", minWidth: 0 }}>
+      <label
+        style={{
+          display: "inline-flex",
+          alignItems: "center",
+          gap: 6,
+          flex: compact ? undefined : "1 1 120px",
+          minWidth: 0,
+          gridArea: compact ? "pan" : undefined,
+        }}
+      >
         <span style={label}>Pan</span>
         <input
           type="range"
@@ -95,7 +134,7 @@ export function BoardMixStrip({
           onChange={(event) => onPan(Number(event.target.value) / 100)}
           style={range}
         />
-        <span style={{ ...label, minWidth: 28, textAlign: "right" }}>{panLabel(pan)}</span>
+        <span style={readout}>{panLabel(pan)}</span>
       </label>
       <button
         type="button"
@@ -114,6 +153,9 @@ export function BoardMixStrip({
           fontSize: 11,
           fontWeight: 800,
           cursor: "pointer",
+          gridArea: compact ? "toggle" : undefined,
+          justifySelf: compact ? "end" : undefined,
+          alignSelf: compact ? "center" : undefined,
         }}
       >
         {on ? "On" : "Muted"}
