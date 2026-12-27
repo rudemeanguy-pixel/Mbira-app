@@ -104,6 +104,14 @@ footer{margin-top:22px;color:var(--muted);font-size:13px;display:flex;flex-wrap:
 .empty{color:var(--muted);font-size:14px;padding:10px 12px;background:var(--card2);border-radius:10px}
 .geo-sub{color:var(--muted);font-size:13px;margin:-4px 0 10px}
 [hidden]{display:none!important}
+.africa{margin:0 0 16px;padding:12px;border:1px solid var(--line);border-radius:12px;background:var(--card2)}
+.africa strong{font-size:17px}
+.webtable{width:100%;border-collapse:collapse;font-size:14px}
+.webtable th,.webtable td{text-align:right;padding:9px 6px;border-bottom:1px solid var(--line);overflow-wrap:anywhere}
+.webtable th:first-child,.webtable td:first-child{text-align:left;padding-left:0}
+.webtable th{color:var(--muted);font-size:12px;font-weight:600}
+.webtable .untracked{color:var(--muted);font-size:12px;display:block}
+@media(max-width:420px){.webtable{font-size:13px}.webtable th,.webtable td{padding-left:4px;padding-right:4px}}
 </style>
 </head>
 <body>
@@ -153,41 +161,29 @@ footer{margin-top:22px;color:var(--muted);font-size:13px;display:flex;flex-wrap:
     <section class="card" aria-labelledby="h-web">
       <div class="cardhead">
         <h2 id="h-web">Web visits &amp; ?mix= shares</h2>
-        <span class="badge snap" id="webBadge">Snapshot</span>
-      </div>
-      <div id="webLive" hidden>
-        <div class="hero"><div class="big" id="webLiveCount">–<small>visits</small></div></div>
-        <p class="note">Live Web Visits from GoatCounter's public counter.</p>
+        <span class="badge snap" id="webBadge">Saved data</span>
       </div>
       <div id="webSnap">
         <div class="kv">
-          <div class="k"><b>22</b><span>web visits</span></div>
-          <div class="k"><b>13 <small style="font-size:14px;color:var(--muted);font-weight:500">/ 22</small></b><span>via ?mix= shared links</span></div>
+          <div class="k"><b id="webTotal">83</b><span>web visits · all time</span></div>
+          <div class="k"><b id="webMix">19</b><span>via ?mix= shared links</span></div>
         </div>
-        <p class="note"><strong>Last verified snapshot: Dec 24, 2026, 1:09 PM MST. Not live.</strong></p>
+        <p class="note"><strong id="webUpdated">Data retrieved Dec 27, 2026, 3:50 AM MST. Not live.</strong></p>
         <div class="two">
           <div>
-            <h3>Devices</h3>
-            <ul class="list">
-              <li><span>Phones (7 Android / 6 iOS)</span><span>13</span></li>
-              <li><span>Desktop</span><span>9</span></li>
-            </ul>
+            <h3>Operating systems</h3>
+            <ul class="list" id="webSystems"></ul>
           </div>
           <div>
             <h3>Referrers</h3>
-            <ul class="list">
-              <li><span>Direct / unknown</span><span>14</span></li>
-              <li><span>Instagram</span><span>3</span></li>
-              <li><span>Facebook</span><span>2</span></li>
-              <li><span>Google</span><span>1</span></li>
-            </ul>
+            <ul class="list" id="webReferrers"></ul>
           </div>
         </div>
       </div>
-      <p class="note" id="webProbe"></p>
-      <p class="note">GoatCounter's public counter API is currently off, and in-app Share button taps aren't tracked on live v5.4.0 yet.</p>
+      <p class="note" id="webProbe" role="status"></p>
+      <p class="note">Source: <a href="https://mbira-app.goatcounter.com/" target="_blank" rel="noopener">GoatCounter</a>. GoatCounter's public view updates about once an hour. Only web versions with visit tracking are counted. In-app Share button taps aren't tracked on live v5.4.0.</p>
       <div class="actions">
-        <a class="btn primary" href="https://mbira-app.goatcounter.com/" target="_blank" rel="noopener">Open Live GoatCounter Dashboard ↗</a>
+        <a class="btn primary" href="https://mbira-app.goatcounter.com/" target="_blank" rel="noopener">Open GoatCounter Dashboard ↗</a>
       </div>
     </section>
 
@@ -195,7 +191,7 @@ footer{margin-top:22px;color:var(--muted);font-size:13px;display:flex;flex-wrap:
     <section class="card" aria-labelledby="h-geo">
       <div class="cardhead">
         <h2 id="h-geo">Geography</h2>
-        <span class="badge snap" id="geoBadge">Snapshot</span>
+        <span class="badge snap" id="geoBadge">Saved data</span>
       </div>
       <p class="geo-sub" id="geoSub">Continent → Country → State / Region</p>
       <div class="seg" role="tablist" aria-label="Geography level" id="geoTabs" style="margin-bottom:12px">
@@ -203,8 +199,21 @@ footer{margin-top:22px;color:var(--muted);font-size:13px;display:flex;flex-wrap:
         <button type="button" role="tab" data-geo="country" aria-selected="false" aria-pressed="false">Country</button>
         <button type="button" role="tab" data-geo="region" aria-selected="false" aria-pressed="false">State / Region</button>
       </div>
+      <div class="africa" id="africaSummary"></div>
       <div id="geoBody"></div>
       <p class="note" id="geoNote"></p>
+    </section>
+
+    <section class="card span2" aria-labelledby="h-versions">
+      <div class="cardhead">
+        <h2 id="h-versions">Web versions</h2>
+        <span class="badge snap" id="versionsBadge">Saved data</span>
+      </div>
+      <table class="webtable">
+        <thead><tr><th scope="col">Version</th><th scope="col">Web visits</th><th scope="col">?mix= opens</th></tr></thead>
+        <tbody id="webVersions"></tbody>
+      </table>
+      <p class="note" id="versionsNote"></p>
     </section>
 
     <details class="card pin span2">
@@ -220,6 +229,7 @@ footer{margin-top:22px;color:var(--muted);font-size:13px;display:flex;flex-wrap:
   <footer>
     <a href="https://rudemeanguy-pixel.github.io/Mbira-app/">Live app</a>
     <a href="https://github.com/rudemeanguy-pixel/Mbira-app/releases">GitHub Releases</a>
+    <a href="https://mbira-app.goatcounter.com/" target="_blank" rel="noopener">Web visit data: GoatCounter</a>
     <span>No tracking scripts run on this page.</span>
   </footer>
 </div>
@@ -230,35 +240,11 @@ footer{margin-top:22px;color:var(--muted);font-size:13px;display:flex;flex-wrap:
 
   // ---- Configuration (read-only JSON endpoints only) ----
   var RELEASES_URL = "https://api.github.com/repos/rudemeanguy-pixel/Mbira-app/releases?per_page=100";
-  var GC_COUNTER_URL = "https://mbira-app.goatcounter.com/counter/TOTAL.json";
-  // Optional live geography JSON. Leave "" until a live location endpoint exists.
-  // Expected shape: { totalVisits, totalDownloads, mixOpens, continents, countries, regions, updatedAt }
-  // lists may be [{name, count, continent?, country?}] or {"Name": count}. Override for testing with ?geo=https://...
-  var LIVE_GEO_URL = "";
+  var LIVE_GEO_URL = "geo.json";
   var LIVE_TAG = "v5.4.0"; // release the live app root currently serves
   var AUTO_MS = 60000;
 
-  var SNAPSHOT = {
-    label: "Dec 24, 2026, 1:09 PM MST",
-    visits: 22,
-    continents: [
-      { name: "North America", count: 15 },
-      { name: "Europe", count: 6 },
-      { name: "South America", count: 1 },
-      { name: "Africa", count: 0 },
-      { name: "Asia", count: 0 },
-      { name: "Oceania", count: 0 }
-    ],
-    countries: [
-      { name: "United States", count: 14, continent: "North America" },
-      { name: "Netherlands", count: 3, continent: "Europe" },
-      { name: "United Kingdom", count: 2, continent: "Europe" },
-      { name: "Argentina", count: 1, continent: "South America" },
-      { name: "Canada", count: 1, continent: "North America" },
-      { name: "Germany", count: 1, continent: "Europe" }
-    ],
-    regions: null
-  };
+  var SNAPSHOT = {"schema":1,"source":"GoatCounter","sourceUrl":"https://mbira-app.goatcounter.com/","updatedAt":"2026-12-27T10:50:12Z","updatedAtDenver":"Dec 27, 2026, 3:50 AM MST","timezone":"America/Denver","totalVisits":83,"periodStart":"2026-12-23","periodEnd":"2026-12-27","continents":[{"name":"North America","count":63},{"name":"Europe","count":12},{"name":"South America","count":1},{"name":"Africa","count":3},{"name":"Asia","count":4},{"name":"Oceania","count":0}],"countries":[{"name":"United States","code":"US","count":62,"continent":"North America"},{"name":"United Kingdom","code":"GB","count":5,"continent":"Europe"},{"name":"Netherlands","code":"NL","count":3,"continent":"Europe"},{"name":"Japan","code":"JP","count":2,"continent":"Asia"},{"name":"Zimbabwe","code":"ZW","count":2,"continent":"Africa"},{"name":"Argentina","code":"AR","count":1,"continent":"South America"},{"name":"Canada","code":"CA","count":1,"continent":"North America"},{"name":"Cyprus","code":"CY","count":1,"continent":"Europe"},{"name":"Germany","code":"DE","count":1,"continent":"Europe"},{"name":"India","code":"IN","count":1,"continent":"Asia"},{"name":"Nigeria","code":"NG","count":1,"continent":"Africa"},{"name":"Poland","code":"PL","count":1,"continent":"Europe"},{"name":"Spain","code":"ES","count":1,"continent":"Europe"},{"name":"Turkey","code":"TR","count":1,"continent":"Asia"}],"regions":[{"name":"New Mexico","country":"United States","count":33},{"name":"Unknown region","country":"United States","count":7},{"name":"Unknown region","country":"United Kingdom","count":5},{"name":"Arizona","country":"United States","count":4},{"name":"Washington","country":"United States","count":4},{"name":"Unknown region","country":"Netherlands","count":3},{"name":"California","country":"United States","count":2},{"name":"Florida","country":"United States","count":2},{"name":"Nebraska","country":"United States","count":2},{"name":"New York","country":"United States","count":2},{"name":"Oregon","country":"United States","count":2},{"name":"Unknown region","country":"Japan","count":2},{"name":"Unknown region","country":"Zimbabwe","count":2},{"name":"Delaware","country":"United States","count":1},{"name":"North Carolina","country":"United States","count":1},{"name":"South Dakota","country":"United States","count":1},{"name":"Texas","country":"United States","count":1},{"name":"Unknown region","country":"Argentina","count":1},{"name":"Unknown region","country":"Canada","count":1},{"name":"Unknown region","country":"Cyprus","count":1},{"name":"Unknown region","country":"Germany","count":1},{"name":"Unknown region","country":"Spain","count":1},{"name":"Unknown region","country":"India","count":1},{"name":"Unknown region","country":"Nigeria","count":1},{"name":"Unknown region","country":"Poland","count":1},{"name":"Unknown region","country":"Turkey","count":1}],"referrers":[{"name":"Direct / unknown","count":56},{"name":"ig","count":12},{"name":"www.facebook.com","count":5},{"name":"instagram.com","count":4},{"name":"bing.com","count":1},{"name":"Email","count":1},{"name":"Google","count":1},{"name":"www.instagram.com","count":1}],"systems":[{"name":"Android","count":22},{"name":"Windows","count":19},{"name":"iOS","count":18},{"name":"macOS","count":18},{"name":"Linux","count":6}],"devices":[{"name":"Phones","count":40},{"name":"Computer monitors","count":39},{"name":"Computer monitors larger than HD","count":3},{"name":"Tablets and large phones","count":1},{"name":"Direct / unknown","count":0}],"mixOpens":19,"webVersions":[{"name":"Live app root (v5.4.0)","path":"/Mbira-app/","count":19,"mixOpens":5,"tracked":true},{"name":"preview-root","path":"/Mbira-app/preview-root/","count":0,"mixOpens":0,"tracked":false},{"name":"preview-ui-polish","path":"/Mbira-app/preview-ui-polish/","count":0,"mixOpens":0,"tracked":false},{"name":"preview-v6.5","path":"/Mbira-app/preview-v6.5/","count":1,"mixOpens":0,"tracked":true},{"name":"preview-v6.4","path":"/Mbira-app/preview-v6.4/","count":3,"mixOpens":0,"tracked":true},{"name":"preview-v6.3","path":"/Mbira-app/preview-v6.3/","count":0,"mixOpens":0,"tracked":true},{"name":"preview-v6.2","path":"/Mbira-app/preview-v6.2/","count":0,"mixOpens":0,"tracked":true},{"name":"preview-v6.1","path":"/Mbira-app/preview-v6.1/","count":5,"mixOpens":1,"tracked":true},{"name":"preview-v6.0","path":"/Mbira-app/preview-v6.0/","count":0,"mixOpens":0,"tracked":true},{"name":"v5","path":"/Mbira-app/v5/","count":0,"mixOpens":0,"tracked":false},{"name":"preview-v5.9","path":"/Mbira-app/preview-v5.9/","count":27,"mixOpens":0,"tracked":true},{"name":"preview-v5.8","path":"/Mbira-app/preview-v5.8/","count":8,"mixOpens":0,"tracked":true},{"name":"preview-v5.7","path":"/Mbira-app/preview-v5.7/","count":0,"mixOpens":0,"tracked":false},{"name":"preview-v5.6","path":"/Mbira-app/preview-v5.6/","count":0,"mixOpens":0,"tracked":false},{"name":"v5.4.0","path":"/Mbira-app/v5.4.0/","count":18,"mixOpens":13,"tracked":true},{"name":"v5.3.1","path":"/Mbira-app/v5.3.1/","count":2,"mixOpens":0,"tracked":true},{"name":"v5.3.0","path":"/Mbira-app/v5.3.0/","count":0,"mixOpens":0,"tracked":false},{"name":"v5.2.0","path":"/Mbira-app/v5.2.0/","count":0,"mixOpens":0,"tracked":false},{"name":"v5.0.1","path":"/Mbira-app/v5.0.1/","count":0,"mixOpens":0,"tracked":false},{"name":"v4","path":"/Mbira-app/v4/","count":0,"mixOpens":0,"tracked":false},{"name":"v3","path":"/Mbira-app/v3/","count":0,"mixOpens":0,"tracked":false},{"name":"v1","path":"/Mbira-app/v1/","count":0,"mixOpens":0,"tracked":false}]};
 
   var LS = {
     base: "mbira_stats_last_total",
@@ -272,13 +258,16 @@ footer{margin-top:22px;color:var(--muted);font-size:13px;display:flex;flex-wrap:
   function $(id) { return document.getElementById(id); }
   function esc(s) { return String(s == null ? "" : s).replace(/[&<>"']/g, function (c) { return { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]; }); }
   function fmtTime(d) {
-    try { return d.toLocaleString(undefined, { dateStyle: "medium", timeStyle: "short" }); } catch (e) { return d.toLocaleString(); }
+    return d.toLocaleString("en-US", { timeZone: "America/Denver", dateStyle: "medium", timeStyle: "short" }) + " " + tzName(d);
   }
   function fmtDate(iso) {
     var d = new Date(iso); if (isNaN(d)) return "";
-    try { return d.toLocaleDateString(undefined, { year: "numeric", month: "short", day: "numeric" }); } catch (e) { return d.toDateString(); }
+    return d.toLocaleDateString("en-US", { timeZone: "America/Denver", year: "numeric", month: "short", day: "numeric" });
   }
-  function tzName() { try { return Intl.DateTimeFormat().resolvedOptions().timeZone || "local time"; } catch (e) { return "local time"; } }
+  function tzName(d) {
+    var parts = new Intl.DateTimeFormat("en-US", { timeZone: "America/Denver", timeZoneName: "short" }).formatToParts(d || new Date());
+    return parts.filter(function (p) { return p.type === "timeZoneName"; })[0].value;
+  }
 
   var state = { releases: null, sort: lsGet(LS.sort) === "most" ? "most" : "newest", geo: "continent", geoLive: null, total: null, sessionBaseline: undefined, timer: null };
 
@@ -354,12 +343,12 @@ footer{margin-top:22px;color:var(--muted);font-size:13px;display:flex;flex-wrap:
       $("dot").className = "dot stale";
       var e = $("apkErr"); e.hidden = false;
       e.textContent = (errMsg || "GitHub couldn't be reached.") + " Showing the last saved data from " + fmtTime(new Date(fetchedAt)) + ".";
-      $("stamp").textContent = "Last successful fetch: " + fmtTime(new Date(fetchedAt)) + " (" + tzName() + ") · cached";
+      $("stamp").textContent = "Last successful fetch: " + fmtTime(new Date(fetchedAt)) + " · cached";
     } else {
       badge.className = "badge live"; badge.textContent = "Live · GitHub";
       $("dot").className = "dot";
       $("apkErr").hidden = true;
-      $("stamp").textContent = "Last fetched: " + fmtTime(new Date(fetchedAt)) + " (" + tzName() + ")";
+      $("stamp").textContent = "Last fetched: " + fmtTime(new Date(fetchedAt));
       lsSet(LS.base, String(s.total));
       lsSet(LS.seen, new Date(fetchedAt).toISOString());
     }
@@ -389,69 +378,42 @@ footer{margin-top:22px;color:var(--muted);font-size:13px;display:flex;flex-wrap:
           $("dot").className = "dot stale";
           $("apkBadge").className = "badge cache"; $("apkBadge").textContent = "Unavailable";
           var e = $("apkErr"); e.hidden = false; e.textContent = msg + " No saved data on this device yet.";
-          $("stamp").textContent = "Last attempt: " + fmtTime(new Date()) + " (" + tzName() + ") · failed";
+          $("stamp").textContent = "Last attempt: " + fmtTime(new Date()) + " · failed";
           $("releases").innerHTML = '<div class="empty">Release data unavailable right now.</div>';
         }
       });
   }
 
-  // ---------------- GoatCounter public counter probe ----------------
-  function probeGoatCounter() {
-    return fetch(GC_COUNTER_URL, { cache: "no-store" })
-      .then(function (res) {
-        if (!res.ok) throw new Error("HTTP " + res.status);
-        return res.json();
-      })
-      .then(function (j) {
-        var raw = j && (j.count != null ? j.count : j.count_unique);
-        var n = Number(String(raw == null ? "" : raw).replace(/[^0-9.]/g, ""));
-        if (raw == null || isNaN(n)) throw new Error("no count");
-        $("webLive").hidden = false;
-        $("webLiveCount").innerHTML = n.toLocaleString() + '<small>visits</small>';
-        $("webBadge").className = "badge live"; $("webBadge").textContent = "Live";
-        $("webProbe").textContent = "Snapshot below kept for reference (" + SNAPSHOT.label + ").";
-      })
-      .catch(function () {
-        $("webLive").hidden = true;
-        $("webSnap").hidden = false;
-        $("webBadge").className = "badge snap"; $("webBadge").textContent = "Snapshot";
-        $("webProbe").textContent = "Live check " + fmtTime(new Date()) + ": GoatCounter's public counter isn't available, so the snapshot is shown.";
-      });
-  }
+  // ---------------- GoatCounter saved web statistics ----------------
+  var WEB_CACHE = "mbira_stats_goatcounter_cache_v1";
+  var webData = SNAPSHOT;
+  var webProblem = "";
 
-  // ---------------- Geography ----------------
-  function normList(x, extra) {
-    var out = [];
-    if (!x) return out;
-    if (Array.isArray(x)) {
-      x.forEach(function (it) {
-        if (!it) return;
-        if (typeof it === "object") {
-          var o = { name: it.name || it.label || it.country || it.region || "?", count: Number(it.count != null ? it.count : it.visits) || 0 };
-          if (it.continent) o.continent = it.continent;
-          if (it.country) o.country = it.country;
-          out.push(o);
+  function validWeb(d) {
+    try {
+      if (!d || d.schema !== 1 || !Number.isInteger(d.totalVisits) || d.totalVisits < 0 ||
+          !Number.isInteger(d.mixOpens) || d.mixOpens < 0 || d.mixOpens > d.totalVisits ||
+          typeof d.updatedAt !== "string" || !isFinite(Date.parse(d.updatedAt))) return false;
+      var fields = ["continents", "countries", "regions", "webVersions", "referrers", "systems"];
+      for (var i = 0; i < fields.length; i++) {
+        var list = d[fields[i]];
+        if (!Array.isArray(list)) return false;
+        for (var j = 0; j < list.length; j++) {
+          if (!list[j] || typeof list[j].name !== "string" || !Number.isInteger(list[j].count) || list[j].count < 0) return false;
         }
-      });
-    } else if (typeof x === "object") {
-      Object.keys(x).forEach(function (k) {
-        var v = x[k];
-        out.push({ name: k, count: Number(typeof v === "object" && v ? (v.count != null ? v.count : v.visits) : v) || 0,
-          continent: typeof v === "object" && v ? v.continent : undefined, country: typeof v === "object" && v ? v.country : undefined });
-      });
-    }
-    out.sort(function (a, b) { return b.count - a.count; });
-    return out;
+      }
+      var sums = ["continents", "countries", "webVersions"];
+      for (var k = 0; k < sums.length; k++) {
+        if (d[sums[k]].reduce(function (s, x) { return s + x.count; }, 0) !== d.totalVisits) return false;
+      }
+      return d.webVersions.every(function (v) { return Number.isInteger(v.mixOpens) && v.mixOpens >= 0; });
+    } catch (e) { return false; }
   }
 
-  function geoData() {
-    if (state.geoLive) {
-      var g = state.geoLive;
-      return { live: true, continents: normList(g.continents), countries: normList(g.countries), regions: g.regions ? normList(g.regions) : null,
-        total: Number(g.totalVisits) || null, updatedAt: g.updatedAt || null };
-    }
-    return { live: false, continents: SNAPSHOT.continents, countries: SNAPSHOT.countries, regions: SNAPSHOT.regions, total: SNAPSHOT.visits, updatedAt: null };
-  }
+  try {
+    var savedWeb = JSON.parse(lsGet(WEB_CACHE) || "null");
+    if (validWeb(savedWeb) && Date.parse(savedWeb.updatedAt) > Date.parse(webData.updatedAt)) webData = savedWeb;
+  } catch (e) {}
 
   function bars(list, total) {
     var max = Math.max.apply(null, list.map(function (x) { return x.count; }).concat([1]));
@@ -459,64 +421,90 @@ footer{margin-top:22px;color:var(--muted);font-size:13px;display:flex;flex-wrap:
       var pct = total ? (x.count / total * 100) : 0;
       var meta = x.continent || x.country || "";
       return '<div class="row' + (x.count ? " live" : "") + '">' +
-        '<div class="top"><div class="name">' + esc(x.name) + '</div><div class="val">' + x.count + (total ? '<span>' + pct.toFixed(1) + '%</span>' : "") + '</div></div>' +
+        '<div class="top"><div class="name">' + esc(x.name) + '</div><div class="val">' + x.count.toLocaleString("en-US") + (total ? '<span>' + pct.toFixed(1) + '%</span>' : "") + '</div></div>' +
         (meta ? '<div class="meta">' + esc(meta) + '</div>' : "") +
         '<div class="track"><div class="fill" style="width:' + (x.count / max * 100).toFixed(1) + '%"></div></div></div>';
     }).join("") + '</div>';
   }
 
-  function renderGeo() {
-    var g = geoData();
-    var badge = $("geoBadge");
-    badge.className = "badge " + (g.live ? "live" : "snap");
-    badge.textContent = g.live ? "Live" : "Snapshot";
-    var body = $("geoBody"), note = $("geoNote");
-    var sumC = g.countries.reduce(function (s, x) { return s + x.count; }, 0);
-    var total = g.total || sumC;
-    if (state.geo === "continent") {
-      var withVisits = g.continents.filter(function (c) { return c.count > 0; }).length;
-      body.innerHTML = g.continents.length ? bars(g.continents, g.continents.reduce(function (s, x) { return s + x.count; }, 0) || total) : '<div class="empty">No continent data.</div>';
-      note.textContent = (g.live ? "Live location data" + (g.updatedAt ? " · updated " + fmtTime(new Date(g.updatedAt)) : "") : "Snapshot from " + SNAPSHOT.label + " (not live)") +
-        " · " + total + " visits across " + withVisits + " continent" + (withVisits === 1 ? "" : "s") + " / " + g.countries.length + " countries.";
-    } else if (state.geo === "country") {
-      body.innerHTML = g.countries.length ? bars(g.countries, total) : '<div class="empty">No country data.</div>';
-      note.textContent = (g.live ? "Live location data" : "Snapshot from " + SNAPSHOT.label + " (not live)") + " · " + g.countries.length + " countries, " + total + " visits.";
-    } else {
-      if (g.regions && g.regions.length) {
-        body.innerHTML = bars(g.regions, total);
-        note.textContent = "Live location data · " + g.regions.length + " states / regions.";
-      } else {
-        body.innerHTML = '<div class="empty">State / region breakdown isn\'t in the Dec 24 snapshot or GitHub\'s APK feed yet. It fills in automatically once a live location endpoint is connected.</div>';
-        note.textContent = "";
-      }
-    }
+  function simpleList(id, list) {
+    $(id).innerHTML = list.map(function (x) {
+      return '<li><span>' + esc(x.name) + '</span><span>' + x.count.toLocaleString("en-US") + '</span></li>';
+    }).join("");
   }
 
-  function geoUrl() {
-    var q = null;
-    try { q = new URLSearchParams(location.search).get("geo"); } catch (e) {}
-    var u = q || LIVE_GEO_URL;
-    if (!u) return "";
-    try { var p = new URL(u, location.href); return p.protocol === "https:" ? p.href : ""; } catch (e) { return ""; }
+  function renderGeo() {
+    var g = webData;
+    var when = fmtTime(new Date(g.updatedAt));
+    var stale = Date.now() - Date.parse(g.updatedAt) > 48 * 60 * 60 * 1000;
+    var label = webProblem ? "Last saved data" : (stale ? "Older saved data" : "Saved data");
+    ["webBadge", "geoBadge", "versionsBadge"].forEach(function (id) {
+      $(id).className = "badge " + ((webProblem || stale) ? "cache" : "snap");
+      $(id).textContent = label;
+    });
+    var countries = g.countries.filter(function (c) { return c.code && c.code !== "(unknown)" && c.code !== "unknown"; });
+    var total = g.totalVisits;
+    $("webTotal").textContent = total.toLocaleString("en-US");
+    $("webMix").textContent = g.mixOpens.toLocaleString("en-US");
+    $("webUpdated").textContent = "Data retrieved " + when + " (America/Denver). Not live.";
+    simpleList("webSystems", g.systems);
+    simpleList("webReferrers", g.referrers);
+    $("webProbe").textContent = webProblem || (stale ? "This saved data is more than 48 hours old." : "");
+
+    var africa = g.countries.filter(function (c) { return c.continent === "Africa"; });
+    var africaTotal = africa.reduce(function (s, c) { return s + c.count; }, 0);
+    $("africaSummary").innerHTML = '<strong>Africa: ' + africaTotal.toLocaleString("en-US") + ' web visit' + (africaTotal === 1 ? "" : "s") + '</strong>' +
+      '<div class="note">' + (africa.length ? africa.map(function (c) { return esc(c.name) + " " + c.count.toLocaleString("en-US"); }).join(" · ") : "No African web visits recorded.") + '</div>';
+
+    var body = $("geoBody"), note = $("geoNote");
+    var withVisits = g.continents.filter(function (c) { return c.count > 0 && c.name !== "Unknown location" && c.name !== "Unclassified location"; }).length;
+    if (state.geo === "continent") {
+      body.innerHTML = bars(g.continents, total);
+      note.textContent = total + " visits across " + withVisits + " continent" + (withVisits === 1 ? "" : "s") + " / " + countries.length + " countries.";
+    } else if (state.geo === "country") {
+      body.innerHTML = g.countries.length ? bars(g.countries, total) : '<div class="empty">No country data.</div>';
+      note.textContent = countries.length + " countries · " + total + " visits.";
+    } else {
+      body.innerHTML = g.regions.length ? bars(g.regions, total) : '<div class="empty">No state / region data recorded.</div>';
+      note.textContent = "Approximate locations recorded by GoatCounter.";
+    }
+    note.textContent += " Data retrieved " + when + " (America/Denver). Not live. Source: GoatCounter. Android APK downloads have no country data.";
+
+    $("webVersions").innerHTML = g.webVersions.map(function (v) {
+      var name = esc(v.name);
+      if (typeof v.path === "string" && /^\/Mbira-app\/(?:(?:v\d+(?:\.\d+)*|preview-[^/]+)\/)?$/.test(v.path)) {
+        name = '<a href="' + esc(v.path) + '">' + name + '</a>';
+      }
+      var untracked = !v.tracked && v.count === 0;
+      return '<tr><td>' + name + (untracked ? '<span class="untracked">Visit tracking not installed</span>' : "") + '</td>' +
+        '<td>' + (untracked ? "Not tracked" : v.count.toLocaleString("en-US")) + '</td>' +
+        '<td>' + (untracked ? "—" : v.mixOpens.toLocaleString("en-US")) + '</td></tr>';
+    }).join("");
+    $("versionsNote").textContent = "All-time web visits recorded by GoatCounter, including shared links. Data retrieved " + when + " (America/Denver). Not live.";
   }
 
   function loadGeo() {
-    var u = geoUrl();
-    if (!u) { state.geoLive = null; renderGeo(); return Promise.resolve(); }
-    return fetch(u, { cache: "no-store" })
+    var u = new URL(LIVE_GEO_URL, location.href);
+    u.searchParams.set("t", String(Date.now()));
+    return fetch(u.href, { cache: "no-store" })
       .then(function (res) { if (!res.ok) throw new Error("HTTP " + res.status); return res.json(); })
       .then(function (j) {
-        if (!j || typeof j !== "object" || (!j.continents && !j.countries && !j.regions)) throw new Error("bad shape");
-        state.geoLive = j;
+        if (!validWeb(j)) throw new Error("Invalid stats data");
+        if (Date.parse(j.updatedAt) < Date.parse(webData.updatedAt)) throw new Error("Older stats data");
+        webData = j;
+        webProblem = "";
+        lsSet(WEB_CACHE, JSON.stringify(j));
       })
-      .catch(function () { state.geoLive = null; })
+      .catch(function () {
+        webProblem = "Couldn't load the latest saved web statistics. Showing the last good data from " + fmtTime(new Date(webData.updatedAt)) + " (America/Denver).";
+      })
       .then(renderGeo);
   }
 
   // ---------------- Controls ----------------
   function refreshAll() {
     $("refresh").disabled = true;
-    return Promise.all([loadGithub(), probeGoatCounter(), loadGeo()]).then(function () { $("refresh").disabled = false; });
+    return Promise.all([loadGithub(), loadGeo()]).then(function () { $("refresh").disabled = false; });
   }
   function setAuto(on) {
     if (state.timer) { clearInterval(state.timer); state.timer = null; }

@@ -1,0 +1,490 @@
+{
+  "schema": 1,
+  "source": "GoatCounter",
+  "sourceUrl": "https://mbira-app.goatcounter.com/",
+  "updatedAt": "2026-12-27T10:50:12Z",
+  "updatedAtDenver": "Dec 27, 2026, 3:50 AM MST",
+  "timezone": "America/Denver",
+  "totalVisits": 83,
+  "periodStart": "2026-12-23",
+  "periodEnd": "2026-12-27",
+  "continents": [
+    {
+      "name": "North America",
+      "count": 63
+    },
+    {
+      "name": "Europe",
+      "count": 12
+    },
+    {
+      "name": "South America",
+      "count": 1
+    },
+    {
+      "name": "Africa",
+      "count": 3
+    },
+    {
+      "name": "Asia",
+      "count": 4
+    },
+    {
+      "name": "Oceania",
+      "count": 0
+    }
+  ],
+  "countries": [
+    {
+      "name": "United States",
+      "code": "US",
+      "count": 62,
+      "continent": "North America"
+    },
+    {
+      "name": "United Kingdom",
+      "code": "GB",
+      "count": 5,
+      "continent": "Europe"
+    },
+    {
+      "name": "Netherlands",
+      "code": "NL",
+      "count": 3,
+      "continent": "Europe"
+    },
+    {
+      "name": "Japan",
+      "code": "JP",
+      "count": 2,
+      "continent": "Asia"
+    },
+    {
+      "name": "Zimbabwe",
+      "code": "ZW",
+      "count": 2,
+      "continent": "Africa"
+    },
+    {
+      "name": "Argentina",
+      "code": "AR",
+      "count": 1,
+      "continent": "South America"
+    },
+    {
+      "name": "Canada",
+      "code": "CA",
+      "count": 1,
+      "continent": "North America"
+    },
+    {
+      "name": "Cyprus",
+      "code": "CY",
+      "count": 1,
+      "continent": "Europe"
+    },
+    {
+      "name": "Germany",
+      "code": "DE",
+      "count": 1,
+      "continent": "Europe"
+    },
+    {
+      "name": "India",
+      "code": "IN",
+      "count": 1,
+      "continent": "Asia"
+    },
+    {
+      "name": "Nigeria",
+      "code": "NG",
+      "count": 1,
+      "continent": "Africa"
+    },
+    {
+      "name": "Poland",
+      "code": "PL",
+      "count": 1,
+      "continent": "Europe"
+    },
+    {
+      "name": "Spain",
+      "code": "ES",
+      "count": 1,
+      "continent": "Europe"
+    },
+    {
+      "name": "Turkey",
+      "code": "TR",
+      "count": 1,
+      "continent": "Asia"
+    }
+  ],
+  "regions": [
+    {
+      "name": "New Mexico",
+      "country": "United States",
+      "count": 33
+    },
+    {
+      "name": "Unknown region",
+      "country": "United States",
+      "count": 7
+    },
+    {
+      "name": "Unknown region",
+      "country": "United Kingdom",
+      "count": 5
+    },
+    {
+      "name": "Arizona",
+      "country": "United States",
+      "count": 4
+    },
+    {
+      "name": "Washington",
+      "country": "United States",
+      "count": 4
+    },
+    {
+      "name": "Unknown region",
+      "country": "Netherlands",
+      "count": 3
+    },
+    {
+      "name": "California",
+      "country": "United States",
+      "count": 2
+    },
+    {
+      "name": "Florida",
+      "country": "United States",
+      "count": 2
+    },
+    {
+      "name": "Nebraska",
+      "country": "United States",
+      "count": 2
+    },
+    {
+      "name": "New York",
+      "country": "United States",
+      "count": 2
+    },
+    {
+      "name": "Oregon",
+      "country": "United States",
+      "count": 2
+    },
+    {
+      "name": "Unknown region",
+      "country": "Japan",
+      "count": 2
+    },
+    {
+      "name": "Unknown region",
+      "country": "Zimbabwe",
+      "count": 2
+    },
+    {
+      "name": "Delaware",
+      "country": "United States",
+      "count": 1
+    },
+    {
+      "name": "North Carolina",
+      "country": "United States",
+      "count": 1
+    },
+    {
+      "name": "South Dakota",
+      "country": "United States",
+      "count": 1
+    },
+    {
+      "name": "Texas",
+      "country": "United States",
+      "count": 1
+    },
+    {
+      "name": "Unknown region",
+      "country": "Argentina",
+      "count": 1
+    },
+    {
+      "name": "Unknown region",
+      "country": "Canada",
+      "count": 1
+    },
+    {
+      "name": "Unknown region",
+      "country": "Cyprus",
+      "count": 1
+    },
+    {
+      "name": "Unknown region",
+      "country": "Germany",
+      "count": 1
+    },
+    {
+      "name": "Unknown region",
+      "country": "Spain",
+      "count": 1
+    },
+    {
+      "name": "Unknown region",
+      "country": "India",
+      "count": 1
+    },
+    {
+      "name": "Unknown region",
+      "country": "Nigeria",
+      "count": 1
+    },
+    {
+      "name": "Unknown region",
+      "country": "Poland",
+      "count": 1
+    },
+    {
+      "name": "Unknown region",
+      "country": "Turkey",
+      "count": 1
+    }
+  ],
+  "referrers": [
+    {
+      "name": "Direct / unknown",
+      "count": 56
+    },
+    {
+      "name": "ig",
+      "count": 12
+    },
+    {
+      "name": "www.facebook.com",
+      "count": 5
+    },
+    {
+      "name": "instagram.com",
+      "count": 4
+    },
+    {
+      "name": "bing.com",
+      "count": 1
+    },
+    {
+      "name": "Email",
+      "count": 1
+    },
+    {
+      "name": "Google",
+      "count": 1
+    },
+    {
+      "name": "www.instagram.com",
+      "count": 1
+    }
+  ],
+  "systems": [
+    {
+      "name": "Android",
+      "count": 22
+    },
+    {
+      "name": "Windows",
+      "count": 19
+    },
+    {
+      "name": "iOS",
+      "count": 18
+    },
+    {
+      "name": "macOS",
+      "count": 18
+    },
+    {
+      "name": "Linux",
+      "count": 6
+    }
+  ],
+  "devices": [
+    {
+      "name": "Phones",
+      "count": 40
+    },
+    {
+      "name": "Computer monitors",
+      "count": 39
+    },
+    {
+      "name": "Computer monitors larger than HD",
+      "count": 3
+    },
+    {
+      "name": "Tablets and large phones",
+      "count": 1
+    },
+    {
+      "name": "Direct / unknown",
+      "count": 0
+    }
+  ],
+  "mixOpens": 19,
+  "webVersions": [
+    {
+      "name": "Live app root (v5.4.0)",
+      "path": "/Mbira-app/",
+      "count": 19,
+      "mixOpens": 5,
+      "tracked": true
+    },
+    {
+      "name": "preview-root",
+      "path": "/Mbira-app/preview-root/",
+      "count": 0,
+      "mixOpens": 0,
+      "tracked": false
+    },
+    {
+      "name": "preview-ui-polish",
+      "path": "/Mbira-app/preview-ui-polish/",
+      "count": 0,
+      "mixOpens": 0,
+      "tracked": false
+    },
+    {
+      "name": "preview-v6.5",
+      "path": "/Mbira-app/preview-v6.5/",
+      "count": 1,
+      "mixOpens": 0,
+      "tracked": true
+    },
+    {
+      "name": "preview-v6.4",
+      "path": "/Mbira-app/preview-v6.4/",
+      "count": 3,
+      "mixOpens": 0,
+      "tracked": true
+    },
+    {
+      "name": "preview-v6.3",
+      "path": "/Mbira-app/preview-v6.3/",
+      "count": 0,
+      "mixOpens": 0,
+      "tracked": true
+    },
+    {
+      "name": "preview-v6.2",
+      "path": "/Mbira-app/preview-v6.2/",
+      "count": 0,
+      "mixOpens": 0,
+      "tracked": true
+    },
+    {
+      "name": "preview-v6.1",
+      "path": "/Mbira-app/preview-v6.1/",
+      "count": 5,
+      "mixOpens": 1,
+      "tracked": true
+    },
+    {
+      "name": "preview-v6.0",
+      "path": "/Mbira-app/preview-v6.0/",
+      "count": 0,
+      "mixOpens": 0,
+      "tracked": true
+    },
+    {
+      "name": "v5",
+      "path": "/Mbira-app/v5/",
+      "count": 0,
+      "mixOpens": 0,
+      "tracked": false
+    },
+    {
+      "name": "preview-v5.9",
+      "path": "/Mbira-app/preview-v5.9/",
+      "count": 27,
+      "mixOpens": 0,
+      "tracked": true
+    },
+    {
+      "name": "preview-v5.8",
+      "path": "/Mbira-app/preview-v5.8/",
+      "count": 8,
+      "mixOpens": 0,
+      "tracked": true
+    },
+    {
+      "name": "preview-v5.7",
+      "path": "/Mbira-app/preview-v5.7/",
+      "count": 0,
+      "mixOpens": 0,
+      "tracked": false
+    },
+    {
+      "name": "preview-v5.6",
+      "path": "/Mbira-app/preview-v5.6/",
+      "count": 0,
+      "mixOpens": 0,
+      "tracked": false
+    },
+    {
+      "name": "v5.4.0",
+      "path": "/Mbira-app/v5.4.0/",
+      "count": 18,
+      "mixOpens": 13,
+      "tracked": true
+    },
+    {
+      "name": "v5.3.1",
+      "path": "/Mbira-app/v5.3.1/",
+      "count": 2,
+      "mixOpens": 0,
+      "tracked": true
+    },
+    {
+      "name": "v5.3.0",
+      "path": "/Mbira-app/v5.3.0/",
+      "count": 0,
+      "mixOpens": 0,
+      "tracked": false
+    },
+    {
+      "name": "v5.2.0",
+      "path": "/Mbira-app/v5.2.0/",
+      "count": 0,
+      "mixOpens": 0,
+      "tracked": false
+    },
+    {
+      "name": "v5.0.1",
+      "path": "/Mbira-app/v5.0.1/",
+      "count": 0,
+      "mixOpens": 0,
+      "tracked": false
+    },
+    {
+      "name": "v4",
+      "path": "/Mbira-app/v4/",
+      "count": 0,
+      "mixOpens": 0,
+      "tracked": false
+    },
+    {
+      "name": "v3",
+      "path": "/Mbira-app/v3/",
+      "count": 0,
+      "mixOpens": 0,
+      "tracked": false
+    },
+    {
+      "name": "v1",
+      "path": "/Mbira-app/v1/",
+      "count": 0,
+      "mixOpens": 0,
+      "tracked": false
+    }
+  ]
+}
