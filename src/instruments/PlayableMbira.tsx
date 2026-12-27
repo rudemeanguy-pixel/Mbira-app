@@ -15,6 +15,17 @@ import {
   type PointerEvent,
 } from "grok/canvas";
 import { resumeAudioContext, unlockAudioContext, unlockAudioFromGesture } from "../lib/audioGate";
+import {
+  attachHtmlLoopRecovery,
+  configureLoopingBufferSource,
+  htmlAudioNeedsLoopRestart,
+  restartHtmlAudioLoop,
+  revokeLoopUrlIfUnused,
+  shouldRestartWebAudioLoop,
+  startLoopingBufferSource,
+  watchdogShouldFallbackToHtml,
+  type LoopUrlGuard,
+} from "../lib/songLoopPlayback";
 import { getReferenceHz, hzToNearestMidi, setReferenceHz, useReferenceHz } from "../lib/referencePitch";
 import { PercentSlider } from "../components/PercentSlider";
 import {
@@ -3178,6 +3189,9 @@ export default function App({ sharedPayload }: { sharedPayload?: string | null }
   hoshoBuzzOnRef.current = hoshoBuzzOn;
   // Mounted preloaded <audio> element (primary) + Web Audio AudioBufferSourceNode (automatic iOS watchdog fallback)
   const songAudioElRef = useRef<HTMLAudioElement | null>(null);
+  const songAudioElsRef = useRef<Set<HTMLAudioElement>>(new Set());
+  const restartWebAudioLoopRef = useRef<(() => boolean) | null>(null);
+  const htmlLoopRecoveringRef = useRef<boolean>(false);
   // True while a seamless in-place swap (variation / song / tuning / phrase change) reloads the <audio>
   // element, so its programmatic pause event never flips the Play state off.
   const seamlessSwapRef = useRef<boolean>(false);
@@ -3662,6 +3676,20 @@ export default function App({ sharedPayload }: { sharedPayload?: string | null }
     [appMode, currentStep]
   );
 
+  const stopWebAudioSource = () => {
+    const src = webAudioSrcRef.current;
+    webAudioSrcRef.current = null;
+    webAudioClockRef.current = null;
+    if (!src) return;
+    try {
+      src.onended = null;
+      src.stop();
+      src.disconnect();
+    } catch {
+      // ignore
+    }
+  };
+
   const stopSongAudio = useCallback(() => {
     playSessionRef.current += 1;
     if (mixRebuildTimerRef.current !== null) {
@@ -3690,16 +3718,7 @@ export default function App({ sharedPayload }: { sharedPayload?: string | null }
         // ignore
       }
     }
-    if (webAudioSrcRef.current) {
-      try {
-        webAudioSrcRef.current.stop();
-        webAudioSrcRef.current.disconnect();
-      } catch {
-        // ignore
-      }
-      webAudioSrcRef.current = null;
-    }
-    webAudioClockRef.current = null;
+    stopWebAudioSource();
     setDemoPlaying(false);
     setAudioStatus("");
   }, []);
@@ -4458,15 +4477,47 @@ export default function App({ sharedPayload }: { sharedPayload?: string | null }
     demoPlayingRef.current &&
     (webAudioSrcRef.current !== null || (songAudioRef.current !== null && !songAudioRef.current.paused));
 
+  const songLoopUrlGuard = (): LoopUrlGuard => ({
+    activeUrl: activeSongMetaRef.current.url,
+    preparedUrl: preparedSongRef.current?.url,
+    guitarUrl: guitarUrlRef.current,
+    audioElements: [
+      songAudioElRef.current,
+      songAudioRef.current,
+      ...songAudioElsRef.current,
+      ...(typeof document !== "undefined" ? Array.from(document.querySelectorAll("audio")) : []),
+    ],
+  });
+
   const revokeLoopUrl = (url: string | null | undefined) => {
+    revokeLoopUrlIfUnused(url, songLoopUrlGuard());
+  };
+
+  const revokeLoopUrlSoon = (url: string | null | undefined) => {
     if (!url) return;
-    if (url === activeSongMetaRef.current.url) return;
-    if (preparedSongRef.current?.url === url) return;
-    try {
-      URL.revokeObjectURL(url);
-    } catch {
-      // ignore
-    }
+    window.setTimeout(() => revokeLoopUrl(url), 300);
+  };
+
+  const bindSongAudioEl = (el: HTMLAudioElement | null) => {
+    if (!el) return;
+    songAudioElsRef.current.add(el);
+    songAudioElRef.current = el;
+    attachHtmlLoopRecovery(
+      el,
+      () =>
+        demoPlayingRef.current &&
+        webAudioSrcRef.current === null &&
+        (songAudioRef.current === el || songAudioElRef.current === el),
+      () => {
+        htmlLoopRecoveringRef.current = false;
+      }
+    );
+    return () => {
+      songAudioElsRef.current.delete(el);
+      if (songAudioElRef.current === el) {
+        songAudioElRef.current = songAudioElsRef.current.values().next().value ?? null;
+      }
+    };
   };
 
   /** Add the guitars on top of a finished v5.2 loop. Returns the loop unchanged when no guitar sounds. */
@@ -4491,7 +4542,7 @@ export default function App({ sharedPayload }: { sharedPayload?: string | null }
         stepSec: built.stepSec,
       });
       if (guitarUrlRef.current && guitarUrlRef.current !== activeSongMetaRef.current.url) {
-        URL.revokeObjectURL(guitarUrlRef.current);
+        revokeLoopUrlSoon(guitarUrlRef.current);
       }
       guitarUrlRef.current = mixed.url;
       return { url: mixed.url, pcm: mixed.pcm };
@@ -4526,11 +4577,11 @@ export default function App({ sharedPayload }: { sharedPayload?: string | null }
       );
       if (!mixed) return null;
       if (!alive()) {
-        URL.revokeObjectURL(mixed.url);
+        revokeLoopUrl(mixed.url);
         return null;
       }
       if (!guitarAvailability(guitarAvailInputRef.current).available) {
-        if (mixed.url !== built.url) URL.revokeObjectURL(mixed.url);
+        if (mixed.url !== built.url) revokeLoopUrl(mixed.url);
         return built;
       }
       if (
@@ -4538,7 +4589,7 @@ export default function App({ sharedPayload }: { sharedPayload?: string | null }
         guitarUrlRef.current !== activeSongMetaRef.current.url &&
         guitarUrlRef.current !== mixed.url
       ) {
-        URL.revokeObjectURL(guitarUrlRef.current);
+        revokeLoopUrlSoon(guitarUrlRef.current);
       }
       guitarUrlRef.current = mixed.url;
       return { url: mixed.url, pcm: mixed.pcm };
@@ -4661,12 +4712,7 @@ export default function App({ sharedPayload }: { sharedPayload?: string | null }
         hoshoBuzzOn,
         0
       );
-      if (
-        preparedSongRef.current?.url &&
-        preparedSongRef.current.url !== activeSongMetaRef.current.url
-      ) {
-        URL.revokeObjectURL(preparedSongRef.current.url);
-      }
+      const previousPreparedUrl = preparedSongRef.current?.url;
       const withGuitars = applyGuitars(built, kushSteps.length);
       preparedSongRef.current = {
         key,
@@ -4680,6 +4726,9 @@ export default function App({ sharedPayload }: { sharedPayload?: string | null }
         kutsinhiraSteps: kutsSteps,
       };
       setPreparedSongUrl(withGuitars.url);
+      if (previousPreparedUrl && previousPreparedUrl !== withGuitars.url) {
+        revokeLoopUrlSoon(previousPreparedUrl);
+      }
     }, 10);
     return () => window.clearTimeout(timer);
   }, [
@@ -4815,7 +4864,7 @@ export default function App({ sharedPayload }: { sharedPayload?: string | null }
           kutsinhiraSteps: kutsSteps,
         };
         setPreparedSongUrl(mixed.url);
-        if (previousPrepared && previousPrepared !== mixed.url) revokeLoopUrl(previousPrepared);
+        if (previousPrepared && previousPrepared !== mixed.url) revokeLoopUrlSoon(previousPrepared);
       };
 
       if (preparedSongRef.current && preparedSongRef.current.key === key) {
@@ -4951,16 +5000,7 @@ export default function App({ sharedPayload }: { sharedPayload?: string | null }
       }
       if (resumeSec >= totalSec) resumeSec = resumeSec % Math.max(0.01, totalSec);
 
-      if (webAudioSrcRef.current) {
-        try {
-          webAudioSrcRef.current.stop();
-          webAudioSrcRef.current.disconnect();
-        } catch {
-          // ignore
-        }
-        webAudioSrcRef.current = null;
-      }
-      webAudioClockRef.current = null;
+      stopWebAudioSource();
 
       activeSongMetaRef.current = {
         url,
@@ -4974,16 +5014,7 @@ export default function App({ sharedPayload }: { sharedPayload?: string | null }
       };
 
       const startHtmlAudioFallback = () => {
-        if (webAudioSrcRef.current) {
-          try {
-            webAudioSrcRef.current.stop();
-            webAudioSrcRef.current.disconnect();
-          } catch {
-            // ignore
-          }
-          webAudioSrcRef.current = null;
-          webAudioClockRef.current = null;
-        }
+        stopWebAudioSource();
         const audio = songAudioElRef.current ?? new Audio(url);
         if (audio.src !== url) {
           audio.src = url;
@@ -4993,6 +5024,16 @@ export default function App({ sharedPayload }: { sharedPayload?: string | null }
         audio.muted = false;
         audio.volume = 1.0;
         songAudioRef.current = audio;
+        attachHtmlLoopRecovery(
+          audio,
+          () =>
+            demoPlayingRef.current &&
+            webAudioSrcRef.current === null &&
+            songAudioRef.current === audio,
+          () => {
+            htmlLoopRecoveringRef.current = false;
+          }
+        );
         if (resumeSec > 0.01) {
           try {
             audio.currentTime = resumeSec;
@@ -5041,19 +5082,37 @@ export default function App({ sharedPayload }: { sharedPayload?: string | null }
             chR[i] = pcm[i * 2 + 1];
           }
           const src = ctx.createBufferSource();
-          src.buffer = audioBuf;
-          src.loop = true;
-          src.loopStart = 0;
-          src.loopEnd = audioBuf.duration;
           const rate = Math.max(0.35, Math.min(2.2, demoBpmRef.current / baseBpm));
-          src.playbackRate.value = rate;
+          configureLoopingBufferSource(src, audioBuf, rate);
           src.connect(masterBusRef.current ?? ctx.destination);
           const startOffset = resumeSec > 0 && resumeSec < audioBuf.duration ? resumeSec : 0;
-          src.start(0, startOffset);
+          startLoopingBufferSource(src, startOffset);
           webAudioSrcRef.current = src;
           webAudioClockRef.current = {
             startCtxTime: ctx.currentTime - startOffset / rate,
             totalSec: audioBuf.duration,
+          };
+          restartWebAudioLoopRef.current = () => startWebAudioLoop();
+          src.onended = () => {
+            const restart = shouldRestartWebAudioLoop({
+              sessionActive: playSession === playSessionRef.current && demoPlayingRef.current,
+              sourceIsCurrent: webAudioSrcRef.current === src,
+              stoppedIntentionally: false,
+            });
+            if (!restart) return;
+            webAudioSrcRef.current = null;
+            webAudioClockRef.current = null;
+            if (ctx.state !== "running") {
+              void unlockAudioContext(ctx).then((ok) => {
+                if (!ok || playSession !== playSessionRef.current || !demoPlayingRef.current) {
+                  startHtmlAudioFallback();
+                  return;
+                }
+                if (!startWebAudioLoop()) startHtmlAudioFallback();
+              });
+              return;
+            }
+            if (!startWebAudioLoop()) startHtmlAudioFallback();
           };
           setAudioStatus("Gapless loop");
 
@@ -5062,8 +5121,19 @@ export default function App({ sharedPayload }: { sharedPayload?: string | null }
             audioWatchdogRef.current = null;
             if (playSession !== playSessionRef.current) return;
             if (webAudioSrcRef.current !== src) return;
-            if (ctx.state !== "running" || ctx.currentTime - startTimeCheck < 0.05) {
-              startHtmlAudioFallback();
+            const currentTimeAdvanced = ctx.currentTime - startTimeCheck >= 0.05;
+            if (
+              watchdogShouldFallbackToHtml({
+                contextState: ctx.state,
+                currentTimeAdvanced,
+              })
+            ) {
+              void unlockAudioContext(ctx).then((ok) => {
+                if (playSession !== playSessionRef.current) return;
+                if (webAudioSrcRef.current !== src) return;
+                if (ok && ctx.state === "running") return;
+                startHtmlAudioFallback();
+              });
             }
           }, 350);
           return true;
@@ -5083,7 +5153,7 @@ export default function App({ sharedPayload }: { sharedPayload?: string | null }
       } else {
         startHtmlAudioFallback();
       }
-      if (previousActiveUrl && previousActiveUrl !== url) revokeLoopUrl(previousActiveUrl);
+      if (previousActiveUrl && previousActiveUrl !== url) revokeLoopUrlSoon(previousActiveUrl);
       };
       if (!slicedRebuild) commitLoop();
     },
@@ -6021,16 +6091,51 @@ export default function App({ sharedPayload }: { sharedPayload?: string | null }
       if (songAudioRef.current) {
         songAudioRef.current.pause();
       }
-      if (webAudioSrcRef.current) {
-        try {
-          webAudioSrcRef.current.stop();
-          webAudioSrcRef.current.disconnect();
-        } catch {
-          // ignore
-        }
-      }
+      stopWebAudioSource();
     };
   }, []);
+
+  // Keep the song looping if Android ends a blob WAV or a BufferSource after one cycle.
+  useEffect(() => {
+    if (!demoPlaying) return;
+    const ctx = audioCtxRef.current;
+    const onCtxState = () => {
+      if (!demoPlayingRef.current || !ctx) return;
+      if (ctx.state === "suspended" || (ctx.state as string) === "interrupted") {
+        void unlockAudioContext(ctx).then((ok) => {
+          if (!ok || !demoPlayingRef.current) return;
+          if (!webAudioSrcRef.current && !songAudioRef.current) {
+            restartWebAudioLoopRef.current?.();
+          }
+        });
+      }
+    };
+    ctx?.addEventListener("statechange", onCtxState);
+    const id = window.setInterval(() => {
+      if (!demoPlayingRef.current) return;
+      if (webAudioSrcRef.current) {
+        if (ctx && (ctx.state === "suspended" || (ctx.state as string) === "interrupted")) {
+          void unlockAudioContext(ctx);
+        }
+        return;
+      }
+      const htmlAudio = songAudioRef.current;
+      if (htmlAudio) {
+        if (htmlAudioNeedsLoopRestart(htmlAudio) || htmlAudio.paused) {
+          htmlLoopRecoveringRef.current = true;
+          void restartHtmlAudioLoop(htmlAudio).finally(() => {
+            htmlLoopRecoveringRef.current = false;
+          });
+        }
+        return;
+      }
+      if (ctx && ctx.state === "running") restartWebAudioLoopRef.current?.();
+    }, 400);
+    return () => {
+      ctx?.removeEventListener("statechange", onCtxState);
+      window.clearInterval(id);
+    };
+  }, [demoPlaying]);
 
   // Extra low bass key B2x: shown automatically on Gandanga/Mavembe-family tunings or for Māhealani's Mbavarira.
   const extraBassAuto1 =
@@ -6969,11 +7074,19 @@ export default function App({ sharedPayload }: { sharedPayload?: string | null }
             }}
           >
             <audio
-              ref={songAudioElRef}
+              ref={bindSongAudioEl}
               playsInline
               loop
               preload="auto"
               src={preparedSongUrl || undefined}
+              onEnded={() => {
+                const audio = songAudioElRef.current;
+                if (!audio || webAudioSrcRef.current || !demoPlayingRef.current) return;
+                htmlLoopRecoveringRef.current = true;
+                void restartHtmlAudioLoop(audio).finally(() => {
+                  htmlLoopRecoveringRef.current = false;
+                });
+              }}
               style={{ display: "none" }}
             />
             <button
@@ -7846,22 +7959,23 @@ export default function App({ sharedPayload }: { sharedPayload?: string | null }
             />
           </label>
           <audio
-            ref={songAudioElRef}
+            ref={bindSongAudioEl}
             controls
             playsInline
             loop
             preload="auto"
             src={preparedSongUrl || undefined}
+            onEnded={() => {
+              const audio = songAudioElRef.current;
+              if (!audio || webAudioSrcRef.current || !demoPlayingRef.current) return;
+              htmlLoopRecoveringRef.current = true;
+              void restartHtmlAudioLoop(audio).finally(() => {
+                htmlLoopRecoveringRef.current = false;
+              });
+            }}
             onPlay={() => {
               if (webAudioSrcRef.current) {
-                try {
-                  webAudioSrcRef.current.stop();
-                  webAudioSrcRef.current.disconnect();
-                } catch {
-                  // ignore
-                }
-                webAudioSrcRef.current = null;
-                webAudioClockRef.current = null;
+                stopWebAudioSource();
               }
               if (preparedSongRef.current && activeSongMetaRef.current.steps.length === 0) {
                 const prep = preparedSongRef.current;
@@ -7888,7 +8002,20 @@ export default function App({ sharedPayload }: { sharedPayload?: string | null }
               }
             }}
             onPause={() => {
-              if (seamlessSwapRef.current) return;
+              if (seamlessSwapRef.current || htmlLoopRecoveringRef.current) return;
+              const audio = songAudioElRef.current;
+              if (
+                audio &&
+                demoPlaying &&
+                !webAudioSrcRef.current &&
+                htmlAudioNeedsLoopRestart(audio)
+              ) {
+                htmlLoopRecoveringRef.current = true;
+                void restartHtmlAudioLoop(audio).finally(() => {
+                  htmlLoopRecoveringRef.current = false;
+                });
+                return;
+              }
               if (!webAudioSrcRef.current && demoPlaying) {
                 setDemoPlaying(false);
                 setAudioStatus("");
