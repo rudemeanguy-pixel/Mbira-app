@@ -20,12 +20,16 @@ export function ShareMixPanel({
   buildState,
   onApply,
   align = "left",
+  bpm = 105,
+  playing = false,
 }: {
   open: boolean;
   onClose: () => void;
   buildState: (title: string) => MixShareState;
   onApply: (state: MixShareState) => void;
   align?: "left" | "right";
+  bpm?: number;
+  playing?: boolean;
 }) {
   const theme = useGrokTheme();
   const [title, setTitle] = useState("");
@@ -37,7 +41,9 @@ export function ShareMixPanel({
     if (!open) return;
     setBeats(loadSavedBeats());
     const onKey = (event: KeyboardEvent) => {
-      if (event.key === "Escape") onClose();
+      if (event.key !== "Escape") return;
+      if (document.querySelector('[data-testid="share-mix-qr-fullscreen"]')) return;
+      onClose();
     };
     document.addEventListener("keydown", onKey);
     return () => document.removeEventListener("keydown", onKey);
@@ -106,7 +112,7 @@ export function ShareMixPanel({
         width: "min(360px, calc(100vw - 16px))",
         maxWidth: "calc(100vw - 16px)",
         boxSizing: "border-box",
-        maxHeight: "min(70vh, 540px)",
+        maxHeight: "min(82vh, 720px)",
         overflow: "auto",
         WebkitOverflowScrolling: "touch",
         padding: 10,
@@ -157,7 +163,7 @@ export function ShareMixPanel({
         onFocus={(event) => event.currentTarget.select()}
         style={{ ...fieldStyle, fontSize: 11, color: theme.text.secondary }}
       />
-      <ShareQrCode url={shareUrl} />
+      <ShareQrCode url={shareUrl} songId={state.slots[0]?.song} bpm={bpm} playing={playing} />
       <div style={{ display: "flex", gap: 6 }}>
         <button type="button" data-testid="share-mix-copy" onClick={copyLink} style={primaryButton}>
           Share / Copy Link

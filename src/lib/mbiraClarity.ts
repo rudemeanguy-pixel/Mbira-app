@@ -156,11 +156,12 @@ export function orchestraBoardCount(extraTrackCount: number): number {
   return Math.max(1, 2 + Math.max(0, extraTrackCount));
 }
 
-/** Keep headroom as more boards join the mix. */
+/** Keep headroom as more boards join the mix. 11–13 buzzing boards get a steeper cut. */
 export function orchestraHeadroom(boardCount: number, clarity: number): number {
   const c = clarityUnit(clarity);
   const extra = Math.max(0, boardCount - 1);
-  return 1 / Math.sqrt(1 + extra * (0.18 + 0.22 * c));
+  const perBoard = extra > 9 ? 0.22 + 0.26 * c : 0.18 + 0.22 * c;
+  return 1 / Math.sqrt(1 + extra * perBoard);
 }
 
 /** Tighten overlapping tails when the orchestra is dense. */
@@ -177,8 +178,9 @@ export function densityDurationScale(boardCount: number, clarity: number): numbe
 export function mixDriveFor(loudness: "normal" | "loud" | "max", boardCount: number, clarity: number): number {
   const base = loudness === "max" ? 1.72 : loudness === "loud" ? 1.32 : 0.96;
   const c = clarityUnit(clarity);
-  const densityEase = 1 - Math.max(0, boardCount - 2) * (0.04 + 0.03 * c);
-  return Math.max(0.82, base * densityEase);
+  const densityEase = 1 - Math.max(0, boardCount - 2) * (0.045 + 0.035 * c);
+  const floor = boardCount >= 11 ? 0.64 : 0.82;
+  return Math.max(floor, base * densityEase);
 }
 
 /** Soft-knee saturator that keeps pluck transients instead of crushing them. */

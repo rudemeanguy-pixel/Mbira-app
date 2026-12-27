@@ -1,4 +1,5 @@
-const CACHE = "mbira-app-v5.6.0";
+const CACHE = "mbira-app-preview-v6.5.0";
+const CACHE_PREFIX = "mbira-app-preview-v6.5";
 
 self.addEventListener("install", (event) => {
   event.waitUntil(
@@ -31,7 +32,13 @@ self.addEventListener("activate", (event) => {
   event.waitUntil(
     (async () => {
       const keys = await caches.keys();
-      await Promise.all(keys.filter((key) => key !== CACHE).map((key) => caches.delete(key)));
+      // Only drop older caches that belong to this preview. Other published
+      // versions keep their own workers and Cache Storage entries.
+      await Promise.all(
+        keys
+          .filter((key) => key !== CACHE && key.startsWith(CACHE_PREFIX))
+          .map((key) => caches.delete(key))
+      );
       await self.clients.claim();
     })()
   );
@@ -41,11 +48,12 @@ function scopePath() {
   return new URL(self.registration.scope).pathname;
 }
 
-/** Version folders (/v5.0.1/, /v5.2.0/, …) keep their own workers and files. */
+/** Version folders (/v5.0.1/, /v5.2.0/, …) and preview folders (/preview-v5.8/, …) keep their own workers and files. */
 function isPreservedVersionPath(url) {
   const scope = scopePath();
   if (!url.pathname.startsWith(scope)) return false;
-  return /^v\d+(?:\.\d+)*\//.test(url.pathname.slice(scope.length));
+  const rel = url.pathname.slice(scope.length);
+  return /^(?:v\d+(?:\.\d+)*|preview-[^/]+)(?:\/|$)/.test(rel);
 }
 
 function inScope(url) {

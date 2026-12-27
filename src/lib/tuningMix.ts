@@ -1,7 +1,7 @@
-/** Allocate M1–M10 slots from per-tuning mbira counts. M1 stays the lead anchor. */
+/** Allocate M1–M13 slots from per-tuning mbira counts. M1 stays the lead anchor. */
 
 export const TUNING_MIX_MIN = 1;
-export const TUNING_MIX_MAX = 10;
+export const TUNING_MIX_MAX = 13;
 
 /** Nyamaropa and Magaya first, then the rest of the shared-scale cross-tuning set. */
 export const TUNING_MIX_IDS = [
@@ -58,7 +58,7 @@ function cloneSlots(slots: readonly TuningMixSlot[]): TuningMixSlot[] {
   return slots.map((slot) => ({ ...slot }));
 }
 
-/** Add one mbira of `tuningId` on the lowest free slot M2–M10. M1 is never replaced. */
+/** Add one mbira of `tuningId` on the lowest free slot M2–M13. M1 is never replaced. */
 export function addTuningMbira(
   slots: readonly TuningMixSlot[],
   tuningId: string,

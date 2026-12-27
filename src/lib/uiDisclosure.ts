@@ -49,7 +49,21 @@ export function tuningMixDisclosureBadge(
   return `${mbiraCount} mbiras · ${tuningCount} ${tuningWord}${lock}`;
 }
 
-export function hoshoPatternDisclosureBadge(label: string, patternId: string): string {
-  if (patternId === "classic") return "Classic";
-  return label;
+export function hoshoPatternDisclosureBadge(label: string, patternId: string, hoshoOn = true, volume = 0): string {
+  const state = hoshoOn && volume > 0 ? `${volume}%` : "Off";
+  const pattern = patternId === "classic" ? "Classic" : label;
+  return `${state} · ${pattern}`;
+}
+
+export function mixingStationDisclosureBadge(
+  stage: string,
+  circleSize: number,
+  bpmLabel: string,
+  highLines: boolean,
+  holding = false
+): string {
+  const voices = `${circleSize} mbira${circleSize === 1 ? "" : "s"}`;
+  const high = highLines ? " · High Lines" : "";
+  const hold = holding ? " · Holding" : "";
+  return `${stage} · ${voices} · ${bpmLabel} BPM${high}${hold}`;
 }

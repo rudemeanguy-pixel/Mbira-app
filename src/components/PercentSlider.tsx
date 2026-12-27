@@ -7,6 +7,8 @@ import {
   type KeyboardEvent,
   type PointerEvent as ReactPointerEvent,
 } from "react";
+import { isSliderNudgeKey, nextSliderValueFromKey } from "../lib/sliderKeyboard";
+import { useSliderHoldRepeat } from "../lib/useSliderHoldRepeat";
 
 const DRAG_THRESHOLD_PX = 3;
 
@@ -54,6 +56,8 @@ export function PercentSlider({
   const [dragValue, setDragValue] = useState<number | null>(null);
 
   const shown = dragValue ?? value;
+  const shownRef = useRef(shown);
+  shownRef.current = shown;
   const span = Math.max(1e-6, max - min);
   const ratio = clamp((shown - min) / span, 0, 1);
   const thumbTop = 8 + (1 - ratio) * Math.max(0, height - 16);
@@ -152,19 +156,28 @@ export function PercentSlider({
     draggingRef.current = false;
   };
 
+  const applyKey = (key: string, shiftKey: boolean) => {
+    const next = nextSliderValueFromKey(shownRef.current, min, max, step, { key, shiftKey });
+    if (next === null) return false;
+    shownRef.current = next;
+    if (next !== value) onChange(next);
+    return true;
+  };
+
+  const hold = useSliderHoldRepeat((key, shiftKey) => {
+    applyKey(key, shiftKey);
+  });
+
   const onKeyDown = (e: KeyboardEvent<HTMLDivElement>) => {
     if (disabled) return;
-    let next = shown;
-    if (e.key === "ArrowUp" || e.key === "ArrowRight") next = shown + step;
-    else if (e.key === "ArrowDown" || e.key === "ArrowLeft") next = shown - step;
-    else if (e.key === "Home") next = min;
-    else if (e.key === "End") next = max;
-    else if (e.key === "PageUp") next = shown + step * 4;
-    else if (e.key === "PageDown") next = shown - step * 4;
-    else return;
+    if (!applyKey(e.key, e.shiftKey)) return;
     e.preventDefault();
-    const snapped = snap(next, min, max, step);
-    if (snapped !== value) onChange(snapped);
+    e.stopPropagation();
+    if (!e.repeat && isSliderNudgeKey(e.key)) hold.startHold(e.key, e.shiftKey);
+  };
+
+  const onKeyUp = (e: KeyboardEvent<HTMLDivElement>) => {
+    if (isSliderNudgeKey(e.key)) hold.stopHold();
   };
 
   return (
@@ -178,6 +191,7 @@ export function PercentSlider({
       aria-valuenow={shown}
       aria-disabled={disabled || undefined}
       aria-orientation="vertical"
+      className="percent-slider"
       data-percent-slider="vertical"
       onPointerDown={onPointerDown}
       onPointerMove={onPointerMove}
@@ -185,6 +199,8 @@ export function PercentSlider({
       onPointerCancel={finishPointer}
       onLostPointerCapture={onLostPointerCapture}
       onKeyDown={onKeyDown}
+      onKeyUp={onKeyUp}
+      onBlur={() => hold.stopHold()}
       style={{
         position: "relative",
         width: 40,
