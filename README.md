@@ -75,14 +75,14 @@ Once installed, the service worker caches the app shell so the suite can open of
 
 ## Android APK
 
-Android APKs are published only when you run a versioned release. Each build is stored on its own GitHub Release as `Mbira-app-<version_tag>.apk`, so earlier APKs stay downloadable.
+Each versioned Android APK is a **separate app**. Installing `Mbira Bliss v5.6.0` does not overwrite `Playable Mbira v5.4.0` or `Playable Mbira v1.0`, and those versions can stay on the phone together. Details, filenames, and rebuild steps are in [`docs/android-standalone-apks.md`](docs/android-standalone-apks.md).
 
 Download a versioned APK from:
 
 - GitHub Releases: https://github.com/rudemeanguy-pixel/Mbira-app/releases
 - The matching **Build Android APK** workflow run artifacts: https://github.com/rudemeanguy-pixel/Mbira-app/actions/workflows/android-apk.yml
 
-On the phone, allow installs from the browser or Files app if Android asks, then open the APK.
+On the phone, allow installs from the browser or Files app if Android asks, then open the APK. Older APKs published before side-by-side packaging still share one Android package id; use a `-standalone.apk` rebuild when you want that older version to sit beside a newer install.
 
 ## Releasing & Versioned Builds
 
@@ -90,11 +90,14 @@ Pushes and pull requests to `main` run **CI** (`npm ci && npm run build`) and le
 
 **Publish a versioned Android APK**
 
-1. Open **Actions → Build Android APK → Run workflow**.
-2. Set `version_tag` (for example `v1.1.0`), leave `git_ref` as `main` or enter a branch, tag, or commit SHA, and optionally add `release_notes`.
-3. Run the workflow. It creates a permanent GitHub Release for that tag and uploads `Mbira-app-<version_tag>.apk`. Reusing an existing tag fails so prior builds are kept.
+1. Open **Actions → Build Android APK → Run workflow** from `main` (or from the branch that contains the side-by-side packaging workflow).
+2. Set `version_tag` (for example `v1.1.0` or `v5.4.0`), leave `git_ref` as `main` or enter a branch, tag, or commit SHA, optionally set `version_label`, and optionally add `release_notes`.
+3. Leave **Attach the APK to a GitHub Release** enabled unless you only want a workflow artifact.
+4. Run the workflow. A new tag creates a permanent GitHub Release and uploads `Mbira-app-<version_tag>.apk`. If that original filename is already published, the workflow keeps it and attaches `Mbira-app-<version_tag>-standalone.apk` instead.
 
 You can also push a `v*` tag (for example `git tag v1.1.0 && git push origin v1.1.0`) to publish that commit as a versioned APK release.
+
+To rebuild a beloved older version as its own installable app, run the same workflow with that version's `version_tag` and `git_ref`. Examples: `v3.0.0`, `v4.0.0`, `v5.0.0`, `v5.4.0`, `v5.6.0`, or the Dec 19 baseline `v0.1.0-dec19` at commit `44d9a390cc7ead95e9234ca706c169e6023c7036`. See [`docs/android-standalone-apks.md`](docs/android-standalone-apks.md).
 
 **Publish the live GitHub Pages site**
 
@@ -108,7 +111,7 @@ The Playable Mbira update from PR #1 is commit `44d9a390cc7ead95e9234ca706c169e6
 
 1. Open **Actions → Build Android APK → Run workflow** from `main`.
 2. Set `version_tag` to `v0.1.0-dec19`, `git_ref` to `44d9a390cc7ead95e9234ca706c169e6023c7036`, and `release_notes` to `Mbira-app v0.1.0 (Dec 19, 2026 — PR #1 baseline: 6-board M1–M6 orchestra, Teacher mode default)`.
-3. Download `Mbira-app-v0.1.0-dec19.apk` from the new GitHub Release.
+3. Download the published APK from the GitHub Release. The side-by-side build uses its own package id, so it can sit beside later versions.
 
 To put that same commit on the live site, run **Deploy GitHub Pages** with `git_ref` `44d9a390cc7ead95e9234ca706c169e6023c7036` or `v0.1.0-dec19`.
 
@@ -180,6 +183,8 @@ Algorithmic chord-progression patterns (18): `bangiza`, `nyamaropa`, `karigamomb
 - `resources/` — 1024×1024 master icon and Android launcher assets generated from the mbira photograph (`resources/android-launcher/`)
 - `scripts/make-icons.py` — regenerates web, favicon, and Android icons from `resources/mbira-icon-source.jpg`
 - `scripts/apply-android-icons.py` — copies the committed launcher icons into the Capacitor `android/` project created in CI
+- `scripts/androidStandaloneIdentity.mjs` — gives each versioned APK its own Android package id, launcher label, and provider authorities
+- `docs/android-standalone-apks.md` — how side-by-side APKs work and how to download or rebuild them
 - `.github/workflows/ci.yml` — build check on pushes and pull requests to `main`
 - `.github/workflows/pages.yml` — manual GitHub Pages deploy
 - `.github/workflows/android-apk.yml` — versioned Capacitor Android APK release
