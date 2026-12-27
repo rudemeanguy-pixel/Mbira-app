@@ -7,6 +7,8 @@ android
 ios
 .idea
 .vscode
+.workflow-tools
+identity.json
 *.apk
 *.aab
 tmp-inside-qr

@@ -1,4 +1,5 @@
-const CACHE = "mbira-app-preview-v6.4.0";
+const CACHE = "mbira-app-preview-v6.5.0";
+const CACHE_PREFIX = "mbira-app-preview-v6.5";
 
 self.addEventListener("install", (event) => {
   event.waitUntil(
@@ -31,7 +32,13 @@ self.addEventListener("activate", (event) => {
   event.waitUntil(
     (async () => {
       const keys = await caches.keys();
-      await Promise.all(keys.filter((key) => key !== CACHE).map((key) => caches.delete(key)));
+      // Only drop older caches that belong to this preview. Other published
+      // versions keep their own workers and Cache Storage entries.
+      await Promise.all(
+        keys
+          .filter((key) => key !== CACHE && key.startsWith(CACHE_PREFIX))
+          .map((key) => caches.delete(key))
+      );
       await self.clients.claim();
     })()
   );
