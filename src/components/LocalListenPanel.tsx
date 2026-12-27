@@ -10,6 +10,12 @@ import {
   type ListenSongHint,
 } from "../lib/localListen";
 
+function mediaKindForFile(file: File): "audio" | "video" {
+  if (file.type.startsWith("video/")) return "video";
+  if (file.type.startsWith("audio/")) return "audio";
+  return /\.(mp4|webm|mov|mkv|ogv|avi)$/i.test(file.name) ? "video" : "audio";
+}
+
 export function LocalListenPanel({
   songs,
   tuningId,
@@ -25,9 +31,19 @@ export function LocalListenPanel({
   const [match, setMatch] = useState<ListenMatch | null>(null);
   const [listening, setListening] = useState(false);
   const [songOverride, setSongOverride] = useState("");
+  const [mediaUrl, setMediaUrl] = useState<string | null>(null);
+  const [mediaKind, setMediaKind] = useState<"audio" | "video" | null>(null);
+  const [mediaName, setMediaName] = useState("");
   const micRef = useRef<MediaStream | null>(null);
   const rafRef = useRef<number | null>(null);
   const ctxRef = useRef<AudioContext | null>(null);
+  const mediaUrlRef = useRef<string | null>(null);
+
+  const revokeMediaUrl = () => {
+    if (!mediaUrlRef.current) return;
+    URL.revokeObjectURL(mediaUrlRef.current);
+    mediaUrlRef.current = null;
+  };
 
   const stopMic = () => {
     if (rafRef.current != null) cancelAnimationFrame(rafRef.current);
@@ -37,7 +53,13 @@ export function LocalListenPanel({
     setListening(false);
   };
 
-  useEffect(() => () => stopMic(), []);
+  useEffect(
+    () => () => {
+      stopMic();
+      revokeMediaUrl();
+    },
+    []
+  );
 
   const finishMatch = (hzList: number[]) => {
     const notes = hzList.map(hzToNoteName).filter(Boolean);
@@ -60,6 +82,13 @@ export function LocalListenPanel({
   const onFile = async (file: File | undefined) => {
     if (!file) return;
     stopMic();
+    revokeMediaUrl();
+    const url = URL.createObjectURL(file);
+    mediaUrlRef.current = url;
+    setMediaUrl(url);
+    setMediaKind(mediaKindForFile(file));
+    setMediaName(file.name);
+    setMatch(null);
     setStatus("Reading the file on this device…");
     try {
       const ctx = ctxRef.current ?? new AudioContext();
@@ -67,7 +96,7 @@ export function LocalListenPanel({
       const buffer = await decodeLocalMedia(file, ctx);
       finishMatch(collectBufferPitches(buffer));
     } catch {
-      setStatus("This browser could not decode that audio or video file locally.");
+      setStatus("This browser could not analyze that audio or video file locally. Playback controls are still shown.");
     }
   };
 
@@ -119,6 +148,22 @@ export function LocalListenPanel({
           onChange={(event) => void onFile(event.target.files?.[0])}
         />
       </label>
+      {mediaUrl && mediaKind === "video" ? (
+        <video
+          data-testid="listen-video"
+          src={mediaUrl}
+          controls
+          playsInline
+          style={{ width: "100%", maxHeight: 240, background: "#1A120C", borderRadius: 8 }}
+        >
+          {mediaName}
+        </video>
+      ) : null}
+      {mediaUrl && mediaKind === "audio" ? (
+        <audio data-testid="listen-audio" src={mediaUrl} controls style={{ width: "100%" }}>
+          {mediaName}
+        </audio>
+      ) : null}
       <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
         <button type="button" data-testid="listen-mic" onClick={() => void startMic()} disabled={listening}>
           Listen with microphone

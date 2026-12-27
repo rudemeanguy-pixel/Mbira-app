@@ -56,7 +56,7 @@ import {
   type VariationDensityId,
 } from "../lib/artistStyles";
 import { loadLocalNotes, saveLocalNote, type ClipSetup } from "../lib/clipSetups";
-import { startVoiceControl, speechRecognitionAvailable } from "../lib/voiceControl";
+import { startVoiceControl, speechRecognitionAvailable, type VoiceAction } from "../lib/voiceControl";
 import { keysForLayout as keysForListenLayout, computeMbiraFrequency as listenFreq } from "../lib/mbiraKeys";
 import { DisclosureTriangle } from "../components/DisclosureTriangle";
 import { SongStudySourceLinks, SourcesCredits } from "../components/SourcesCredits";
@@ -3309,6 +3309,8 @@ export default function App({ sharedPayload }: { sharedPayload?: string | null }
   const [variationNotes, setVariationNotes] = useState<Record<string, string>>(() => (typeof localStorage === "undefined" ? {} : loadLocalNotes()));
   const [voiceOn, setVoiceOn] = useState(false);
   const voiceRef = useRef<{ stop: () => void } | null>(null);
+  const voiceActionRef = useRef<(action: VoiceAction) => void>(() => undefined);
+  const pendingVoicePlayRef = useRef(false);
   const [gradualOn, setGradualOn] = useState(false);
   const [gradualStage, setGradualStage] = useState<GradualPathStage>("basic");
   const [touchDynamics, setTouchDynamics] = useState(false);
@@ -6117,6 +6119,28 @@ export default function App({ sharedPayload }: { sharedPayload?: string | null }
     kutsinhiraVol,
     startSongWav,
   ]);
+
+  voiceActionRef.current = (action) => {
+    if (action.type === "play" && !demoPlayingRef.current) togglePlaySong();
+    if (action.type === "stop" && demoPlayingRef.current) togglePlaySong();
+    if (action.type === "mute") applyMixerUpdate(kushauraVol > 0 ? 0 : 100, kutsinhiraVol, hoshoVol);
+    if (action.type === "song") {
+      const compact = action.query.replace(/\s+/g, "");
+      const hit = SONG_LIST.find((song) => song.label.toLowerCase().includes(action.query) || song.id.includes(compact));
+      if (!hit) return;
+      const alreadySelected = hit.id === songId;
+      if (!alreadySelected) handleSongChange(hit.id);
+      if (!action.play || demoPlayingRef.current) return;
+      if (alreadySelected) togglePlaySong();
+      else pendingVoicePlayRef.current = true;
+    }
+  };
+
+  useEffect(() => {
+    if (!pendingVoicePlayRef.current) return;
+    pendingVoicePlayRef.current = false;
+    if (!demoPlayingRef.current) togglePlaySong();
+  }, [songId, togglePlaySong]);
 
   const toggleHoshoBuzz = useCallback(() => {
     const next = !hoshoBuzzOnRef.current;
@@ -9620,15 +9644,7 @@ export default function App({ sharedPayload }: { sharedPayload?: string | null }
                       voiceRef.current = null;
                       if (!on) return;
                       if (!speechRecognitionAvailable()) return;
-                      voiceRef.current = startVoiceControl((action) => {
-                        if (action.type === "play" && !demoPlayingRef.current) togglePlaySong();
-                        if (action.type === "stop" && demoPlayingRef.current) togglePlaySong();
-                        if (action.type === "mute") applyMixerUpdate(kushauraVol > 0 ? 0 : 100, kutsinhiraVol, hoshoVol);
-                        if (action.type === "song") {
-                          const hit = SONG_LIST.find((song) => song.label.toLowerCase().includes(action.query) || song.id.includes(action.query.replace(/\s+/g, "")));
-                          if (hit) handleSongChange(hit.id);
-                        }
-                      });
+                      voiceRef.current = startVoiceControl((action) => voiceActionRef.current(action));
                     }}
                   />
                   Voice control {speechRecognitionAvailable() ? "(play, stop, mute, change song)" : "(not available in this browser)"}
