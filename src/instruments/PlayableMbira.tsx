@@ -45,6 +45,31 @@ import {
 } from "../lib/instrumentStorage";
 import { decodeMixShare, readMixPayloadFromLocation, type MixShareState, type MixSlotShare } from "../lib/mixShare";
 import {
+  TARGETED_ACTIONS,
+  WILLIAM_PRESETS,
+  applyCircleSize,
+  applyControlledRandomStep,
+  applyGoneWithThemStep,
+  applyTargetedMutation,
+  buildVariationState,
+  circleSizeFromState,
+  clampCircleSize,
+  clampFlow,
+  clampVariationIndex,
+  cloneWilliamPresetState,
+  deleteWilliamSnapshot,
+  goneWithThemIntervalMs,
+  loadWilliamSnapshots,
+  restorePureMbiraVoices,
+  saveWilliamSnapshot,
+  snapshotState,
+  variationBandLabel,
+  williamDisclosureBadge,
+  type OneButtonActionId,
+  type WilliamPresetId,
+  type WilliamSnapshot,
+} from "../lib/williamVariations";
+import {
   clearGuitarSettings,
   forceMuteGuitarSettings,
   guitarAvailability,
@@ -1653,13 +1678,13 @@ const PART_SHORT: Record<OrchestraPart, string> = {
   solo: "Solo/Lead",
 };
 
-type MbiraSlot = 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8 | 9 | 10;
-/** Added orchestra mbiras M5-M10 (M7-M10 joined in v5.3; off by default). */
-type ExtraSlot = 5 | 6 | 7 | 8 | 9 | 10;
-const ALL_SLOTS: readonly MbiraSlot[] = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10];
-const EXTRA_SLOTS: readonly ExtraSlot[] = [5, 6, 7, 8, 9, 10];
-const isExtraSlot = (n: number): n is ExtraSlot => n >= 5 && n <= 10;
-const isMbiraSlot = (n: number): n is MbiraSlot => Number.isInteger(n) && n >= 1 && n <= 10;
+type MbiraSlot = 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8 | 9 | 10 | 11 | 12 | 13;
+/** Added orchestra mbiras M5-M13 (M7-M10 joined in v5.3; M11-M13 expand the ensemble; off by default). */
+type ExtraSlot = 5 | 6 | 7 | 8 | 9 | 10 | 11 | 12 | 13;
+const ALL_SLOTS: readonly MbiraSlot[] = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13];
+const EXTRA_SLOTS: readonly ExtraSlot[] = [5, 6, 7, 8, 9, 10, 11, 12, 13];
+const isExtraSlot = (n: number): n is ExtraSlot => n >= 5 && n <= 13;
+const isMbiraSlot = (n: number): n is MbiraSlot => Number.isInteger(n) && n >= 1 && n <= 13;
 
 const SLOT_COLORS: Record<MbiraSlot, string> = {
   1: "#F59E0B",
@@ -1672,6 +1697,9 @@ const SLOT_COLORS: Record<MbiraSlot, string> = {
   8: "#EAB308",
   9: "#6366F1",
   10: "#EC4899",
+  11: "#84CC16",
+  12: "#06B6D4",
+  13: "#F472B6",
 };
 const SLOT_COLORS_DARK: Record<MbiraSlot, string> = {
   1: "#D97706",
@@ -1684,10 +1712,13 @@ const SLOT_COLORS_DARK: Record<MbiraSlot, string> = {
   8: "#A16207",
   9: "#4F46E5",
   10: "#BE185D",
+  11: "#4D7C0F",
+  12: "#0E7490",
+  13: "#DB2777",
 };
 // Default stereo placement keeps the core/bass near centre and spreads interlocking parts.
 // Width stays moderate so the mix still collapses cleanly on mono phone speakers.
-const DEFAULT_PANS: Record<MbiraSlot, number> = { 1: 0.0, 2: 0.3, 3: -0.38, 4: -0.08, 5: 0.5, 6: 0.12, 7: -0.5, 8: 0.4, 9: -0.24, 10: 0.22 };
+const DEFAULT_PANS: Record<MbiraSlot, number> = { 1: 0.0, 2: 0.3, 3: -0.38, 4: -0.08, 5: 0.5, 6: 0.12, 7: -0.5, 8: 0.4, 9: -0.24, 10: 0.22, 11: -0.62, 12: 0.56, 13: -0.14 };
 
 // Added Mbiras 5 & 6 (orchestra expansion beyond the 4-mbira Nharira core).
 interface ExtraMbiraCfg {
@@ -1702,20 +1733,28 @@ interface ExtraMbiraCfg {
   voice: InstrumentVoice;
 }
 const EXTRA_DEFAULTS: Record<ExtraSlot, ExtraMbiraCfg> = {
-  5: { added: false, vol: 75, tuningId: "nyamaropa", root: "G", reg: 1, song: DEFAULT_MBIRA_SONG, linked: true, part: "high_counter", voice: "mbira_clean" },
-  6: { added: false, vol: 72, tuningId: "dongonda", root: "G", reg: -1, song: DEFAULT_MBIRA_SONG, linked: true, part: "bass_interlock", voice: "mbira_clean" },
+  5: { added: false, vol: 75, tuningId: "nyamaropa", root: "G", reg: 1, song: DEFAULT_MBIRA_SONG, linked: true, part: "high_counter", voice: DEFAULT_MBIRA_VOICE },
+  6: { added: false, vol: 72, tuningId: "dongonda", root: "G", reg: -1, song: DEFAULT_MBIRA_SONG, linked: true, part: "bass_interlock", voice: DEFAULT_MBIRA_VOICE },
   // M7-M10: off by default. They double existing core parts (kushaura, kutsinhira, duriro, dongonda)
   // in Mbira 1's own tuning, so adding them keeps the core instead of adding more high or bass lines.
-  7: { added: false, vol: 70, tuningId: "gandanga", root: "A", reg: 0, song: DEFAULT_MBIRA_SONG, linked: true, part: "kushaura", voice: "mbira_clean" },
-  8: { added: false, vol: 70, tuningId: "gandanga", root: "A", reg: 0, song: DEFAULT_MBIRA_SONG, linked: true, part: "kutsinhira", voice: "mbira_clean" },
-  9: { added: false, vol: 68, tuningId: "gandanga", root: "A", reg: 0, song: DEFAULT_MBIRA_SONG, linked: true, part: "duriro", voice: "mbira_clean" },
-  10: { added: false, vol: 66, tuningId: "gandanga", root: "A", reg: 0, song: DEFAULT_MBIRA_SONG, linked: true, part: "dongonda", voice: "mbira_clean" },
+  7: { added: false, vol: 70, tuningId: "gandanga", root: "A", reg: 0, song: DEFAULT_MBIRA_SONG, linked: true, part: "kushaura", voice: DEFAULT_MBIRA_VOICE },
+  8: { added: false, vol: 70, tuningId: "gandanga", root: "A", reg: 0, song: DEFAULT_MBIRA_SONG, linked: true, part: "kutsinhira", voice: DEFAULT_MBIRA_VOICE },
+  9: { added: false, vol: 68, tuningId: "gandanga", root: "A", reg: 0, song: DEFAULT_MBIRA_SONG, linked: true, part: "duriro", voice: DEFAULT_MBIRA_VOICE },
+  10: { added: false, vol: 66, tuningId: "gandanga", root: "A", reg: 0, song: DEFAULT_MBIRA_SONG, linked: true, part: "dongonda", voice: DEFAULT_MBIRA_VOICE },
+  // M11-M13: off by default. A second high counter-line, a second bass interlock, and a +1 oct solo.
+  11: { added: false, vol: 64, tuningId: "nyamaropa", root: "C", reg: 1, song: DEFAULT_MBIRA_SONG, linked: true, part: "high_counter", voice: DEFAULT_MBIRA_VOICE },
+  12: { added: false, vol: 62, tuningId: "dongonda", root: "C", reg: -1, song: DEFAULT_MBIRA_SONG, linked: true, part: "bass_interlock", voice: DEFAULT_MBIRA_VOICE },
+  13: { added: false, vol: 60, tuningId: "gandanga", root: "A", reg: 1, song: DEFAULT_MBIRA_SONG, linked: true, part: "solo", voice: DEFAULT_MBIRA_VOICE },
 };
-/** Timing offset / detune of an extra board. M5/M6 keep their previous values; M7-M10 follow the part they double. */
+/** Timing offset / detune of an extra board. M5/M6 keep their previous values; later extras follow the part they play. */
 const extraOffsetSteps = (n: ExtraSlot, song: SongId, part: OrchestraPart): number =>
-  isExactSong(song) ? 0 : n === 5 ? 0.75 : n === 6 ? 0.5 : part === "kutsinhira" ? 0.5 : part === "duriro" ? 0.25 : 0;
-const extraDetuneCents = (n: ExtraSlot): number => (n === 5 ? 3 : n === 6 ? -5 : 0);
-const emptyExtraKeys = (): Record<ExtraSlot, Record<string, number>> => ({ 5: {}, 6: {}, 7: {}, 8: {}, 9: {}, 10: {} });
+  isExactSong(song) ? 0 : n === 5 || n === 11 ? 0.75 : n === 6 || n === 12 ? 0.5 : part === "kutsinhira" ? 0.5 : part === "duriro" ? 0.25 : 0;
+const extraDetuneCents = (n: ExtraSlot): number => (n === 5 || n === 11 ? 3 : n === 6 || n === 12 ? -5 : 0);
+const emptyExtraKeys = (): Record<ExtraSlot, Record<string, number>> => {
+  const out = {} as Record<ExtraSlot, Record<string, number>>;
+  for (const n of EXTRA_SLOTS) out[n] = {};
+  return out;
+};
 
 const MIX_HISTORY_LIMIT = 30;
 const MIX_HISTORY_DEBOUNCE_MS = 400;
@@ -2940,7 +2979,7 @@ function sanitizePlayableMbiraState(raw: unknown): PlayableMbiraPersisted {
     };
   }
   const mixRaw = rec.mix ?? rec;
-  const focus = asNumber(rec.focusMbira, MBIRA_FACTORY.focusMbira, 1, 10);
+  const focus = asNumber(rec.focusMbira, MBIRA_FACTORY.focusMbira, 1, 13);
   const focusMbira = (isMbiraSlot(focus) ? focus : 1) as MbiraSlot;
   return {
     mix: sanitizeMbiraMix(mixRaw),
@@ -3259,6 +3298,29 @@ export default function App({ sharedPayload }: { sharedPayload?: string | null }
   const [historyEpoch, setHistoryEpoch] = useState<number>(0);
   const [shareOpen, setShareOpen] = useState(false);
   const [sharedBanner, setSharedBanner] = useState<string | null>(bootPack.banner);
+  const [williamLastAction, setWilliamLastAction] = useState<string | null>(null);
+  const [williamSnapshots, setWilliamSnapshots] = useState<WilliamSnapshot[]>(() => loadWilliamSnapshots());
+  const [williamCircle, setWilliamCircle] = useState(() => {
+    if (bootMix.kutsinhiraVol <= 0 && !bootMix.m3Added && !bootMix.m4Added && EXTRA_SLOTS.every((n) => !bootMix.extras[n].added)) return 1;
+    let size = 2;
+    if (bootMix.m3Added) size = 3;
+    if (bootMix.m4Added) size = 4;
+    for (const n of EXTRA_SLOTS) if (bootMix.extras[n].added) size = n;
+    return size;
+  });
+  const [williamVariation, setWilliamVariation] = useState(1);
+  const [williamFlow, setWilliamFlow] = useState(0);
+  const [williamVaryInstruments, setWilliamVaryInstruments] = useState(false);
+  const williamCircleRef = useRef(4);
+  const williamVariationRef = useRef(1);
+  const williamFlowRef = useRef(0);
+  const williamVaryInstrumentsRef = useRef(false);
+  const williamDriftUndoRef = useRef(false);
+  const williamDialUndoAtRef = useRef(0);
+  williamCircleRef.current = williamCircle;
+  williamVariationRef.current = williamVariation;
+  williamFlowRef.current = williamFlow;
+  williamVaryInstrumentsRef.current = williamVaryInstruments;
   const shareRootRef = useRef<HTMLDivElement | null>(null);
   const undoStackRef = useRef<MixSongSnapshot[]>([]);
   const redoStackRef = useRef<MixSongSnapshot[]>([]);
@@ -5301,6 +5363,12 @@ export default function App({ sharedPayload }: { sharedPayload?: string | null }
     if (!prev) return;
     syncHistoryCounts();
     applyMixSongSnapshot(prev);
+    setWilliamLastAction("Undo");
+    setWilliamCircle(
+      prev.kutsinhiraVol <= 0 && !prev.m3Added && !prev.m4Added && EXTRA_SLOTS.every((n) => !prev.extras[n].added)
+        ? 1
+        : Math.max(2, prev.m3Added ? 3 : 2, prev.m4Added ? 4 : 2, ...EXTRA_SLOTS.filter((n) => prev.extras[n].added))
+    );
   };
 
   const redoMixSong = () => {
@@ -5313,6 +5381,12 @@ export default function App({ sharedPayload }: { sharedPayload?: string | null }
     if (!next) return;
     syncHistoryCounts();
     applyMixSongSnapshot(next);
+    setWilliamLastAction("Redo");
+    setWilliamCircle(
+      next.kutsinhiraVol <= 0 && !next.m3Added && !next.m4Added && EXTRA_SLOTS.every((n) => !next.extras[n].added)
+        ? 1
+        : Math.max(2, next.m3Added ? 3 : 2, next.m4Added ? 4 : 2, ...EXTRA_SLOTS.filter((n) => next.extras[n].added))
+    );
   };
 
   undoMixRef.current = undoMixSong;
@@ -5552,6 +5626,116 @@ export default function App({ sharedPayload }: { sharedPayload?: string | null }
     setShareOpen(false);
   };
 
+  const applyWilliamMix = (state: MixShareState, label: string, recordUndo = true) => {
+    commitPendingHistory();
+    const current = liveSnapshotRef.current;
+    if (recordUndo && current) {
+      undoStackRef.current = [...undoStackRef.current, cloneMixSongSnapshot(current)].slice(-MIX_HISTORY_LIMIT);
+      redoStackRef.current = [];
+      syncHistoryCounts();
+    }
+    const persisted = persistedFromShare(state);
+    applyMixSongSnapshot(persisted.mix);
+    clarityRef.current = persisted.clarity;
+    setClarity(persisted.clarity);
+    setShowLabels(persisted.showLabels);
+    setOctaveColors(persisted.octaveColors);
+    hoshoBuzzOnRef.current = persisted.hoshoBuzzOn;
+    setHoshoBuzzOn(persisted.hoshoBuzzOn);
+    hoshoCacheRef.current = {};
+    hoshoPatternRef.current = persisted.hoshoPattern;
+    setHoshoPattern(persisted.hoshoPattern);
+    setFocusMbira(persisted.focusMbira);
+    setVariationOpen(persisted.variationOpen);
+    setWilliamLastAction(label);
+    setWilliamCircle(circleSizeFromState(state));
+    refreshMixIfPlaying();
+  };
+
+  const williamMutationOptions = () => ({ varyInstruments: williamVaryInstrumentsRef.current });
+
+  const applyWilliamRandomStep = () => {
+    const live = buildShareState("");
+    const result = applyControlledRandomStep(live, Math.random, williamMutationOptions());
+    if (JSON.stringify(result.state.slots) === JSON.stringify(live.slots)) return;
+    applyWilliamMix({ ...result.state, referenceHz: live.referenceHz }, result.action.detail);
+  };
+
+  const applyWilliamTargeted = (id: OneButtonActionId) => {
+    const live = buildShareState("");
+    const result = applyTargetedMutation(live, id, Math.random, williamMutationOptions());
+    applyWilliamMix({ ...result.state, referenceHz: live.referenceHz }, result.action.detail);
+  };
+
+  const applyWilliamPreset = (id: WilliamPresetId) => {
+    const live = buildShareState("");
+    const preset = cloneWilliamPresetState(id);
+    applyWilliamMix({ ...preset, referenceHz: live.referenceHz }, WILLIAM_PRESETS.find((item) => item.id === id)?.title ?? "Preset");
+  };
+
+  const recordWilliamDialUndo = (): boolean => {
+    const now = Date.now();
+    if (now - williamDialUndoAtRef.current < 450) return false;
+    williamDialUndoAtRef.current = now;
+    return true;
+  };
+
+  const applyWilliamCircle = (value: number) => {
+    const size = clampCircleSize(value);
+    setWilliamCircle(size);
+    const live = buildShareState("");
+    applyWilliamMix({ ...applyCircleSize(live, size, williamMutationOptions()), referenceHz: live.referenceHz }, `Circle ${size}`, recordWilliamDialUndo());
+  };
+
+  const applyWilliamVariation = (value: number) => {
+    const index = clampVariationIndex(value);
+    setWilliamVariation(index);
+    const live = buildShareState("");
+    applyWilliamMix(
+      { ...buildVariationState(index, williamCircleRef.current), referenceHz: live.referenceHz },
+      `Variation ${index}`,
+      recordWilliamDialUndo()
+    );
+  };
+
+  const applyWilliamFlow = (value: number) => {
+    const flow = clampFlow(value);
+    setWilliamFlow(flow);
+    if (flow <= 0) {
+      williamDriftUndoRef.current = false;
+      setWilliamLastAction("Gone With Them paused");
+    }
+  };
+
+  const applyWilliamVaryInstruments = (on: boolean) => {
+    setWilliamVaryInstruments(on);
+    williamVaryInstrumentsRef.current = on;
+    if (!on) {
+      const live = buildShareState("");
+      applyWilliamMix({ ...restorePureMbiraVoices(live), referenceHz: live.referenceHz }, "Pure Mbira (With Buzzer)");
+    } else {
+      setWilliamLastAction("Vary Instruments on");
+    }
+  };
+
+  useEffect(() => {
+    if (williamFlow <= 0) return;
+    const interval = goneWithThemIntervalMs(williamFlow, demoBpm);
+    if (interval <= 0) return;
+    const id = window.setInterval(() => {
+      if (williamFlowRef.current <= 0) return;
+      const live = buildShareState("");
+      const result = applyGoneWithThemStep(live, williamVariationRef.current, williamCircleRef.current, Math.random, williamMutationOptions());
+      const recordUndo = !williamDriftUndoRef.current;
+      williamDriftUndoRef.current = true;
+      if (result.variation !== williamVariationRef.current) setWilliamVariation(result.variation);
+      applyWilliamMix({ ...result.state, referenceHz: live.referenceHz }, result.action.detail, recordUndo);
+    }, interval);
+    return () => window.clearInterval(id);
+    // Drift reads live mix/BPM through refs and buildShareState at tick time.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [williamFlow, demoBpm]);
+
   const applyClarity = (value: number) => {
     const next = clampClarity(value);
     clarityRef.current = next;
@@ -5590,6 +5774,7 @@ export default function App({ sharedPayload }: { sharedPayload?: string | null }
       if (n === undefined) return;
       updateExtra(n, { added: true, vol: extrasRef.current[n].vol > 0 ? extrasRef.current[n].vol : EXTRA_DEFAULTS[n].vol });
     }
+    setWilliamCircle((size) => Math.max(size, nextAddSlot ?? size));
     refreshMixIfPlaying();
   };
 
@@ -5598,6 +5783,7 @@ export default function App({ sharedPayload }: { sharedPayload?: string | null }
     if (isExtraSlot(which)) {
       updateExtra(which, { added: false });
       if (focusMbira === which) setFocusMbira(1);
+      setWilliamCircle((size) => (size === which ? Math.max(1, which - 1) : size));
       refreshMixIfPlaying();
       return;
     }
@@ -5610,6 +5796,7 @@ export default function App({ sharedPayload }: { sharedPayload?: string | null }
       setM4Added(false);
       if (focusMbira === 4) setFocusMbira(1);
     }
+    setWilliamCircle((size) => (size === which ? Math.max(1, which - 1) : size));
     refreshMixIfPlaying();
   };
 
@@ -5819,7 +6006,7 @@ export default function App({ sharedPayload }: { sharedPayload?: string | null }
     let lastKutsIdx = -1;
     let lastM3Idx = -1;
     let lastM4Idx = -1;
-    const lastExtraIdx: Record<ExtraSlot, number> = { 5: -1, 6: -1, 7: -1, 8: -1, 9: -1, 10: -1 };
+    const lastExtraIdx = Object.fromEntries(EXTRA_SLOTS.map((n) => [n, -1])) as Record<ExtraSlot, number>;
     const orchLightCache = new Map<number, { key: string; steps: LessonStep[] }>();
     let fallbackSec = 0;
     let lastTickMs = Date.now();
@@ -6776,7 +6963,7 @@ export default function App({ sharedPayload }: { sharedPayload?: string | null }
           { n: 4, label: "M4", sub: "Dongonda", color: "#F43F5E", added: m4Added },
           { n: 5, label: "M5", sub: slotRoleOf(5), color: SLOT_COLORS[5], added: extras[5].added },
           { n: 6, label: "M6", sub: slotRoleOf(6), color: SLOT_COLORS[6], added: extras[6].added },
-          ...([7, 8, 9, 10] as ExtraSlot[]).map((n) => ({ n, label: `M${n}`, sub: slotRoleOf(n), color: SLOT_COLORS[n], added: extras[n].added })),
+          ...([7, 8, 9, 10, 11, 12, 13] as ExtraSlot[]).map((n) => ({ n, label: `M${n}`, sub: slotRoleOf(n), color: SLOT_COLORS[n], added: extras[n].added })),
         ] as Array<{ n: MbiraSlot; label: string; sub: string; color: string; added: boolean }>
       ).map((b) => {
         const active = focusMbira === b.n;
@@ -6879,7 +7066,7 @@ export default function App({ sharedPayload }: { sharedPayload?: string | null }
         part: extras[6].part,
         offset: extras[6].reg,
       },
-      ...([7, 8, 9, 10] as ExtraSlot[]).map((n) => ({
+      ...([7, 8, 9, 10, 11, 12, 13] as ExtraSlot[]).map((n) => ({
         enabled: extras[n].added,
         song: extras[n].song,
         linked: extras[n].linked,
@@ -7948,9 +8135,280 @@ export default function App({ sharedPayload }: { sharedPayload?: string | null }
               </button>
             ) : (
               <span style={{ fontSize: 11, fontWeight: 700, color: theme.text.secondary }}>
-                Full 10-mbira orchestra: M1–M10
+                Full 13-mbira orchestra: M1–M13
               </span>
             )}
+          </div>
+          <div
+            data-testid="william-auto-mixer"
+            style={{
+              gridColumn: "1 / -1",
+              display: "flex",
+              flexDirection: "column",
+              gap: 10,
+              padding: "10px 12px",
+              borderRadius: 12,
+              background: theme.bg.subtle,
+              border: `1px solid ${williamFlow > 0 ? "#F59E0B" : theme.border.subtle}`,
+            }}
+          >
+            <div style={{ display: "flex", flexWrap: "wrap", alignItems: "center", justifyContent: "space-between", gap: 8 }}>
+              <span style={{ fontSize: 12, fontWeight: 800, color: theme.text.primary }}>Auto Mixer · one harmonious move at a time</span>
+              <button
+                type="button"
+                data-testid="one-button-at-a-time"
+                onClick={applyWilliamRandomStep}
+                style={{
+                  fontSize: 12,
+                  fontWeight: 800,
+                  padding: "7px 12px",
+                  borderRadius: 999,
+                  cursor: "pointer",
+                  border: "1px solid #F59E0B",
+                  background: "#B45309",
+                  color: "#FFFFFF",
+                }}
+              >
+                One Button at a Time
+              </button>
+            </div>
+            <label
+              style={{
+                display: "inline-flex",
+                alignItems: "center",
+                gap: 8,
+                fontSize: 12,
+                fontWeight: 800,
+                color: theme.text.primary,
+                cursor: "pointer",
+              }}
+            >
+              <input
+                type="checkbox"
+                data-testid="vary-instruments"
+                checked={williamVaryInstruments}
+                onChange={(event) => applyWilliamVaryInstruments(event.target.checked)}
+              />
+              Vary Instruments
+              <span style={{ fontWeight: 600, color: theme.text.secondary }}>
+                {williamVaryInstruments ? "secondary voices may change sound" : "pure Mbira (With Buzzer)"}
+              </span>
+            </label>
+            <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(140px, 1fr))", gap: 10 }}>
+              {(
+                [
+                  {
+                    id: "circle-size",
+                    label: "Circle Size",
+                    hint: `${williamCircle} mbira${williamCircle === 1 ? "" : "s"}`,
+                    min: 1,
+                    max: 13,
+                    value: williamCircle,
+                    accent: "#F59E0B",
+                    onChange: applyWilliamCircle,
+                  },
+                  {
+                    id: "variation-dial",
+                    label: "Variation",
+                    hint: `${williamVariation} · ${variationBandLabel(williamVariation)}`,
+                    min: 1,
+                    max: 100,
+                    value: williamVariation,
+                    accent: "#A855F7",
+                    onChange: applyWilliamVariation,
+                  },
+                  {
+                    id: "gone-with-them",
+                    label: "Gone With Them",
+                    hint: williamFlow <= 0 ? "Still" : `Flow ${williamFlow}`,
+                    min: 0,
+                    max: 100,
+                    value: williamFlow,
+                    accent: "#14B8A6",
+                    onChange: applyWilliamFlow,
+                  },
+                ] as const
+              ).map((dial) => {
+                const pct = ((dial.value - dial.min) / Math.max(1, dial.max - dial.min)) * 100;
+                return (
+                  <label
+                    key={dial.id}
+                    style={{
+                      display: "flex",
+                      flexDirection: "column",
+                      alignItems: "center",
+                      gap: 6,
+                      padding: "8px 6px",
+                      borderRadius: 12,
+                      background: theme.bg.elevated,
+                      border: `1px solid ${theme.border.subtle}`,
+                    }}
+                  >
+                    <span
+                      aria-hidden="true"
+                      style={{
+                        width: 72,
+                        height: 72,
+                        borderRadius: "50%",
+                        background: `conic-gradient(${dial.accent} ${pct}%, ${theme.bg.subtle} 0)`,
+                        display: "grid",
+                        placeItems: "center",
+                        boxShadow: "inset 0 0 0 8px rgba(0,0,0,0.08)",
+                      }}
+                    >
+                      <span
+                        style={{
+                          width: 48,
+                          height: 48,
+                          borderRadius: "50%",
+                          background: theme.bg.elevated,
+                          display: "grid",
+                          placeItems: "center",
+                          fontSize: 16,
+                          fontWeight: 800,
+                          color: theme.text.primary,
+                          fontVariantNumeric: "tabular-nums",
+                        }}
+                      >
+                        {dial.value}
+                      </span>
+                    </span>
+                    <span style={{ fontSize: 11, fontWeight: 800, color: theme.text.primary }}>{dial.label}</span>
+                    <span style={{ fontSize: 10, color: theme.text.secondary, textAlign: "center", minHeight: 24 }}>{dial.hint}</span>
+                    <input
+                      type="range"
+                      min={dial.min}
+                      max={dial.max}
+                      step={1}
+                      value={dial.value}
+                      aria-label={dial.label}
+                      data-testid={dial.id}
+                      onChange={(event) => dial.onChange(Number(event.target.value))}
+                      style={{ width: "100%", accentColor: dial.accent }}
+                    />
+                  </label>
+                );
+              })}
+            </div>
+            {williamLastAction ? (
+              <span data-testid="william-last-action" style={{ fontSize: 11, color: theme.text.secondary }}>
+                Last move · {williamLastAction}
+              </span>
+            ) : null}
+            <DisclosureTriangle
+              testId="william-variations"
+              title="William's Variations"
+              badge={williamDisclosureBadge(williamLastAction, williamSnapshots.length)}
+              hint="session vocabulary · personal study"
+            >
+              <div style={{ display: "flex", flexDirection: "column", gap: 8 }}>
+                <span style={{ fontSize: 11, color: theme.text.secondary }}>
+                  William&apos;s live Mixing Station session is the vocabulary for these one-step variations. Personal, non-commercial study use.
+                </span>
+                <div style={{ display: "flex", flexWrap: "wrap", gap: 6 }}>
+                  {TARGETED_ACTIONS.filter((action) => williamVaryInstruments || action.id !== "vary-instrument").map((action) => (
+                    <button
+                      key={action.id}
+                      type="button"
+                      data-testid={`william-action-${action.id}`}
+                      onClick={() => applyWilliamTargeted(action.id)}
+                      title={action.detail}
+                      style={{
+                        fontSize: 11,
+                        fontWeight: 700,
+                        padding: "5px 8px",
+                        borderRadius: 8,
+                        cursor: "pointer",
+                        border: `1px solid ${theme.border.strong}`,
+                        background: theme.bg.elevated,
+                        color: theme.text.primary,
+                      }}
+                    >
+                      {action.label}
+                    </button>
+                  ))}
+                </div>
+                <div style={{ display: "flex", flexWrap: "wrap", gap: 6 }}>
+                  {WILLIAM_PRESETS.map((preset) => (
+                    <button
+                      key={preset.id}
+                      type="button"
+                      data-testid={`william-preset-${preset.id}`}
+                      onClick={() => applyWilliamPreset(preset.id)}
+                      title={preset.summary}
+                      style={{
+                        fontSize: 11,
+                        fontWeight: 700,
+                        padding: "5px 8px",
+                        borderRadius: 8,
+                        cursor: "pointer",
+                        border: `1px solid ${theme.border.subtle}`,
+                        background: "transparent",
+                        color: theme.text.secondary,
+                      }}
+                    >
+                      {preset.capturedAt} · {preset.title}
+                    </button>
+                  ))}
+                </div>
+                <div style={{ display: "flex", flexWrap: "wrap", gap: 6 }}>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      const live = buildShareState("");
+                      setWilliamSnapshots(saveWilliamSnapshot(williamLastAction || "Live snapshot", live));
+                    }}
+                    style={{
+                      fontSize: 11,
+                      fontWeight: 700,
+                      padding: "5px 8px",
+                      borderRadius: 8,
+                      cursor: "pointer",
+                      border: `1px solid ${theme.border.strong}`,
+                      background: theme.bg.elevated,
+                      color: theme.text.primary,
+                    }}
+                  >
+                    Save live snapshot
+                  </button>
+                  {williamSnapshots.map((snap) => (
+                    <span key={snap.id} style={{ display: "inline-flex", gap: 4 }}>
+                      <button
+                        type="button"
+                        onClick={() => applyWilliamMix(snapshotState(snap), snap.title)}
+                        style={{
+                          fontSize: 11,
+                          padding: "5px 8px",
+                          borderRadius: 8,
+                          cursor: "pointer",
+                          border: `1px solid ${theme.border.subtle}`,
+                          background: theme.bg.elevated,
+                          color: theme.text.primary,
+                        }}
+                      >
+                        {snap.title}
+                      </button>
+                      <button
+                        type="button"
+                        aria-label={`Delete ${snap.title}`}
+                        onClick={() => setWilliamSnapshots(deleteWilliamSnapshot(snap.id))}
+                        style={{
+                          fontSize: 11,
+                          padding: "5px 7px",
+                          borderRadius: 8,
+                          cursor: "pointer",
+                          border: `1px solid ${theme.border.subtle}`,
+                          background: "transparent",
+                          color: theme.text.secondary,
+                        }}
+                      >
+                        ×
+                      </button>
+                    </span>
+                  ))}
+                </div>
+              </div>
+            </DisclosureTriangle>
           </div>
           <div style={{ display: "flex", flexDirection: "column", gap: 4 }}>
             <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", fontSize: 12, fontWeight: 700, gap: 6 }}>
@@ -8938,7 +9396,7 @@ export default function App({ sharedPayload }: { sharedPayload?: string | null }
               </div>
             );
           })}
-          {/* Stereo placement for every added mbira (M1–M6) */}
+          {/* Stereo placement for every added mbira (M1–M13) */}
           <DisclosureTriangle testId="stereo-pan" title="Stereo pan" hint="core and bass stay near centre">
           <div
             style={{
@@ -9445,7 +9903,7 @@ export default function App({ sharedPayload }: { sharedPayload?: string | null }
                 High Lines
               </button>
           </div>
-          {/* Tuning Mix: per-tuning counts on M1–M10, with pairing presets tucked underneath */}
+          {/* Tuning Mix: per-tuning counts on M1–M13, with pairing presets tucked underneath */}
           <DisclosureTriangle
             testId="cross-tuning"
             title="Tuning Mix"
@@ -9480,7 +9938,7 @@ export default function App({ sharedPayload }: { sharedPayload?: string | null }
               }}
             >
               <span style={{ fontSize: 12, fontWeight: 800, color: theme.text.primary }}>
-                Tuning Mix · {tuningMixTotal(readTuningMixSlots())} / 10 mbiras
+                Tuning Mix · {tuningMixTotal(readTuningMixSlots())} / 13 mbiras
               </span>
               <span
                 style={{
@@ -9602,7 +10060,7 @@ export default function App({ sharedPayload }: { sharedPayload?: string | null }
               })}
             </div>
 
-            {/* Live M1–M10 Ensemble Strip: clearly displays each mbira's own tuning, root, AND song */}
+            {/* Live M1–M13 Ensemble Strip: clearly displays each mbira's own tuning, root, AND song */}
             <div style={{ display: "flex", flexWrap: "wrap", gap: 6 }}>
               {(
                 [

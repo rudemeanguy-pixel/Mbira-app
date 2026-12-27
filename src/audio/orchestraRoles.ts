@@ -36,7 +36,7 @@ export function maxVarying(audible: number): number {
 }
 
 export interface AudibleMbira {
-  slot: number; // 1..10
+  slot: number; // 1..13
   part: string; // orchestra part id
 }
 

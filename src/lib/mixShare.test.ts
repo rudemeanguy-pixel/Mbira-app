@@ -163,7 +163,7 @@ check("custom link records timbila and hosho", customPayload.length > 20 && wire
 const partial = decodeMixShare(encodeMixShare({ bpm: 132, slots: [{ song: "shumba" }, { enabled: true }, { enabled: true, voice: "timbila" }] }));
 check("partial link is accepted", partial.ok === true);
 check("partial bpm is kept", partial.state.bpm === 132);
-check("partial M1 song is kept and other M1 fields stay factory", partial.state.slots[0].song === "shumba" && partial.state.slots[0].voice === "mbira_clean" && partial.state.slots[0].tuning === "gandanga");
+check("partial M1 song is kept and other M1 fields stay factory", partial.state.slots[0].song === "shumba" && partial.state.slots[0].voice === "real_mbira" && partial.state.slots[0].tuning === "gandanga");
 check("partial M2 opens at the standard interlock level", partial.state.slots[1].enabled === true && partial.state.slots[1].volume === 85);
 check("partial M3 timbila is enabled", partial.state.slots[2].enabled === true && partial.state.slots[2].voice === "timbila");
 check("partial M4–M6 stay off", partial.state.slots[3].enabled === false && partial.state.slots[5].enabled === false);
@@ -241,17 +241,18 @@ check("delete removes the beat", removed.length === 0 && loadSavedBeats().length
 check("invalid beat is not stored", saveBeat("nope", "@@@").length === 0);
 
 
-// v5.3: M7-M10
-check("default mix has 10 slots", defaults.slots.length === 10);
-check("default M7-M10 are off", defaults.slots.slice(6).every((s) => !s.enabled));
+// v5.3: M7-M10; later expansion: M11-M13
+check("default mix has 13 slots", defaults.slots.length === 13);
+check("default M7-M13 are off", defaults.slots.slice(6).every((s) => !s.enabled));
+check("default voices are Mbira With Buzzer", defaults.slots.every((s) => s.voice === "real_mbira"));
 const sixOnly = customMix();
 const sixPayload = encodeMixShare(sixOnly);
-check("six-mbira mix writes no M7-M10 slot data", ["7", "8", "9", "10"].every((k) => !(wireJson(sixPayload).k && (wireJson(sixPayload).k as Record<string, unknown>)[k])));
+check("six-mbira mix writes no M7-M13 slot data", ["7", "8", "9", "10", "11", "12", "13"].every((k) => !(wireJson(sixPayload).k && (wireJson(sixPayload).k as Record<string, unknown>)[k])));
 const oldSixWire = bytesOf(JSON.stringify({ v: 1, k: { "1": { s: "karigamombe" }, "2": { a: true, g: 85 }, "5": { a: true, u: "gandanga", r: "A" }, "6": { a: true, u: "gandanga", r: "A" } }, va: { l: true } }));
 const oldSix = decodeMixShare(oldSixWire);
 check("old six-slot link decodes", oldSix.ok === true);
 check("old six-slot link keeps M2 and M5/M6 on", oldSix.state.slots[1].volume === 85 && oldSix.state.slots[4].enabled && oldSix.state.slots[5].enabled && oldSix.state.slots[4].tuning === "gandanga");
-check("old six-slot link leaves M7-M10 off at defaults", oldSix.state.slots.slice(6).every((s, i) => !s.enabled && JSON.stringify(s) === JSON.stringify(defaults.slots[6 + i])));
+check("old six-slot link leaves M7-M13 off at defaults", oldSix.state.slots.slice(6).every((s, i) => !s.enabled && JSON.stringify(s) === JSON.stringify(defaults.slots[6 + i])));
 const ten = defaultMixShareState();
 ten.focus = 9;
 for (let i = 6; i < 10; i++) ten.slots[i] = { ...ten.slots[i], enabled: true };
@@ -259,6 +260,15 @@ ten.slots[8] = { ...ten.slots[8], volume: 55, pan: -0.3 };
 const tenBack = decodeMixShare(encodeMixShare(ten));
 same("M7-M10 round-trip through a share link", tenBack.state, ten);
 check("focus on M9 survives", tenBack.state.focus === 9);
+check("old ten-slot link leaves M11-M13 off", tenBack.state.slots.slice(10).every((s) => !s.enabled));
+const thirteen = defaultMixShareState();
+thirteen.focus = 13;
+for (let i = 6; i < 13; i++) thirteen.slots[i] = { ...thirteen.slots[i], enabled: true };
+thirteen.slots[12] = { ...thirteen.slots[12], volume: 58, pan: -0.14, part: "solo", offset: 1 };
+const thirteenBack = decodeMixShare(encodeMixShare(thirteen));
+same("M11-M13 round-trip through a share link", thirteenBack.state, thirteen);
+check("focus on M13 survives", thirteenBack.state.focus === 13);
+check("full 13-slot share link stays under the payload cap", encodeMixShare(thirteen).length < 12000);
 
 const shifted = defaultMixShareState();
 shifted.slots[0] = { ...shifted.slots[0], root: "C" };
