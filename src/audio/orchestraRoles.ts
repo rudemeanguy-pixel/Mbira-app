@@ -4,6 +4,8 @@
 //
 // The split lives in ONE table (ROLE_SPLIT) so it is easy to adjust.
 
+import { pickHighLineSlots } from "./interlockHighLines.ts";
+
 export type HighLineSetting = "auto" | 1 | 2 | 3 | 4;
 export type OrchestraRole = "core" | "high" | "bass" | "solo";
 
@@ -20,10 +22,10 @@ export const ROLE_SPLIT: Record<number, { high: number; thirdEvery: number; bass
   3: { high: 1, thirdEvery: 0, bass: 0 },
   4: { high: 1, thirdEvery: 0, bass: 1 },
   5: { high: 2, thirdEvery: 0, bass: 0 },
-  6: { high: 2, thirdEvery: 4, bass: 1 },
+  6: { high: 2, thirdEvery: 4, bass: 2 },
 };
 /** Used for 7+ audible mbiras. */
-export const ROLE_SPLIT_MANY = { high: 2, thirdEvery: 4, bass: 1 };
+export const ROLE_SPLIT_MANY = { high: 2, thirdEvery: 4, bass: 3 };
 
 export function splitFor(audible: number): { high: number; thirdEvery: number; bass: number } {
   if (audible >= 7) return ROLE_SPLIT_MANY;
@@ -72,17 +74,18 @@ export function planRoles(audibleList: AudibleMbira[], setting: HighLineSetting,
     return { audible: n, requestedHigh: 0, high: 0, thirdJoins: false, capped: false, bass: false, highOrder: [], bassSlot: null, solo: true };
   }
   const auto = setting === "auto";
-  const rawRequested = auto ? split.high : setting;
+  const rawRequested = auto ? (n >= 3 ? Math.max(split.high, 2) : split.high) : setting;
   // Without High Lines on, the "high" slots are simply the players allowed to vary.
   void highLinesOn;
   // With 6+ audible voices, at most 3 may take the high line even if the stepper asks for 4.
-  const requested = n >= 6 ? Math.min(rawRequested, 3) : rawRequested;
-  const cap = n >= 6 ? Math.min(maxVarying(n), 3) : maxVarying(n);
+  const requested = n >= 6 ? Math.min(rawRequested, 3) : Math.min(rawRequested, 2);
+  const cap = n <= 5 ? Math.min(2, Math.max(1, n - 1)) : Math.min(maxVarying(n), 3);
   let high = Math.min(requested, cap);
   const thirdJoins = auto && split.thirdEvery > 0 && high + 1 <= cap;
   let bass = false;
   let bassSlot: number | null = null;
-  const highOrder = rank(audibleList, HIGH_PREF).map((m) => m.slot);
+  const preferredHigh = pickHighLineSlots(audibleList, high);
+  const highOrder = [...preferredHigh, ...rank(audibleList, HIGH_PREF).map((m) => m.slot).filter((slot) => !preferredHigh.includes(slot))];
   if (bassOn && split.bass > 0) {
     const highNormal = new Set(highOrder.slice(0, high + (thirdJoins ? 1 : 0)));
     const cands = rank(audibleList.filter((m) => !highNormal.has(m.slot)), BASS_PREF);

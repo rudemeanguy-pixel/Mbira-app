@@ -28,6 +28,7 @@ import {
 } from "../lib/songLoopPlayback";
 import { getReferenceHz, hzToNearestMidi, setReferenceHz, useReferenceHz } from "../lib/referencePitch";
 import { PercentSlider } from "../components/PercentSlider";
+import { BoardMixStrip } from "../components/BoardMixStrip";
 import {
   planRoles,
   rolesForCycle,
@@ -38,6 +39,25 @@ import {
   applyBigGroupHighLines,
   bigGroupHighLinesActive,
 } from "../audio/highLineGroup";
+import {
+  applyInterlockHighLines,
+  pickHighLineSlots,
+  sideForSlot,
+} from "../audio/interlockHighLines";
+import { sanitizeVariedAgainstWritten } from "../audio/interlockSanitize";
+import { applyPhraseVariation, fallbackKeyForLayout, type PhraseVariationId } from "../lib/phraseVariations";
+import { applyGradualHighPhrase, gradualStageLabel, nextGradualStage, type GradualPathStage } from "../lib/gradualPath";
+import { StyleClipPanel } from "../components/StyleClipPanel";
+import { LocalListenPanel } from "../components/LocalListenPanel";
+import {
+  ARTIST_STYLES,
+  applyArtistStyleDensity,
+  type ArtistStyleId,
+  type VariationDensityId,
+} from "../lib/artistStyles";
+import { loadLocalNotes, saveLocalNote, type ClipSetup } from "../lib/clipSetups";
+import { startVoiceControl, speechRecognitionAvailable, type VoiceAction } from "../lib/voiceControl";
+import { keysForLayout as keysForListenLayout, computeMbiraFrequency as listenFreq } from "../lib/mbiraKeys";
 import { DisclosureTriangle } from "../components/DisclosureTriangle";
 import { SongStudySourceLinks, SourcesCredits } from "../components/SourcesCredits";
 import { ShareMixPanel } from "../components/ShareMixPanel";
@@ -205,6 +225,7 @@ import {
   findKeySpec,
   isTraditionalLayout,
   keysForLayout,
+  liftExtendedHighKeys,
   traditionalLayoutOr22,
   type KeySpec,
   type MbiraLayout,
@@ -585,7 +606,8 @@ function crossTuningNote(partner: TuningDef, partnerRoot: string, ref: TuningDef
 }
 
 // KEYS_22 stays the standard 22-key board. R9 (octave of R2) and R10 (octave of R3)
-// live on the 23-key and 24-key layouts. Extra low bass B2x stays optional and separate.
+// live on the 23-key and 24-key layouts. 26-key and 28-key learning boards add further
+// high nhetete keys with that same octave rule. Extra low bass B2x stays optional and separate.
 const EXTRA_BASS_TUNINGS = new Set<string>(["gandanga", "nemakonde", "bass_nemakonde", "gandanga_mahealani"]);
 
 interface LessonStep {
@@ -1858,8 +1880,11 @@ const EXTRA_DEFAULTS: Record<ExtraSlot, ExtraMbiraCfg> = {
   13: { added: false, vol: 60, tuningId: "gandanga", root: "A", reg: 1, song: DEFAULT_MBIRA_SONG, linked: true, part: "solo", voice: DEFAULT_MBIRA_VOICE },
 };
 /** Timing offset / detune of an extra board. M5/M6 keep their previous values; later extras follow the part they play. */
-const extraOffsetSteps = (n: ExtraSlot, song: SongId, part: OrchestraPart): number =>
-  isExactSong(song) ? 0 : n === 5 || n === 11 ? 0.75 : n === 6 || n === 12 ? 0.5 : part === "kutsinhira" ? 0.5 : part === "duriro" ? 0.25 : 0;
+const extraOffsetSteps = (n: ExtraSlot, song: SongId, part: OrchestraPart): number => {
+  // Generated Mbavarira's fifth player stays on the shared grid as an octave-above answer.
+  if (song === "mbavarira" && n === 5) return 0;
+  return isExactSong(song) ? 0 : n === 5 || n === 11 ? 0.75 : n === 6 || n === 12 ? 0.5 : part === "kutsinhira" ? 0.5 : part === "duriro" ? 0.25 : 0;
+};
 const extraDetuneCents = (n: ExtraSlot): number => (n === 5 || n === 11 ? 3 : n === 6 || n === 12 ? -5 : 0);
 const emptyExtraKeys = (): Record<ExtraSlot, Record<string, number>> => {
   const out = {} as Record<ExtraSlot, Record<string, number>>;
@@ -2078,6 +2103,8 @@ interface ExtraLoopTrack {
   pan?: number; // stereo position −1 (left) … +1 (right)
 }
 
+let liveBoardLayout: MbiraLayout = "22";
+
 const REGISTER_OPTIONS: Array<{ value: number; label: string }> = [
   { value: 1, label: "Reg: +1 oct" },
   { value: 0, label: "Reg: Standard" },
@@ -2158,7 +2185,9 @@ function* buildSongLoopWavUrlGen(
         Math.floor((((sIdx + offsetSteps) * stepSec * sampleRate) % totalSamples) + totalSamples) %
         totalSamples;
       for (const kid of trackSteps[sIdx].keyIds) {
-        const spec = findKeySpec(kid);
+        const layoutIds = keysForLayout(liveBoardLayout).map((key) => key.id);
+        const playId = fallbackKeyForLayout(kid, layoutIds);
+        const spec = findKeySpec(playId);
         if (!spec) continue;
         const { freq: baseFreq } = computeFrequency(
           trackTuning,
@@ -2169,7 +2198,9 @@ function* buildSongLoopWavUrlGen(
         );
         const freq = baseFreq * detuneRatio;
         const isBass = freq < 230;
-        const gain = (isBass ? 0.82 : 0.6) * level * headroom;
+        const touch = trackSteps[sIdx]?.hint ?? "";
+        const touchGain = touch.includes(" · accent") ? 1.14 : touch.includes(" · soft") ? 0.72 : 1;
+        const gain = (isBass ? 0.82 : 0.6) * level * headroom * touchGain;
         const realSample = trackVoice === "real_mbira" ? findClosestRealMbiraSample(freq) : null;
         const tineShaper = createTineShaper(freq, sampleRate);
         const buzzShaper = createBuzzShaper(sampleRate);
@@ -2652,6 +2683,7 @@ function applyVariationCycle(
     for (let i = 0; i < len; i++) {
       const c = chordAt(i);
       const keys = out[i].keyIds;
+      if (keys.length === 0) continue;
       if (!keys.includes(c.bass)) keys.push(c.bass);
       out[i].keyIds = dedupe(keys);
     }
@@ -2673,6 +2705,7 @@ function applyVariationCycle(
       const local = i % per;
       if (local === 0 || per < 2) continue;
       const next = local === per - 1 ? i - (per - 1) : i + 1;
+      if (src[i].length === 0) continue;
       if (variationHash(i, s0, 21) < 0.6 && src[next % len].length > 0) {
         out[i].keyIds = dedupe([...src[i], ...src[next % len]]);
       }
@@ -2681,6 +2714,7 @@ function applyVariationCycle(
     const src = steps.map((s) => s.keyIds);
     for (let i = 0; i < len; i++) {
       const keys = [...src[i]];
+      if (keys.length === 0) continue;
       const prev = src[(i - 1 + len) % len];
       const next = src[(i + 1) % len];
       const sameChord = (j: number) => vmChordIndex(j, len, phraseFilter) === vmChordIndex(i, len, phraseFilter);
@@ -2716,7 +2750,7 @@ function applyVariationCycle(
       if (bassKeys.length > 0) {
         const alt = pickAlt(candidates(i, true), bassKeys[0], variationHash(i, s0, 32), "low");
         if (alt) out[i].keyIds = dedupe(keys.map((k) => (k === bassKeys[0] ? alt : k)));
-      } else if (!keys.includes(c.bass)) {
+      } else if (keys.length > 0 && !keys.includes(c.bass)) {
         out[i].keyIds = dedupe([...keys, c.bass]);
       }
     }
@@ -2733,7 +2767,7 @@ function applyVariationCycle(
         const top = hi.reduce((a, b) => (vmPitch(b) > vmPitch(a) ? b : a));
         const alt = pickAlt(candidates(i, false), top, variationHash(i, s0, 42), "any");
         if (alt) out[i].keyIds = dedupe(keys.map((k) => (k === top ? alt : k)));
-      } else {
+      } else if (keys.length > 0) {
         out[i].keyIds = dedupe([...keys, c.rightHi]);
       }
     }
@@ -2746,6 +2780,7 @@ function applyVariationCycle(
       if (variationHash(i, s0, 51) * 100 >= amt) continue;
       const c = chordAt(i);
       const keys = out[i].keyIds;
+      if (keys.length === 0) continue;
       const add = keys.includes(c.rightMid) ? c.fifth : c.rightMid;
       if (!keys.includes(add)) out[i].keyIds = dedupe([...keys, add]);
     }
@@ -2764,6 +2799,7 @@ function applyVariationCycle(
   }
 
   for (let i = 0; i < len; i++) {
+    if (steps[i].keyIds.length === 0) out[i].keyIds = [];
     if (out[i].keyIds.join("+") !== steps[i].keyIds.join("+")) {
       out[i].hint = out[i].hint + " · variation";
     }
@@ -2856,8 +2892,7 @@ function buildVariedSequence(
   const all: LessonStep[] = [];
   const labels: string[] = [];
   for (const p of plan) {
-    let cycle = applyVariationCycle(steps, songId, phraseFilter, p.flavor, cfg, p.seed, pool);
-    if (v.highLines) cycle = overlayHighLines(cycle, songId, phraseFilter, pool);
+    const cycle = applyVariationCycle(steps, songId, phraseFilter, p.flavor, cfg, p.seed, pool);
     all.push(...cycle);
     labels.push(p.label);
   }
@@ -3047,7 +3082,7 @@ function sanitizeMbiraMix(raw: unknown): MixSongSnapshot {
     rootPitch3: asId(rec.rootPitch3, MBIRA_ROOTS, fallback.rootPitch3),
     rootPitch4: asId(rec.rootPitch4, MBIRA_ROOTS, fallback.rootPitch4),
     traditionalCents: asBoolean(rec.traditionalCents, fallback.traditionalCents),
-    layout: asEnum(rec.layout, ["9", "22", "23", "24"] as const, fallback.layout),
+    layout: asEnum(rec.layout, ["9", "22", "23", "24", "26", "28"] as const, fallback.layout),
     extraBassPref: asEnum(rec.extraBassPref, ["auto", "on", "off"] as const, fallback.extraBassPref),
     demoBpm: Math.round(asNumber(rec.demoBpm, fallback.demoBpm, 40, 200) * 10) / 10,
     partMode: asEnum(rec.partMode, ["kushaura", "kutsinhira"] as const, fallback.partMode),
@@ -3252,6 +3287,9 @@ export default function App({ sharedPayload }: { sharedPayload?: string | null }
   const [boot] = useState<PlayableMbiraPersisted>(bootPack.persisted);
   const bootMix = boot.mix;
   const [layout, setLayout] = useState<MbiraLayout>(bootMix.layout);
+  const layoutRef = useRef<MbiraLayout>(bootMix.layout);
+  layoutRef.current = layout;
+  liveBoardLayout = layout;
   const [extraBassPref, setExtraBassPref] = useState<"auto" | "on" | "off">(bootMix.extraBassPref);
   const [tuningId, setTuningId] = useState<string>(bootMix.tuningId);
   const [rootPitch, setRootPitch] = useState<string>(bootMix.rootPitch);
@@ -3266,6 +3304,20 @@ export default function App({ sharedPayload }: { sharedPayload?: string | null }
   const lastPlayedNoteRef = useRef<{ kind: "slot" | "lesson"; slot: MbiraSlot; spec: KeySpec } | null>(null);
   const [sidewaysMode, setSidewaysMode] = useState<boolean>(false);
   const [songId, setSongId] = useState<SongId>(bootMix.songId);
+  const [artistStyle, setArtistStyle] = useState<ArtistStyleId | "">("");
+  const [styleDensity, setStyleDensity] = useState<VariationDensityId>("medium");
+  const [variationNotes, setVariationNotes] = useState<Record<string, string>>(() => (typeof localStorage === "undefined" ? {} : loadLocalNotes()));
+  const [voiceOn, setVoiceOn] = useState(false);
+  const voiceRef = useRef<{ stop: () => void } | null>(null);
+  const voiceActionRef = useRef<(action: VoiceAction) => void>(() => undefined);
+  const pendingVoicePlayRef = useRef(false);
+  const [gradualOn, setGradualOn] = useState(false);
+  const [gradualStage, setGradualStage] = useState<GradualPathStage>("basic");
+  const [touchDynamics, setTouchDynamics] = useState(false);
+  const [phraseVariationNote, setPhraseVariationNote] = useState("");
+  const gradualRef = useRef<{ on: boolean; stage: GradualPathStage }>({ on: false, stage: "basic" });
+  gradualRef.current = { on: gradualOn, stage: gradualStage };
+  const phraseOverrideRef = useRef<Array<{ keyIds: string[]; hint: string }> | null>(null);
   const [partMode, setPartMode] = useState<PartMode>(bootMix.partMode);
   const [phraseFilter, setPhraseFilter] = useState<number>(bootMix.phraseFilter); // 0 = All 4 phrases
   const [octaveColors, setOctaveColors] = useState<boolean>(boot.octaveColors);
@@ -3714,10 +3766,24 @@ export default function App({ sharedPayload }: { sharedPayload?: string | null }
     variationIsNeutral(v)
       ? "core"
       : [v.style, v.bass, v.high, v.density, v.every, v.evolve ? 1 : 0, v.highLines ? 1 : 0, v.highPlayers ?? "auto"].join(",");
+  const liftStepsForLayout = (steps: LessonStep[], v: VariationConfig): LessonStep[] => {
+    if (steps.length === 0) return steps;
+    if (!v.highLines && v.style !== "high" && v.high <= 0) return steps;
+    const layoutNow = layoutRef.current;
+    if (layoutNow !== "23" && layoutNow !== "24" && layoutNow !== "26" && layoutNow !== "28") return steps;
+    return steps.map((st) => {
+      const next = liftExtendedHighKeys(st.keyIds, layoutNow);
+      if (next.join("+") === st.keyIds.join("+")) return st;
+      return { ...st, keyIds: next, hint: st.hint.includes("extended high") ? st.hint : st.hint + " · extended high" };
+    });
+  };
   const varySteps = (steps: LessonStep[], song: SongId): LessonStep[] => {
     const v = variationRef.current;
     if (steps.length === 0 || variationIsNeutral(v)) return steps;
-    return buildVariedSequence(steps, song, phraseFilter, v, variationPool(song, steps, phraseFilter)).steps;
+    return liftStepsForLayout(
+      buildVariedSequence(steps, song, phraseFilter, v, variationPool(song, steps, phraseFilter)).steps,
+      v
+    );
   };
   const rolePlanRef = useRef<RolePlan | null>(null);
   const audibleMbiras = (): Array<{ slot: number; part: string }> => {
@@ -3743,10 +3809,26 @@ export default function App({ sharedPayload }: { sharedPayload?: string | null }
     bigGroupHighLinesActive(variationRef.current.highLines, audibleMbiras().length);
   /** v5.2 variation for every group, then the 6+ High Lines rule on top. */
   const varySlot = (slot: number, steps: LessonStep[], song: SongId): LessonStep[] => {
-    const varied = varySteps(steps, song);
-    if (!groupHighLinesOn() || steps.length === 0) return varied;
-    const plan = currentRolePlan();
-    return applyBigGroupHighLines(steps, varied, steps.length, slot, plan, audibleMbiras().map((m) => m.slot));
+    const varied = sanitizeVariedAgainstWritten(steps, varySteps(steps, song), sideForSlot(slot, audibleMbiras().find((player) => player.slot === slot)?.part ?? "kushaura"));
+    if (!variationRef.current.highLines || steps.length === 0) return varied;
+    const players = audibleMbiras();
+    const highSlots = pickHighLineSlots(players, variationRef.current.highPlayers === "auto" ? 2 : Number(variationRef.current.highPlayers) || 2);
+    const part = players.find((player) => player.slot === slot)?.part ?? "kushaura";
+    const chords = SONG_CHORDS[song];
+    const lined = applyInterlockHighLines(
+      steps,
+      sideForSlot(slot, part),
+      highSlots.includes(slot),
+      exactHighLineSteps(song, phraseFilter),
+      (pulse) => chords[Math.min(chords.length - 1, vmChordIndex(pulse, steps.length, phraseFilter))]?.rightHi ?? null
+    );
+    const taught = gradualRef.current.on ? applyGradualHighPhrase(lined, gradualRef.current.stage, 4) : lined;
+    if (!touchDynamics) return taught;
+    return taught.map((step, i) => {
+      if (step.keyIds.length === 0) return step;
+      const mark = i % 4 === 0 ? " · accent" : i % 4 === 2 ? " · soft" : "";
+      return mark ? { ...step, hint: step.hint + mark } : step;
+    });
   };
   // Role labels only when the big-group High Lines rule is actually changing who plays the high line.
   const roleLabels = (): Record<number, string> => {
@@ -3770,20 +3852,30 @@ export default function App({ sharedPayload }: { sharedPayload?: string | null }
     const v = variationRef.current;
     if (variationIsNeutral(v) || kush.length === 0) {
       variationSeqRef.current = { cycleLen: Math.max(1, kush.length), labels: ["Core (Standard)"] };
-      return { kush, kuts, cycleLen: Math.max(1, kush.length), labels: ["Core (Standard)"] };
+      const variedKush =
+        phraseOverrideRef.current && phraseOverrideRef.current.length === kush.length
+          ? kush.map((step, i) => ({ ...step, keyIds: [...(phraseOverrideRef.current?.[i]?.keyIds ?? step.keyIds)], hint: phraseOverrideRef.current?.[i]?.hint ?? step.hint }))
+          : kush;
+      return { kush: variedKush, kuts, cycleLen: Math.max(1, kush.length), labels: ["Core (Standard)"] };
     }
     const a = buildVariedSequence(kush, s1, phraseFilter, v, variationPool(s1, kush, phraseFilter));
     const b = buildVariedSequence(kuts, s2, phraseFilter, v, variationPool(s2, kuts, phraseFilter));
-    let kushOut = a.steps;
-    let kutsOut = b.steps;
+    let kushOut = sanitizeVariedAgainstWritten(kush, liftStepsForLayout(a.steps, v), sideForSlot(1, parts12Ref.current.p1));
+    if (phraseOverrideRef.current && phraseOverrideRef.current.length === kushOut.length) {
+      kushOut = kushOut.map((step, i) => ({ ...step, keyIds: [...(phraseOverrideRef.current?.[i]?.keyIds ?? step.keyIds)], hint: phraseOverrideRef.current?.[i]?.hint ?? step.hint }));
+    }
+    let kutsOut = sanitizeVariedAgainstWritten(kuts, liftStepsForLayout(b.steps, v), sideForSlot(2, parts12Ref.current.p2));
     let labels = a.labels;
-    if (groupHighLinesOn()) {
-      const plan = currentRolePlan();
-      const slots = audibleMbiras().map((m) => m.slot);
-      if (parts12Ref.current.p1 === "kushaura") kushOut = applyBigGroupHighLines(kush, a.steps, a.cycleLen, 1, plan, slots);
-      if (parts12Ref.current.p2 === "kutsinhira") kutsOut = applyBigGroupHighLines(kuts, b.steps, b.cycleLen, 2, plan, slots);
-      const cyc = Math.max(1, Math.round(Math.max(kushOut.length, kutsOut.length) / Math.max(1, a.cycleLen)));
-      labels = Array.from({ length: cyc }, (_, i) => a.labels[i % a.labels.length]);
+    if (v.highLines) {
+      const players = audibleMbiras();
+      const highSlots = pickHighLineSlots(players, v.highPlayers === "auto" ? 2 : Number(v.highPlayers) || 2);
+      const chords1 = SONG_CHORDS[s1];
+      const chords2 = SONG_CHORDS[s2];
+      kushOut = applyInterlockHighLines(kush, sideForSlot(1, parts12Ref.current.p1), highSlots.includes(1), exactHighLineSteps(s1, phraseFilter), (pulse) => chords1[Math.min(chords1.length - 1, vmChordIndex(pulse, kush.length, phraseFilter))]?.rightHi ?? null);
+      kutsOut = applyInterlockHighLines(kuts, sideForSlot(2, parts12Ref.current.p2), highSlots.includes(2), exactHighLineSteps(s2, phraseFilter), (pulse) => chords2[Math.min(chords2.length - 1, vmChordIndex(pulse, kuts.length, phraseFilter))]?.rightHi ?? null);
+    }
+    if (phraseOverrideRef.current && phraseOverrideRef.current.length === kushOut.length) {
+      kushOut = kushOut.map((step, i) => ({ ...step, keyIds: [...(phraseOverrideRef.current?.[i]?.keyIds ?? step.keyIds)], hint: phraseOverrideRef.current?.[i]?.hint ?? step.hint }));
     }
     const total = Math.max(kushOut.length, kutsOut.length);
     variationSeqRef.current = { cycleLen: a.cycleLen, labels };
@@ -3920,10 +4012,11 @@ export default function App({ sharedPayload }: { sharedPayload?: string | null }
           : buildOrchestraSteps(focusedLessonSong, lessonStage, phraseFilter, focusedLessonPart);
       if (variationIsNeutral(variation) || base.length === 0) return base;
       const seq = buildVariedSequence(base, focusedLessonSong, phraseFilter, variation, variationPool(focusedLessonSong, base, phraseFilter));
+      const lifted = liftStepsForLayout(seq.steps, variation);
       const cyc = ((variationCycleNow % seq.labels.length) + seq.labels.length) % seq.labels.length;
-      return seq.steps.slice(cyc * seq.cycleLen, (cyc + 1) * seq.cycleLen);
+      return lifted.slice(cyc * seq.cycleLen, (cyc + 1) * seq.cycleLen);
     },
-    [focusedLessonSong, focusedLessonPart, lessonStage, phraseFilter, variation, variationCycleNow]
+    [focusedLessonSong, focusedLessonPart, lessonStage, phraseFilter, variation, variationCycleNow, layout]
   );
   const currentStep: LessonStep | null =
     lessonSteps.length > 0 ? lessonSteps[lessonStepIdx % lessonSteps.length] : null;
@@ -4242,24 +4335,25 @@ export default function App({ sharedPayload }: { sharedPayload?: string | null }
       if (linkSong2) {
         setSong2Id(nextSong);
       }
+      const keepRoot = demoPlayingRef.current;
       if (nextSong === "mbavarira_mahealani") {
         // Māhealani's Mbavarira: her measured A Gandanga tuning, with the extra low Bb2 bass key.
         setTuningId("gandanga_mahealani");
-        setRootPitch("A");
+        if (!keepRoot) setRootPitch("A");
         setLayout((current) => traditionalLayoutOr22(current));
         if (linkSong2) {
           setTuning2Id("gandanga_mahealani");
-          setRootPitch2("A");
+          if (!keepRoot) setRootPitch2("A");
         }
       }
       if (nextSong === CHEMUTENGURE_SONG_ID) {
         // Mugove's teaching mbira: Nyamaropa around Bb. Pitch transpose stays open after this default.
         setTuningId("nyamaropa");
-        setRootPitch("Bb");
+        if (!keepRoot) setRootPitch("Bb");
         setLayout((current) => traditionalLayoutOr22(current));
         if (linkSong2) {
           setTuning2Id("nyamaropa");
-          setRootPitch2("Bb");
+          if (!keepRoot) setRootPitch2("Bb");
         }
       }
       setLessonStepIdx(0);
@@ -6026,6 +6120,28 @@ export default function App({ sharedPayload }: { sharedPayload?: string | null }
     startSongWav,
   ]);
 
+  voiceActionRef.current = (action) => {
+    if (action.type === "play" && !demoPlayingRef.current) togglePlaySong();
+    if (action.type === "stop" && demoPlayingRef.current) togglePlaySong();
+    if (action.type === "mute") applyMixerUpdate(kushauraVol > 0 ? 0 : 100, kutsinhiraVol, hoshoVol);
+    if (action.type === "song") {
+      const compact = action.query.replace(/\s+/g, "");
+      const hit = SONG_LIST.find((song) => song.label.toLowerCase().includes(action.query) || song.id.includes(compact));
+      if (!hit) return;
+      const alreadySelected = hit.id === songId;
+      if (!alreadySelected) handleSongChange(hit.id);
+      if (!action.play || demoPlayingRef.current) return;
+      if (alreadySelected) togglePlaySong();
+      else pendingVoicePlayRef.current = true;
+    }
+  };
+
+  useEffect(() => {
+    if (!pendingVoicePlayRef.current) return;
+    pendingVoicePlayRef.current = false;
+    if (!demoPlayingRef.current) togglePlaySong();
+  }, [songId, togglePlaySong]);
+
   const toggleHoshoBuzz = useCallback(() => {
     const next = !hoshoBuzzOnRef.current;
     hoshoBuzzOnRef.current = next;
@@ -6709,6 +6825,18 @@ export default function App({ sharedPayload }: { sharedPayload?: string | null }
     n <= 2 ? true : n === 3 ? m3Added : n === 4 ? m4Added : extras[n as ExtraSlot].added;
   const addedCount = 2 + (m3Added ? 1 : 0) + (m4Added ? 1 : 0) + EXTRA_SLOTS.filter((n) => extras[n].added).length;
   const nextAddSlot: MbiraSlot | null = !m3Added ? 3 : !m4Added ? 4 : EXTRA_SLOTS.find((n) => !extras[n].added) ?? null;
+
+  useEffect(() => {
+    if (!gradualOn || holdGroove) return;
+    const cycles = gradualStage === "basic" ? 3 : 2;
+    const ms = Math.max(1200, cycles * (60000 / Math.max(40, demoBpm)) * 4);
+    const id = window.setTimeout(() => {
+      if (holdGrooveRef.current) return;
+      setGradualStage((stage) => nextGradualStage(stage));
+      refreshMixIfPlaying();
+    }, ms);
+    return () => window.clearTimeout(id);
+  }, [gradualOn, gradualStage, holdGroove, demoBpm]);
 
   const handleAddMbira = () => {
     const o = orchRef.current;
@@ -7548,7 +7676,7 @@ export default function App({ sharedPayload }: { sharedPayload?: string | null }
                 x={botX}
                 y={tipY - 22}
                 textAnchor="middle"
-                fontSize={layout === "9" ? 13 : layout === "24" || layout === "23" ? 9.2 : 10.5}
+                fontSize={layout === "9" ? 13 : layout === "23" || layout === "24" || layout === "26" || layout === "28" ? 8.4 : 10.5}
                 fontWeight={700}
                 fill={isLit ? "#1C1917" : "#0F172A"}
                 style={{ pointerEvents: "none" }}
@@ -7559,7 +7687,7 @@ export default function App({ sharedPayload }: { sharedPayload?: string | null }
                 x={botX}
                 y={tipY - 9}
                 textAnchor="middle"
-                fontSize={layout === "9" ? 10 : layout === "24" || layout === "23" ? 7.6 : 8.5}
+                fontSize={layout === "9" ? 10 : layout === "23" || layout === "24" || layout === "26" || layout === "28" ? 7.1 : 8.5}
                 fill={isLit ? "#451A03" : "#334155"}
                 style={{ pointerEvents: "none" }}
               >
@@ -7577,7 +7705,7 @@ export default function App({ sharedPayload }: { sharedPayload?: string | null }
       const topX = 76 + t * 304;
       const botX = 70 + t * 318;
       const botY = 346 + t * 52;
-      const w = layout === "9" ? 58 : 44;
+      const w = layout === "9" ? 58 : leftLower.length > 7 ? 38 : 44;
       return renderBoardTine(spec, topX, botX, botY, w * 0.56, w, false);
     });
 
@@ -7587,7 +7715,7 @@ export default function App({ sharedPayload }: { sharedPayload?: string | null }
       const topX = 50 + t * 304;
       const botX = 44 + t * 314;
       const botY = 222 + t * 44;
-      const w = layout === "9" ? 58 : 44;
+      const w = layout === "9" ? 58 : leftUpper.length > 7 ? 38 : 44;
       return renderBoardTine(spec, topX, botX, botY, w * 0.56, w, true);
     });
 
@@ -7598,7 +7726,16 @@ export default function App({ sharedPayload }: { sharedPayload?: string | null }
       const topX = 414 + t * (extraHigh ? 318 : 308);
       const botX = (extraHigh ? 418 : 424) + t * (extraHigh ? 318 : 310);
       const botY = 294 - Math.pow(t, 0.85) * 92;
-      const w = layout === "9" ? 56 : extraHigh ? (rightManual.length >= 10 ? 32 : 36) : 40;
+      const w =
+        layout === "9"
+          ? 56
+          : extraHigh
+            ? rightManual.length >= 12
+              ? 26
+              : rightManual.length >= 10
+                ? 32
+                : 36
+            : 40;
       return renderBoardTine(spec, topX, botX, botY, w * 0.54, w, true);
     });
 
@@ -7862,6 +7999,29 @@ export default function App({ sharedPayload }: { sharedPayload?: string | null }
     }
   };
   const panLabel = (p: number): string => (Math.abs(p) < 0.05 ? "C" : p < 0 ? `L${Math.round(-p * 100)}` : `R${Math.round(p * 100)}`);
+  const setSlotVol = (n: MbiraSlot, vol: number) => {
+    const next = Math.max(0, Math.min(100, vol));
+    if (n === 1) applyMixerUpdate(next, kutsinhiraVol, hoshoVol);
+    else if (n === 2) applyMixerUpdate(kushauraVol, next, hoshoVol);
+    else if (n === 3) updateOrchVol(3, next);
+    else if (n === 4) updateOrchVol(4, next);
+    else {
+      updateExtra(n, { vol: next });
+      refreshMixIfPlaying();
+    }
+  };
+  const renderBoardMix = (n: MbiraSlot, compact = false) => (
+    <BoardMixStrip
+      slot={n}
+      volume={slotVolOf(n)}
+      pan={pans[n]}
+      color={SLOT_COLORS[n]}
+      compact={compact}
+      onVolume={(vol) => setSlotVol(n, vol)}
+      onPan={(pan) => setSlotPan(n, pan)}
+      onToggle={() => toggleSlotOn(n)}
+    />
+  );
 
   const renderSlotHeader = (n: MbiraSlot) => {
     const color = SLOT_COLORS[n];
@@ -8381,6 +8541,20 @@ export default function App({ sharedPayload }: { sharedPayload?: string | null }
         >
           {mbiraSvg}
         </div>
+        {appMode === "teacher" ? (
+          <div
+            style={{
+              position: "absolute",
+              left: 8,
+              right: 8,
+              bottom: 8,
+              zIndex: 20,
+              pointerEvents: "auto",
+            }}
+          >
+            {renderBoardMix(focusMbira, true)}
+          </div>
+        ) : null}
       </div>
     );
   }
@@ -9264,6 +9438,7 @@ export default function App({ sharedPayload }: { sharedPayload?: string | null }
                   }}
                 >
                   {renderSlotHeader(n)}
+                  {renderBoardMix(n, viewport.w < 760)}
                   {renderMbiraBoard(n === 2 ? 2 : 1, n)}
                 </div>
               ))}
@@ -9304,6 +9479,7 @@ export default function App({ sharedPayload }: { sharedPayload?: string | null }
                 </span>
               </div>
             )}
+            {appMode === "teacher" && renderBoardMix(focusMbira, viewport.w < 760)}
             {renderMbiraBoard(1)}
           </div>
           {appMode === "teacher" && dualBoards && (
@@ -9394,6 +9570,141 @@ export default function App({ sharedPayload }: { sharedPayload?: string | null }
                     Full 13-mbira orchestra: M1–M13
                   </span>
                 )}
+              </div>
+              <div
+                data-testid="style-listen-voice"
+                style={{
+                  gridColumn: "1 / -1",
+                  display: "flex",
+                  flexDirection: "column",
+                  gap: 12,
+                  padding: "10px 12px",
+                  borderRadius: 12,
+                  background: theme.bg.subtle,
+                  border: `1px solid ${theme.border.subtle}`,
+                }}
+              >
+                <StyleClipPanel
+                  artistStyle={artistStyle}
+                  density={styleDensity}
+                  notes={variationNotes}
+                  onStyle={(id) => {
+                    setArtistStyle(id);
+                    const next = applyArtistStyleDensity(id, styleDensity);
+                    setVariation((v) => ({ ...v, ...next, highPlayers: v.highPlayers }));
+                    refreshMixIfPlaying();
+                  }}
+                  onDensity={(id) => {
+                    setStyleDensity(id);
+                    if (artistStyle) {
+                      const next = applyArtistStyleDensity(artistStyle, id);
+                      setVariation((v) => ({ ...v, density: next.density }));
+                      refreshMixIfPlaying();
+                    }
+                  }}
+                  onLaunchClip={(clip: ClipSetup) => {
+                    const keepRoot = rootPitch;
+                    handleSongChange(clip.songId as SongId);
+                    setTuningId(clip.tuningId);
+                    setRootPitch(keepRoot);
+                    setArtistStyle(clip.artistStyle as ArtistStyleId);
+                    setStyleDensity(clip.density);
+                    const next = applyArtistStyleDensity(clip.artistStyle as ArtistStyleId, clip.density);
+                    setVariation((v) => ({ ...v, ...next, highLines: clip.highLines }));
+                    if (demoPlayingRef.current) refreshMixIfPlaying();
+                  }}
+                  onSaveNote={(id, note) => setVariationNotes(saveLocalNote(id, note))}
+                />
+                <LocalListenPanel
+                  songs={SONG_LIST.map((song) => ({
+                    id: song.id,
+                    label: song.label,
+                    prog: song.prog,
+                    degrees: (SONG_CHORDS[song.id] ?? []).map((chord) => chord.chord),
+                  }))}
+                  tuningId={tuningId}
+                  keyHz={keysForListenLayout(layout).map((spec) => ({
+                    id: spec.id,
+                    hz: listenFreq(tuning, rootPitch, spec.degree, spec.octave, traditionalCents).freq,
+                  }))}
+                  onApplyMatch={(match) => {
+                    handleSongChange(match.songId as SongId);
+                    setTuningId(match.tuningId);
+                  }}
+                />
+                <label style={{ display: "inline-flex", alignItems: "center", gap: 8, fontSize: 12, fontWeight: 800 }}>
+                  <input
+                    type="checkbox"
+                    data-testid="voice-control-toggle"
+                    checked={voiceOn}
+                    onChange={(event) => {
+                      const on = event.target.checked;
+                      setVoiceOn(on);
+                      voiceRef.current?.stop();
+                      voiceRef.current = null;
+                      if (!on) return;
+                      if (!speechRecognitionAvailable()) return;
+                      voiceRef.current = startVoiceControl((action) => voiceActionRef.current(action));
+                    }}
+                  />
+                  Voice control {speechRecognitionAvailable() ? "(play, stop, mute, change song)" : "(not available in this browser)"}
+                </label>
+                <div data-testid="phrase-variations" style={{ display: "flex", flexDirection: "column", gap: 6 }}>
+                  <div style={{ fontSize: 12, fontWeight: 800 }}>One-hand phrase variations · new generated results</div>
+                  <div style={{ fontSize: 11, color: theme.text.secondary }}>
+                    Documented players often change one hand while the other keeps the song recognizable. These buttons are new generated variations, not transcriptions.
+                  </div>
+                  <div style={{ display: "flex", flexWrap: "wrap", gap: 6 }}>
+                    {([
+                      ["substitute", "Substitute note"],
+                      ["octave", "Octave shift"],
+                      ["manual-swap", "Swap manuals"],
+                      ["soften-bass", "Soften bass"],
+                      ["shift-pulse", "Move one pulse"],
+                    ] as Array<[PhraseVariationId, string]>).map(([id, label]) => (
+                      <button
+                        key={id}
+                        type="button"
+                        data-testid={`phrase-var-${id}`}
+                        onClick={() => {
+                          const base = buildSongSteps(songId, lessonStage === "off" ? "both" : lessonStage, "kushaura", phraseFilter);
+                          const partner = buildSongSteps(songId, lessonStage === "off" ? "both" : lessonStage, "kutsinhira", phraseFilter);
+                          const result = applyPhraseVariation(base, partner, Math.max(1, phraseFilter || 1), id, id === "substitute" || id === "octave" ? "right" : "left");
+                          setPhraseVariationNote(result.label);
+                          setWilliamLastAction(result.label);
+                          phraseOverrideRef.current = result.steps;
+                          refreshMixIfPlaying();
+                        }}
+                        style={{ padding: "5px 8px", borderRadius: 8, border: `1px solid ${theme.border.strong}`, background: theme.bg.elevated, color: theme.text.primary, fontSize: 11, fontWeight: 800, cursor: "pointer" }}
+                      >
+                        {label}
+                      </button>
+                    ))}
+                  </div>
+                  {phraseVariationNote ? <div data-testid="phrase-variation-label" style={{ fontSize: 11 }}>{phraseVariationNote}</div> : null}
+                </div>
+                <div data-testid="gradual-path" style={{ display: "flex", flexWrap: "wrap", gap: 8, alignItems: "center" }}>
+                  <button
+                    type="button"
+                    data-testid="gradual-path-toggle"
+                    aria-pressed={gradualOn}
+                    onClick={() => {
+                      setGradualOn((on) => !on);
+                      setGradualStage("basic");
+                    }}
+                    style={{ padding: "6px 10px", borderRadius: 999, border: "1px solid #F59E0B", background: gradualOn ? "#B45309" : theme.bg.elevated, color: gradualOn ? "#FFFFFF" : theme.text.primary, fontSize: 12, fontWeight: 800, cursor: "pointer" }}
+                  >
+                    {gradualOn ? "Gradual path on" : "Gradual path"}
+                  </button>
+                  <span data-testid="gradual-path-stage" style={{ fontSize: 12 }}>{gradualStageLabel(gradualStage)}</span>
+                  <label style={{ display: "inline-flex", alignItems: "center", gap: 6, fontSize: 12, fontWeight: 700 }}>
+                    <input type="checkbox" data-testid="touch-dynamics" checked={touchDynamics} onChange={(event) => setTouchDynamics(event.target.checked)} />
+                    Subtle accents and softer notes
+                  </label>
+                </div>
+                <div data-testid="variation-teaching-notes" style={{ fontSize: 12, lineHeight: 1.4, color: theme.text.secondary }}>
+                  Teaching notes: Forward Kwenda’s public Nhemamusasa teaching keeps a steady left hand while the right hand changes. Mugove wekwa Chigwedere teaches Mahororo high notes gradually, phrase by phrase, and uses R9 only after the basic high keys. Gerd Grupe documents small one-hand changes before larger ones. These notes describe documented teaching examples; generated app variations are new.
+                </div>
               </div>
               <div
                 data-testid="william-auto-mixer"
@@ -12261,6 +12572,8 @@ export default function App({ sharedPayload }: { sharedPayload?: string | null }
               { value: "22", label: "22-Key" },
               { value: "23", label: "23-Key" },
               { value: "24", label: "24-Key" },
+              { value: "26", label: "26-Key" },
+              { value: "28", label: "28-Key provisional" },
             ]}
           />
           <Segmented
@@ -12321,13 +12634,16 @@ export default function App({ sharedPayload }: { sharedPayload?: string | null }
           />
         </div>
         <Text>
-          22-Key is the standard board (R1–R8). 23-Key adds R9, the high octave of R2. 24-Key adds R10, the high octave of R3. Factory reset and existing ?mix= links stay on 22 keys.
+          22-Key is the standard board (R1–R8). 23-Key adds R9, the high octave of R2. 24-Key adds R10, the high octave of R3. 26-Key adds R11 and R12. 28-Key adds L8 and R13. Factory reset and existing ?mix= links stay on 22 keys.
         </Text>
         <Text>
-          On desktop, use Q/W, A/S/D, and J/K/L/; in 9-key mode (or 1–7, Q–T/A–S, Y–P/H–K in 22-key mode; L for R9 and M for R10 when those tines are on the board). On mobile, tap multiple tines at once with both thumbs.
+          On desktop, use Q/W, A/S/D, and J/K/L/; in 9-key mode (or 1–7, Q–T/A–S, Y–P/H–K in 22-key mode; L for R9, M for R10, N for R11, B for R12, comma for R13, and 8 for L8 when those tines are on the board). On mobile, tap multiple tines at once with both thumbs.
         </Text>
         <Text>
           High nhetete keys R9 and R10 follow Mugove wekwa Chigwedere / Gwenyambira (mwana) wa Chigwedere, Zimbabwe Mbira (Dr. P. Chigwedere). Older traditional boards, including Cosmas Magaya’s 23-key mbira, end at R9 (https://www.youtube.com/watch?v=coNnSWdusiY, 09:54–10:45).
+        </Text>
+        <Text>
+          The 26-key and 28-key boards are playable learning variations modeled on William’s mbira photograph (the app icon). The repo has no measured tuning chart for that instrument. Extra keys continue the existing octave rule used for R9/R10 and are not a documented transcription of his layout or pitches. High Lines and high variations can reach those extra keys when the matching board is selected. Each board also has compact mix controls that stay in sync with the Mixing Station below.
         </Text>
       </DisclosureTriangle>
       <SourcesCredits />

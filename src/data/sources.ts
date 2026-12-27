@@ -12,6 +12,12 @@ export const SOURCE_URLS = {
   vcsl: "https://github.com/sgossner/VCSL",
   mahealaniRecording: "https://youtu.be/Gv26W11BSZQ",
   magayaMahororo: "https://www.youtube.com/watch?v=coNnSWdusiY",
+  mugoveMahororoBass: "https://www.youtube.com/watch?v=4hlgyhy6iNI",
+  mugoveChemutengureBass: "https://www.youtube.com/watch?v=ORkGgKY24Ng",
+  forwardKwendaMasterclass: "https://www.mbiramagic.com/everything-mbira/forward-kwenda-free-nhemamusasa-masterclass",
+  grupeMbira: "https://phaidra.kug.ac.at/api/object/o:69186/download",
+  mbiraOrgOctaves: "https://mbira.org/learn-mbira/mbira-octave-relationships/",
+  tinotendaKushaura: "https://tinotenda.org/wp/2017/10/01/kushaurakutsinhira/",
   githubIssues: "https://github.com/rudemeanguy-pixel/Mbira-app/issues",
   cc0: "https://creativecommons.org/publicdomain/zero/1.0/",
   mbiraOrgShonaMusic: "https://mbira.org/what-is-mbira/mbira-music/shona-mbira-music/",
@@ -131,6 +137,32 @@ export const ACKNOWLEDGMENTS: Acknowledgment[] = [
       "Thanks to Dumisani “Dumi” Maraire for bringing this music out of Africa, to the World Rhythm Festival in Seattle, to the Seattle and Pacific Northwest bira scene, and to Zimfest, Kutsinhira Cultural Arts Center, and Kutandara for continuing that community work.",
   },
   {
+    id: "v66-variation-teaching",
+    name: "Variation teaching notes for v6.6",
+    role: "Documented examples used for teaching notes, not copied transcriptions",
+    links: [
+      { label: "Forward Kwenda Nhemamusasa masterclass description", href: SOURCE_URLS.forwardKwendaMasterclass },
+      { label: "Mugove Mahororo higher nhetete", href: SOURCE_URLS.magayaMahororo },
+      { label: "Mugove Mahororo basses", href: SOURCE_URLS.mugoveMahororoBass },
+      { label: "Gerd Grupe, The Art of Mbira Playing", href: SOURCE_URLS.grupeMbira },
+      { label: "MBIRA octave relationships", href: SOURCE_URLS.mbiraOrgOctaves },
+      { label: "Tinotenda kushaura/kutsinhira", href: SOURCE_URLS.tinotendaKushaura },
+    ],
+    note:
+      "v6.6 teaching notes cite public lesson descriptions and published studies: Forward Kwenda’s steady left hand with changing right-hand lines; Mugove wekwa Chigwedere’s gradual Mahororo high notes and bass softening; Gerd Grupe’s ranking of small to large variations; MBIRA octave charts; Tinotenda’s report of Cosmas Magaya on kushaura and kutsinhira. No personal-study transcriptions from mbira.online or sympathetic-resonances.org were added.",
+  },
+  {
+    id: "v66-style-approximations",
+    name: "Forward Kwenda, Musekiwa Chingodza, Garikayi Tirikoti, Nyamasvisva / Mawungira eNharira, and Chris Berry",
+    role: "Master-style teaching notes for v6.6 variation controls",
+    links: [
+      { label: "Chris Berry", href: "https://chrisberry.world" },
+      { label: "Music In Africa: Nyamasvisva", href: SOURCE_URLS.nyamasvisvaMia },
+    ],
+    note:
+      "v6.6 master-style controls are inspired approximations of these players' published teaching reputations. They are not transcriptions of recorded parts. Style vocabulary was studied from William Jackson's earlier mbira-gpt notes. No personal-study transcriptions from mbira.online or sympathetic-resonances.org were added for this release.",
+  },
+  {
     id: "zimbabwean-masters-studied",
     name: "Zimbabwean master musicians & ensembles studied",
     role: "Players, teachers, and ensembles whose work informs this study instrument",
@@ -144,7 +176,7 @@ export const ACKNOWLEDGMENTS: Acknowledgment[] = [
     role: "23/24-key high-nhetete (R9/R10) layout credit",
     links: [{ label: "Mahororo Kushaura 3", href: SOURCE_URLS.magayaMahororo }],
     note:
-      "High-nhetete layout credit: Mugove wekwa Chigwedere / Gwenyambira (mwana) wa Chigwedere, Zimbabwe Mbira (Dr. P. Chigwedere). Cosmas Magaya’s traditional 23-key mbira ends at R9 (Mahororo Kushaura 3, 09:54–10:45). Chemutengure (P1) is an FFT-verified teaching skeleton from Mugove’s Kushaura 2 and Kutsinhira 1 Basics lessons, with Nhimutimu story credit Chaka Chawasarira.",
+      "High-nhetete layout credit: Mugove wekwa Chigwedere / Gwenyambira (mwana) wa Chigwedere, Zimbabwe Mbira (Dr. P. Chigwedere). Cosmas Magaya’s traditional 23-key mbira ends at R9 (Mahororo Kushaura 3, 09:54–10:45). Chemutengure (P1) is an FFT-verified teaching skeleton from Mugove’s Kushaura 2 and Kutsinhira 1 Basics lessons, with Nhimutimu story credit Chaka Chawasarira. The 26-key and 28-key boards are playable learning variations modeled on William’s mbira photograph used as the app icon. The repo has no measured tuning chart for that instrument; extra keys continue the R9/R10 octave rule and are not a documented transcription.",
   },
   {
     id: "chaka-chawasarira",

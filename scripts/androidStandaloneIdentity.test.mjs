@@ -45,7 +45,9 @@ const cases = [
   ["v5.4.0", "v5_4_0"],
   ["v5.6.0", "v5_6_0"],
   ["v6.5.0", "v6_5_0"],
+  ["v6.6.0", "v6_6_0"],
   ["preview-v6.5", "preview_hv6_5"],
+  ["preview-v6.6", "preview_hv6_6"],
   ["v5.4", "v5_4"],
   ["5.6.0", "n5_6_0"],
   ["v5_4_0", "v5_u4_u0"],
@@ -62,7 +64,7 @@ for (const [input, expected] of cases) {
   check(`${input} no segment starts with a digit`, applicationId.split(".").every((part) => /^[A-Za-z]/.test(part)));
 }
 
-const uniqueInputs = ["v1.0", "v5.4.0", "v5.6.0", "v0.1.0-dec19", "preview-v6.5", "v5_4_0", "v5-4-0", "v5.4-0"];
+const uniqueInputs = ["v1.0", "v5.4.0", "v5.6.0", "v6.5.0", "v6.6.0", "v0.1.0-dec19", "preview-v6.5", "preview-v6.6", "v5_4_0", "v5-4-0", "v5.4-0"];
 const seen = new Map();
 for (const input of uniqueInputs) {
   const id = applicationIdForVersion(input);
