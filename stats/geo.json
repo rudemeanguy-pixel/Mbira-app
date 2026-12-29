@@ -2,20 +2,20 @@
   "schema": 1,
   "source": "GoatCounter",
   "sourceUrl": "https://mbira-app.goatcounter.com/",
-  "updatedAt": "2026-12-28T23:50:15Z",
-  "updatedAtDenver": "Dec 28, 2026, 4:50 PM MST",
+  "updatedAt": "2026-12-29T21:13:43Z",
+  "updatedAtDenver": "Dec 29, 2026, 2:13 PM MST",
   "timezone": "America/Denver",
-  "totalVisits": 95,
+  "totalVisits": 101,
   "periodStart": "2026-12-23",
-  "periodEnd": "2026-12-28",
+  "periodEnd": "2026-12-29",
   "continents": [
     {
       "name": "North America",
-      "count": 73
+      "count": 78
     },
     {
       "name": "Europe",
-      "count": 13
+      "count": 14
     },
     {
       "name": "South America",
@@ -38,13 +38,13 @@
     {
       "name": "United States",
       "code": "US",
-      "count": 71,
+      "count": 76,
       "continent": "North America"
     },
     {
       "name": "United Kingdom",
       "code": "GB",
-      "count": 6,
+      "count": 7,
       "continent": "Europe"
     },
     {
@@ -130,11 +130,16 @@
     {
       "name": "New Mexico",
       "country": "United States",
-      "count": 37
+      "count": 41
     },
     {
       "name": "Unknown region",
       "country": "United States",
+      "count": 7
+    },
+    {
+      "name": "Unknown region",
+      "country": "United Kingdom",
       "count": 7
     },
     {
@@ -143,14 +148,14 @@
       "count": 7
     },
     {
-      "name": "Unknown region",
-      "country": "United Kingdom",
-      "count": 6
-    },
-    {
       "name": "Arizona",
       "country": "United States",
       "count": 4
+    },
+    {
+      "name": "Texas",
+      "country": "United States",
+      "count": 3
     },
     {
       "name": "Unknown region",
@@ -179,11 +184,6 @@
     },
     {
       "name": "Oregon",
-      "country": "United States",
-      "count": 2
-    },
-    {
-      "name": "Texas",
       "country": "United States",
       "count": 2
     },
@@ -271,7 +271,7 @@
   "referrers": [
     {
       "name": "Direct / unknown",
-      "count": 64
+      "count": 69
     },
     {
       "name": "ig",
@@ -298,6 +298,10 @@
       "count": 1
     },
     {
+      "name": "t.co",
+      "count": 1
+    },
+    {
       "name": "www.instagram.com",
       "count": 1
     }
@@ -305,11 +309,11 @@
   "systems": [
     {
       "name": "Android",
-      "count": 27
+      "count": 30
     },
     {
       "name": "iOS",
-      "count": 24
+      "count": 27
     },
     {
       "name": "macOS",
@@ -327,7 +331,7 @@
   "devices": [
     {
       "name": "Phones",
-      "count": 51
+      "count": 57
     },
     {
       "name": "Computer monitors",
@@ -346,12 +350,12 @@
       "count": 0
     }
   ],
-  "mixOpens": 19,
+  "mixOpens": 20,
   "webVersions": [
     {
       "name": "Live app root (v5.4.0)",
       "path": "/Mbira-app/",
-      "count": 22,
+      "count": 25,
       "mixOpens": 5,
       "tracked": true
     },
@@ -379,7 +383,7 @@
     {
       "name": "preview-v6.5",
       "path": "/Mbira-app/preview-v6.5/",
-      "count": 7,
+      "count": 9,
       "mixOpens": 0,
       "tracked": true
     },
@@ -456,8 +460,8 @@
     {
       "name": "v5.4.0",
       "path": "/Mbira-app/v5.4.0/",
-      "count": 18,
-      "mixOpens": 13,
+      "count": 19,
+      "mixOpens": 14,
       "tracked": true
     },
     {
