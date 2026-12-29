@@ -15,11 +15,12 @@ What the collection text and the photograph support:
 - 27 keys: the collection says nine upper-register tongues of iron and eighteen middle- and low-register tongues of brass. It also says a few lamellae may once have been missing.
 - Keys are wider at the playing end, held by a metal pressure bar and a bridge set into the side walls. Wire sets the bar pressure.
 - Playing ends arch upward, more or less by rank.
-- The rattling plate is missing on this older instrument. The newer gallery #1 njari, made by Jacob Mafuleni, has a metal plate with bottle caps. A gourd with shells or bottle caps is described as typical, and is not in the gallery #2 photo.
+- The gallery #2 photograph used here, https://digitalgrinnell.blob.core.windows.net/objs/wmi/wmi_dg_1792775676.jpg, shows a full-width metal plate with three dark buzzers. An earlier note said the rattling plate was missing. That sentence does not match this photograph. The Grinnell item page could not be re-read in the later pass because the site returned a Cloudflare challenge, so the collection wording itself was not rechecked.
+- The newer gallery #1 file, https://digitalgrinnell.blob.core.windows.net/objs/wmi/wmi_dg_1792775675.jpg, shows the back of a board with wire binding, not the front.
 - Gallery #2 is described as a non-equal heptatonic tuning, about two and a half octaves, roughly A2 to E5. That is a range, not a key-by-key list.
 - Thumbs pluck downward; index fingers pluck upward. The collection says the final four lamellae at the ends of the middle rank are the index keys.
 
-The photograph shows a fan: shorter keys in an upper rank, longer keys below, the longest tips near the centre, side walls, and a round pressure bar.
+The photograph shows overlapping metal keys, side walls, a round pressure bar, and a metal plate with three buzzers. Shorter tips sit higher and longer tips reach toward the plate, with the longest tips near the centre. The ranks overlap, so a 9-plus-18 split is not readable as two clean rows in the photograph.
 
 ## What is not verified
 

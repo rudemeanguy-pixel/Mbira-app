@@ -184,7 +184,7 @@ function buildNjariKeys(_layout: NjariLayoutId): NjariKeySpec[] {
       practiceHz: 98 * Math.pow(2, (1 - centre) * 1.1),
       topX: 64 + t * 628,
       botX: 48 + t * 660,
-      botY: 318 + centre * 118,
+      botY: 268 + centre * 112,
       topW: 18,
       botW: 26,
       layer: "lower",
@@ -1653,34 +1653,35 @@ export default function App() {
           {/* Gallery #2 has no dzavadzimu-style finger hole. */}
         </g>
 
-        {/* Machachara: tin plate with bottle-cap buzzers along the bottom (decorative, never blocks touches) */}
-        {buzzOn && (
-          <g pointerEvents="none" opacity={0.95}>
-            <path
-              d="M 28 424 L 630 424 Q 646 424 650 440 L 656 468 L 28 468 Z"
-              fill={`url(#njTinPlate_${sfx})`}
-              stroke="#E2E8F0"
-              strokeWidth={1.5}
-            />
-            {[105, 225, 345, 465, 585].map((cx, i) => (
-              <g key={cx}>
-                {anyActive && (
-                  <animateTransform
-                    attributeName="transform"
-                    type="translate"
-                    values={`0 0; ${i % 2 === 0 ? 0.9 : -0.9} 0.5; ${i % 2 === 0 ? -0.7 : 0.7} -0.4; 0 0`}
-                    dur="0.06s"
-                    repeatCount="4"
-                  />
-                )}
-                <circle cx={cx} cy={446} r={16} fill="#78716C" stroke="#E7E5E4" strokeWidth={2.5} strokeDasharray="4 2" />
-                <circle cx={cx} cy={446} r={10} fill="#A8A29E" />
-                <circle cx={cx - 3} cy={446} r={2} fill="#292524" />
-                <circle cx={cx + 3} cy={446} r={2} fill="#292524" />
-              </g>
-            ))}
-          </g>
-        )}
+        {/* Gallery photograph: full-width metal plate with three buzzers. Drawn even when buzz sound is off. */}
+        <g pointerEvents="none" opacity={0.95}>
+          <rect
+            x={28}
+            y={400}
+            width={704}
+            height={68}
+            fill={`url(#njTinPlate_${sfx})`}
+            stroke="#E2E8F0"
+            strokeWidth={1.5}
+          />
+          {[190, 380, 570].map((cx, i) => (
+            <g key={cx}>
+              {buzzOn && anyActive && (
+                <animateTransform
+                  attributeName="transform"
+                  type="translate"
+                  values={`0 0; ${i % 2 === 0 ? 0.9 : -0.9} 0.5; ${i % 2 === 0 ? -0.7 : 0.7} -0.4; 0 0`}
+                  dur="0.06s"
+                  repeatCount="4"
+                />
+              )}
+              <circle cx={cx} cy={434} r={18} fill="#3F3A36" stroke="#1C1917" strokeWidth={2.2} />
+              <circle cx={cx} cy={434} r={11} fill="#57534E" />
+              <circle cx={cx - 3} cy={434} r={2} fill="#1C1917" />
+              <circle cx={cx + 3} cy={434} r={2} fill="#1C1917" />
+            </g>
+          ))}
+        </g>
 
         {/* Lower rows first (left bass row + extra right bass row), then the middle LT row, then upper rows */}
         {lower.map(renderTine)}
@@ -2013,8 +2014,8 @@ export default function App() {
           />
           <div style={{ display: "flex", gap: 14, alignItems: "center", paddingBottom: 4 }}>
             <label style={{ display: "inline-flex", alignItems: "center", gap: 6, fontSize: 13, fontWeight: 600 }}>
-              <ToggleSwitch checked={buzzOn} onChange={setBuzzOn} accent="#F59E0B" label="Buzzers" />
-              Buzzers
+              <ToggleSwitch checked={buzzOn} onChange={setBuzzOn} accent="#F59E0B" label="Buzzer sound" />
+              Buzzer sound
             </label>
             <label style={{ display: "inline-flex", alignItems: "center", gap: 6, fontSize: 13, fontWeight: 600 }}>
               <ToggleSwitch checked={showLabels} onChange={setShowLabels} accent="#0891B2" label="Labels" />
@@ -2419,7 +2420,7 @@ export default function App() {
       {/* Compact Layout Reference */}
       <Section heading="Njari sources and what is unverified">
         <Text>
-          This board follows the Grinnell College njari in gallery #2, collection identifiers 6030 and 7107. The collection records 27 keys, a hardwood board with side walls, and a missing rattling plate. The maker is not named. The photograph shows shorter upper keys and longer lower keys, with the longest tips near the centre.
+          This board follows the Grinnell College njari in gallery #2, collection identifiers 6030 and 7107. The maker is not named. The reference photograph shows a hardwood board with side walls, a round pressure bar, overlapping ranks of metal keys, and a full-width metal plate with three buzzers. The longest key tips stop above that plate. The 27-key count, nine upper and eighteen lower, comes from the collection record used earlier; the overlapping photograph does not by itself give a clean key-by-key count.
         </Text>
         <Text>
           Key-by-key pitches of this instrument are not published in the sources used here. Keys are labelled by position only. The sound uses a practice pitch so the board can be played; that pitch is not a measured tuning of this njari. The collection gives only a rough range, about A2 to E5.
