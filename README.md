@@ -4,6 +4,10 @@
 
 A standalone Vite + React + TypeScript app for playable Shona Mbira dzaVadzimu, with hosho, harmony-locked Karigamombe guitars, an installable PWA, GitHub Pages hosting, and versioned Android APK releases.
 
+## Say hi
+
+Using, cloning, or building on Mbira Bliss? I'd love to hear from you. Introduce yourself or share what you're making in [Discussions](https://github.com/rudemeanguy-pixel/Mbira-app/discussions), open an [issue](https://github.com/rudemeanguy-pixel/Mbira-app/issues) for bugs or ideas, or reach William on Instagram at [@noskcajsmailliw1](https://www.instagram.com/noskcajsmailliw1/).
+
 **v5.8.0** focuses solely on **mbira dzavadzimu**. Nyunga Nyunga, Njari, and Matepe are other mbira types; Ngoni and Electric Mbira also belong to the wider suite. Those instruments stay available in live **v5.4.0** and earlier versioned builds.
 
 ## Instrument
