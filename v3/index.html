@@ -24,5 +24,311 @@
   </head>
   <body>
     <div id="root"></div>
+      <script>
+      window.MBIRA_ADDON_CONFIG = {"summary": "v3 keeps the simple mixer and adds Undo/Redo, so you can try a mix change and step back.", "howTo": "Load Nhemamusasa, turn M2 and Hosho on, then change one fader. Use Undo if the groove gets worse, Redo if you want the change back.", "credits": "Nhemamusasa exact cycle: Paul Berliner, The Soul of Mbira, via sympathetic-resonances.org. Mbira samples: VCSL CC0.", "mix": "", "uiSteps": ["Nhemamusasa \\(Exact\\)", "Toggle M2", "Toggle Hosho"], "afterLoadSteps": [], "hosho": true, "guitar": ""};
+    </script>
+    <script>
+(function () {
+  if (window.__mbiraAddonLoaded) return;
+  window.__mbiraAddonLoaded = true;
+
+  var CONFIG = window.MBIRA_ADDON_CONFIG || {};
+  var BACKUP_KEY = "mbira-addon.storageBackup.v1";
+  var PENDING_KEY = "mbira-addon.pendingDemo.v1";
+  var ACTIVE_KEY = "mbira-addon.demoActive.v1";
+  var RETURN_KEY = "mbira-addon.returnUrl.v1";
+
+  function ready(fn) {
+    if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", fn);
+    else fn();
+  }
+
+  function withNativeStorage(fn) {
+    var iframe = document.createElement("iframe");
+    iframe.style.display = "none";
+    (document.body || document.documentElement).appendChild(iframe);
+    try {
+      return fn(iframe.contentWindow.localStorage);
+    } finally {
+      iframe.remove();
+    }
+  }
+
+  function snapshotStorage() {
+    var data = {};
+    try {
+      withNativeStorage(function (store) {
+        for (var i = 0; i < store.length; i++) {
+          var key = store.key(i);
+          data[key] = store.getItem(key);
+        }
+      });
+    } catch (err) {}
+    return data;
+  }
+
+  function restoreStorage(data) {
+    try {
+      withNativeStorage(function (store) {
+        var existing = [];
+        for (var i = 0; i < store.length; i++) existing.push(store.key(i));
+        existing.forEach(function (key) {
+          if (!(key in data)) store.removeItem(key);
+        });
+        Object.keys(data).forEach(function (key) {
+          store.setItem(key, data[key]);
+        });
+      });
+    } catch (err) {}
+  }
+
+  function buttonLabel(btn) {
+    return ((btn.innerText || "") + " " + (btn.getAttribute("aria-label") || "")).replace(/\s+/g, " ").trim();
+  }
+
+  function findButton(pattern) {
+    var rx = new RegExp(pattern, "i");
+    var buttons = document.querySelectorAll("button");
+    for (var i = 0; i < buttons.length; i++) {
+      if (rx.test(buttonLabel(buttons[i]))) return buttons[i];
+    }
+    return null;
+  }
+
+  function clickMatching(pattern) {
+    var btn = findButton(pattern);
+    if (!btn) return false;
+    btn.click();
+    return true;
+  }
+
+  function hoshoLooksOff() {
+    var text = document.body.innerText || "";
+    if (/Hosho[^\n]{0,40}Off/i.test(text) || /▸Hosho[^\n]{0,30}Off/i.test(text)) return true;
+    var toggle = findButton("Toggle Hosho");
+    if (!toggle) return false;
+    var pressed = toggle.getAttribute("aria-pressed");
+    if (pressed === "false") return true;
+    if (pressed === "true") return false;
+    return /off/i.test(buttonLabel(toggle));
+  }
+
+  function guitarLooksOff(kind) {
+    var toggle = findButton(kind === "acoustic" ? "Toggle Acoustic Guitar" : "Toggle Electric Guitar");
+    if (!toggle) return false;
+    var pressed = toggle.getAttribute("aria-pressed");
+    if (pressed === "true") return false;
+    if (pressed === "false") return true;
+    var label = buttonLabel(toggle);
+    return !/\bon\b/i.test(label);
+  }
+
+  function ensureHoshoOn() {
+    if (!CONFIG.hosho) return;
+    if (hoshoLooksOff()) clickMatching("Toggle Hosho");
+  }
+
+  function ensureGuitarOn() {
+    if (CONFIG.guitar === "electric" && guitarLooksOff("electric")) {
+      clickMatching("Toggle Electric Guitar");
+    }
+    if (CONFIG.guitar === "acoustic" && guitarLooksOff("acoustic")) {
+      clickMatching("Toggle Acoustic Guitar");
+    }
+  }
+
+  function playDemoSong() {
+    var tries = 0;
+    var timer = setInterval(function () {
+      tries += 1;
+      ensureHoshoOn();
+      ensureGuitarOn();
+      if (clickMatching("▶\\s*PLAY") || tries > 30) clearInterval(timer);
+    }, 220);
+  }
+
+  function runSteps(steps, done) {
+    var i = 0;
+    function next() {
+      if (i >= steps.length) {
+        if (done) done();
+        return;
+      }
+      clickMatching(steps[i]);
+      i += 1;
+      setTimeout(next, 280);
+    }
+    next();
+  }
+
+  function applyUiDemo() {
+    runSteps(CONFIG.uiSteps || [], function () {
+      ensureHoshoOn();
+      ensureGuitarOn();
+      playDemoSong();
+    });
+  }
+
+  function finishLoadedDemo() {
+    runSteps(CONFIG.afterLoadSteps || [], function () {
+      ensureHoshoOn();
+      ensureGuitarOn();
+      playDemoSong();
+    });
+  }
+
+  function startDemo() {
+    try {
+      if (!sessionStorage.getItem(BACKUP_KEY)) {
+        sessionStorage.setItem(BACKUP_KEY, JSON.stringify(snapshotStorage()));
+        sessionStorage.setItem(RETURN_KEY, location.pathname + location.search + location.hash);
+      }
+      sessionStorage.setItem(ACTIVE_KEY, "1");
+    } catch (err) {}
+
+    if (CONFIG.mix) {
+      try {
+        sessionStorage.setItem(PENDING_KEY, "1");
+      } catch (err) {}
+      location.assign(location.pathname + "?mix=" + encodeURIComponent(CONFIG.mix) + "#mbira");
+      return;
+    }
+    applyUiDemo();
+    setStatus("Demo loaded. Return restores your previous mix.");
+  }
+
+  function returnToPrevious() {
+    var ret = location.pathname;
+    try {
+      ret = sessionStorage.getItem(RETURN_KEY) || ret;
+      sessionStorage.setItem("mbira-addon.returning.v1", "1");
+      sessionStorage.removeItem(PENDING_KEY);
+      sessionStorage.removeItem(ACTIVE_KEY);
+    } catch (err) {}
+    var path = ret.split("?")[0].split("#")[0] || location.pathname;
+    var hash = ret.indexOf("#") >= 0 ? ret.slice(ret.indexOf("#")) : "";
+    var next = path + hash;
+    var current = location.pathname + location.search + location.hash;
+    if (next === current) location.reload();
+    else location.assign(next);
+  }
+
+  try {
+    if (sessionStorage.getItem("mbira-addon.returning.v1") === "1") {
+      var backup = sessionStorage.getItem(BACKUP_KEY);
+      if (backup) restoreStorage(JSON.parse(backup));
+      sessionStorage.removeItem("mbira-addon.returning.v1");
+      sessionStorage.removeItem(BACKUP_KEY);
+      sessionStorage.removeItem(RETURN_KEY);
+    }
+  } catch (err) {}
+
+  function setStatus(text) {
+    var el = document.getElementById("mbira-demo-status");
+    if (el) el.textContent = text;
+  }
+
+  function escapeHtml(text) {
+    return String(text || "")
+      .replace(/&/g, "&amp;")
+      .replace(/</g, "&lt;")
+      .replace(/>/g, "&gt;");
+  }
+
+  function placeContactChip() {
+    var chip = document.querySelector(".mbira-contact-chip");
+    if (!chip) return;
+    var bottom = 8;
+    var nodes = document.querySelectorAll("button, a");
+    for (var i = 0; i < nodes.length; i++) {
+      var label = ((nodes[i].innerText || "") + " " + (nodes[i].getAttribute("aria-label") || "")).replace(/\s+/g, " ");
+      if (!/Install App|440 Hz|^About$|^440$/.test(label.trim()) && nodes[i].innerText !== "440" && nodes[i].innerText !== "Install App" && nodes[i].innerText !== "About") continue;
+      var rect = nodes[i].getBoundingClientRect();
+      if (rect.width && rect.bottom > bottom && rect.top < 220) bottom = rect.bottom;
+    }
+    chip.style.top = Math.round(bottom + 8) + "px";
+  }
+
+  function injectUi() {
+    if (document.getElementById("mbira-addon-root")) return;
+
+    var style = document.createElement("style");
+    style.id = "mbira-addon-style";
+    style.textContent = [
+      "#mbira-addon-root{position:fixed;inset:0;z-index:2147483000;pointer-events:none;font-family:Palatino,Times New Roman,serif}",
+      ".mbira-contact-chip{position:fixed;top:calc(env(safe-area-inset-top,0px) + 58px);right:max(8px,env(safe-area-inset-right,0px));max-width:min(260px,calc(100vw - 16px))}",
+      ".mbira-demo-chip{position:fixed;bottom:max(10px,env(safe-area-inset-bottom,0px));right:max(8px,env(safe-area-inset-right,0px));max-width:min(300px,calc(100vw - 16px))}",
+      "#mbira-addon-root *{pointer-events:auto}",
+      ".mbira-contact-chip,.mbira-demo-chip{background:rgba(26,18,12,.94);color:#f6e8d4;border:1px solid #c9a36a;border-radius:10px;box-shadow:0 4px 14px rgba(0,0,0,.28);padding:6px 8px;line-height:1.3;pointer-events:auto}",
+      ".mbira-contact-chip{font-size:12px;text-align:right}",
+      ".mbira-contact-chip .lbl{display:block;font-size:11px;letter-spacing:.01em;color:#f0d7b0}",
+      ".mbira-contact-chip a{color:#ffd27a;font-weight:700;text-decoration:underline;word-break:break-all}",
+      ".mbira-demo-chip{font-size:12px;max-width:300px}",
+      ".mbira-demo-chip summary{cursor:pointer;font-weight:700;color:#ffe7c2}",
+      ".mbira-demo-chip p{margin:6px 0;color:#f6e8d4}",
+      ".mbira-demo-chip .howto{font-size:12px;color:#ffe7c2}",
+      ".mbira-demo-chip .credits{font-size:11px;color:#e6d3b4}",
+      ".mbira-demo-actions{display:flex;flex-wrap:wrap;gap:6px;margin-top:6px}",
+      ".mbira-demo-actions button{font:inherit;font-size:12px;border-radius:8px;border:1px solid #c9a36a;background:#3a2718;color:#fff4e4;padding:5px 8px;cursor:pointer}",
+      ".mbira-demo-actions button.primary{background:#8a4b16;border-color:#e0b15a}",
+      "#mbira-demo-status{display:block;margin-top:4px;font-size:11px;color:#f0d7b0}",
+      "@media (max-width:720px){.mbira-contact-chip{top:calc(env(safe-area-inset-top,0px) + 168px);max-width:min(230px,calc(100vw - 12px))}.mbira-demo-chip{left:max(8px,env(safe-area-inset-left,0px));right:auto;max-width:min(210px,calc(100vw - 16px))}.mbira-contact-chip,.mbira-demo-chip{font-size:11px}}",
+    ].join("");
+    document.head.appendChild(style);
+
+    var root = document.createElement("div");
+    root.id = "mbira-addon-root";
+
+    var contact = document.createElement("div");
+    contact.className = "mbira-contact-chip";
+    contact.innerHTML =
+      '<span class="lbl">Contact system programmer</span>' +
+      '<a href="https://www.instagram.com/noskcajsmailliw1/" target="_blank" rel="noopener noreferrer">@noskcajsmailliw1</a>';
+
+    var demo = document.createElement("details");
+    demo.className = "mbira-demo-chip";
+    demo.innerHTML =
+      "<summary>Learn this mix</summary>" +
+      "<p>" + escapeHtml(CONFIG.summary) + "</p>" +
+      '<p class="howto">' + escapeHtml(CONFIG.howTo) + "</p>" +
+      '<p class="credits">' + escapeHtml(CONFIG.credits) + "</p>" +
+      '<div class="mbira-demo-actions">' +
+      '<button type="button" class="primary" id="mbira-play-demo">Play demo</button>' +
+      '<button type="button" id="mbira-return-mix">Return to previous mix</button>' +
+      "</div>" +
+      '<span id="mbira-demo-status"></span>';
+
+    root.appendChild(contact);
+    root.appendChild(demo);
+    document.body.appendChild(root);
+
+    document.getElementById("mbira-play-demo").addEventListener("click", startDemo);
+    document.getElementById("mbira-return-mix").addEventListener("click", returnToPrevious);
+    placeContactChip();
+    window.addEventListener("resize", placeContactChip);
+    setTimeout(placeContactChip, 400);
+
+    var pending = false;
+    var active = false;
+    try {
+      pending = sessionStorage.getItem(PENDING_KEY) === "1";
+      active = sessionStorage.getItem(ACTIVE_KEY) === "1";
+    } catch (err) {}
+    if (pending) {
+      try {
+        sessionStorage.removeItem(PENDING_KEY);
+      } catch (err) {}
+      demo.open = true;
+      setStatus("Playing this version's teaching mix.");
+      finishLoadedDemo();
+    } else if (active) {
+      demo.open = true;
+      setStatus("Demo mix is loaded. Return restores your previous mix.");
+    }
+  }
+
+  ready(injectUi);
+})();
+    </script>
   </body>
 </html>

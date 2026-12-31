@@ -1,4 +1,4 @@
-const CACHE = "mbira-app-v5-shell";
+const CACHE = "mbira-app-v5-shell-contact";
 const CACHE_PREFIX = "mbira-app-v5-";
 
 self.addEventListener("install", (event) => {
@@ -46,7 +46,10 @@ self.addEventListener("fetch", (event) => {
     (async () => {
       const cache = await caches.open(CACHE);
       try {
-        const fresh = await fetch(request);
+        const isShell = request.mode === "navigate" || url.pathname.endsWith("/index.html") || url.pathname.endsWith("/");
+        const fresh = isShell
+          ? await fetch(request.url, { cache: "no-store", credentials: "same-origin", redirect: "follow" })
+          : await fetch(request);
         if (fresh && fresh.ok) {
           cache.put(request, fresh.clone());
         }
