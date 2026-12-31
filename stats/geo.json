@@ -2,16 +2,16 @@
   "schema": 1,
   "source": "GoatCounter",
   "sourceUrl": "https://mbira-app.goatcounter.com/",
-  "updatedAt": "2026-12-30T23:37:47Z",
-  "updatedAtDenver": "Dec 30, 2026, 4:37 PM MST",
+  "updatedAt": "2026-12-31T20:56:02Z",
+  "updatedAtDenver": "Dec 31, 2026, 1:56 PM MST",
   "timezone": "America/Denver",
-  "totalVisits": 104,
+  "totalVisits": 109,
   "periodStart": "2026-12-23",
-  "periodEnd": "2026-12-30",
+  "periodEnd": "2026-12-31",
   "continents": [
     {
       "name": "North America",
-      "count": 81
+      "count": 86
     },
     {
       "name": "Europe",
@@ -38,7 +38,7 @@
     {
       "name": "United States",
       "code": "US",
-      "count": 79,
+      "count": 84,
       "continent": "North America"
     },
     {
@@ -130,7 +130,7 @@
     {
       "name": "New Mexico",
       "country": "United States",
-      "count": 42
+      "count": 46
     },
     {
       "name": "Unknown region",
@@ -138,13 +138,13 @@
       "count": 8
     },
     {
-      "name": "Unknown region",
-      "country": "United Kingdom",
-      "count": 7
-    },
-    {
       "name": "Washington",
       "country": "United States",
+      "count": 8
+    },
+    {
+      "name": "Unknown region",
+      "country": "United Kingdom",
       "count": 7
     },
     {
@@ -271,7 +271,7 @@
   "referrers": [
     {
       "name": "Direct / unknown",
-      "count": 71
+      "count": 76
     },
     {
       "name": "ig",
@@ -309,15 +309,15 @@
   "systems": [
     {
       "name": "Android",
-      "count": 32
+      "count": 34
     },
     {
       "name": "iOS",
-      "count": 27
+      "count": 29
     },
     {
       "name": "macOS",
-      "count": 19
+      "count": 20
     },
     {
       "name": "Windows",
@@ -331,11 +331,11 @@
   "devices": [
     {
       "name": "Phones",
-      "count": 59
+      "count": 63
     },
     {
       "name": "Computer monitors",
-      "count": 41
+      "count": 42
     },
     {
       "name": "Computer monitors larger than HD",
@@ -350,12 +350,12 @@
       "count": 0
     }
   ],
-  "mixOpens": 20,
+  "mixOpens": 22,
   "webVersions": [
     {
       "name": "Live app root (v5.4.0)",
       "path": "/Mbira-app/",
-      "count": 27,
+      "count": 29,
       "mixOpens": 5,
       "tracked": true
     },
@@ -432,7 +432,7 @@
     {
       "name": "preview-v5.9",
       "path": "/Mbira-app/preview-v5.9/",
-      "count": 30,
+      "count": 31,
       "mixOpens": 0,
       "tracked": true
     },
@@ -460,8 +460,8 @@
     {
       "name": "v5.4.0",
       "path": "/Mbira-app/v5.4.0/",
-      "count": 19,
-      "mixOpens": 14,
+      "count": 21,
+      "mixOpens": 16,
       "tracked": true
     },
     {
